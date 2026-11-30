@@ -457,3 +457,44 @@ test("the host slide narrows points to one student, names off by default", async
   await expect(slide.locator(".thinking-point.is-other")).toHaveCount(1);
   await expect(slide.locator(".thinking-point-name")).toHaveText(secondName);
 });
+
+test("emotion meter: colour gauge shows a gradient bar, faces stay faces", async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(300_000);
+  const id = await scopeFixture(page, `${info.project.name}-gauge-host`);
+  const guestName = `${info.project.name}-gauge-student`;
+  await addGuest(page, id, guestName);
+  const gaugeId = await createTool(page, id, {
+    template: "emotion",
+    unit: "individual",
+    definition: {
+      title: "どちらに共感",
+      xMin: "Aに共感",
+      xMax: "Bに共感",
+      meterStyle: "gauge",
+      reason: false,
+    },
+  });
+  await page.goto(`/?room=${id}`);
+  await placeTool(page, "どちらに共感");
+
+  const context = await browser.newContext({ baseURL: scopeOrigin });
+  const student = await context.newPage();
+  await scopeLogin(student, guestName);
+  await student.goto(`/?room=${id}`);
+  await openSlide(student);
+  const surface = student.locator(".slide-thinking.is-interactive");
+  // The gauge: a gradient bar and no faces.
+  await expect(surface.locator(".thinking-gauge-bar")).toBeVisible({ timeout: 15_000 });
+  await expect(surface.locator(".thinking-face")).toHaveCount(0);
+  // A point still lands on the gauge.
+  await clickSurface(student, 0.75, 0.5);
+  await expect
+    .poll(async () => (await pointsOf(student, id, gaugeId)).length)
+    .toBe(1);
+  const v = (await pointsOf(student, id, gaugeId))[0].value.v ?? 0;
+  expect(Math.abs(v - 0.75)).toBeLessThan(0.08);
+  await context.close();
+});

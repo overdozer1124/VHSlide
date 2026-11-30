@@ -1022,7 +1022,7 @@ function AxisSurface({
         </span>
         <div
           ref={ref}
-          className={`thinking-surface ${two ? "is-2d" : vertical ? "is-vertical" : "is-1d"} ${canEdit ? "is-editable" : ""}`}
+          className={`thinking-surface ${two ? "is-2d" : vertical ? "is-vertical" : "is-1d"} ${canEdit ? "is-editable" : ""} ${tool.template === "emotion" && def.meterStyle === "gauge" ? "is-gauge" : ""}`}
           role={canEdit ? "application" : undefined}
           aria-label={def.title}
           onPointerDown={(e) => {
@@ -1061,7 +1061,11 @@ function AxisSurface({
                 style={{ bottom: `${t * 100}%` }}
               />
             ))}
+          {tool.template === "emotion" && def.meterStyle === "gauge" && (
+            <span className="thinking-gauge-bar" aria-hidden="true" />
+          )}
           {tool.template === "emotion" &&
+            def.meterStyle !== "gauge" &&
             FACES.map((face, i) => (
               <span
                 key={face}

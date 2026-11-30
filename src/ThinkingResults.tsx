@@ -1459,9 +1459,12 @@ function PointResults({ tool }: { tool: ThinkingView }) {
         </ul>
       ) : (
         <div
-          className="thinking-surface thinking-results-surface"
+          className={`thinking-surface thinking-results-surface ${tool.template === "emotion" && def.meterStyle === "gauge" ? "is-gauge" : ""} ${tool.template === "emotion" && def.meterStyle === "gauge" && def.vertical ? "is-vertical" : ""}`}
           aria-label={`${scene.label}の分布`}
         >
+          {tool.template === "emotion" && def.meterStyle === "gauge" && (
+            <span className="thinking-gauge-bar" aria-hidden="true" />
+          )}
           {trailOwners.map((o) => {
             const pts = trailPoints(o.id);
             if (!pts.includes(" ")) return null;
