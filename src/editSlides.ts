@@ -1142,8 +1142,13 @@ export type EditShareView = {
 };
 
 /** FNV-1a hash of the author id, salted per deck. Stable across reads so
- * grouping survives refreshes; not reversible into the author's id. */
-const authorKeyFor = (deck: string | undefined, author: string): string => {
+ * grouping survives refreshes; not reversible into the author's id.
+ * Shared with the response gallery, whose cards key the same students
+ * the same way, so one student's cards and edited slides group together. */
+export const authorKeyFor = (
+  deck: string | undefined,
+  author: string,
+): string => {
   let hash = 0x811c9dc5;
   const text = `${deck ?? ""}:${author}`;
   for (let i = 0; i < text.length; i++) {

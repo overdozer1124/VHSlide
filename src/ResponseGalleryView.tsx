@@ -6,9 +6,59 @@ import { useWorksheets } from "./WorksheetContext";
 import { ResponseGalleryCard } from "./ResponseGalleryPanel";
 import { Canvas } from "./Canvas";
 import { W } from "./model";
-import type { ResponseGallery } from "./responseGallery";
+import type { GalleryCard, ResponseGallery } from "./responseGallery";
 import type { EditShareView } from "./editSlides";
-import { sharesBySlide, sharesByAuthor, findShare } from "./galleryGrouping";
+import { galleryAuthors, findShare } from "./galleryGrouping";
+
+type CardRef = { galleryIndex: number; cardId: string };
+
+/** Direct entry to the shared response workspace from the first
+ * screen (the map toolbar). Renders only while the host is sharing at
+ * least one slide, so students can open the shared slides in one tap
+ * instead of going through the form panel. */
+export function SharedGalleryLaunchButton({
+  onOpen,
+}: {
+  onOpen: () => void;
+}) {
+  const { deckId, enabled } = useWorksheets();
+  const pageVisible = usePageVisible();
+  const [hasGallery, setHasGallery] = useState(false);
+  useEffect(() => {
+    if (!enabled || !pageVisible) {
+      setHasGallery(false);
+      return;
+    }
+    let stopped = false,
+      timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      try {
+        const data = await api<{
+          gallery: ResponseGallery | null;
+          galleries?: ResponseGallery[];
+        }>(`/api/decks/${deckId}/gallery`);
+        if (!stopped)
+          setHasGallery(
+            (data.galleries?.length ?? (data.gallery ? 1 : 0)) > 0,
+          );
+      } catch {
+        if (!stopped) setHasGallery(false);
+      }
+      if (!stopped) timer = setTimeout(refresh, 10000);
+    };
+    void refresh();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [deckId, enabled, pageVisible]);
+  if (!hasGallery) return null;
+  return (
+    <button className="button primary" onClick={onOpen}>
+      共有された回答スライド
+    </button>
+  );
+}
 
 /** A read-only workspace for the publicly shared response cards. */
 export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
@@ -16,17 +66,16 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
   const pageVisible = usePageVisible();
   const [galleries, setGalleries] = useState<ResponseGallery[]>([]);
   const [selected, setSelected] = useState("");
-  const [cardId, setCardId] = useState<string>();
+  const [cardRef, setCardRef] = useState<CardRef>();
   const [shareId, setShareId] = useState<string>();
-  const [shareMode, setShareMode] = useState<"slide" | "author">("slide");
+  const [mode, setMode] = useState<"slide" | "author">("slide");
   const [zoom, setZoom] = useState(100);
-  const [page, setPage] = useState(0);
   const [error, setError] = useState("");
   useEffect(() => {
     if (!enabled) {
       setGalleries([]);
       setSelected("");
-      setCardId(undefined);
+      setCardRef(undefined);
       return;
     }
     if (!pageVisible) return;
@@ -62,14 +111,39 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
       clearTimeout(timer);
     };
   }, [deckId, enabled, pageVisible]);
-  const gallery = galleries.find((g) => g.slide.id === selected);
-  const cards = gallery?.cards ?? [];
-  const active = cards.find((card) => card.id === cardId);
   const activeShare = findShare(galleries, shareId);
-  const slideGroups = sharesBySlide(galleries);
-  const authorGroups = sharesByAuthor(galleries);
-  const totalShares = slideGroups.reduce(
-    (sum, group) => sum + group.shares.length,
+  const activeGallery = cardRef ? galleries[cardRef.galleryIndex] : undefined;
+  const activeCard = activeGallery?.cards.find(
+    (card) => card.id === cardRef?.cardId,
+  );
+  const authorGroups = galleryAuthors(galleries);
+  const activeAuthor = cardRef
+    ? authorGroups.find((group) =>
+        group.entries.some(
+          (entry) =>
+            entry.kind === "card" &&
+            entry.galleryIndex === cardRef.galleryIndex &&
+            entry.card.id === cardRef.cardId,
+        ),
+      )
+    : undefined;
+  // The reader's rail: the active card's slide-mates in "by slide"
+  // mode, the active student's own cards in "by author" mode.
+  const railEntries: { card: GalleryCard; galleryIndex: number }[] =
+    mode === "author" && activeAuthor
+      ? activeAuthor.entries.flatMap((entry) =>
+          entry.kind === "card"
+            ? [{ card: entry.card, galleryIndex: entry.galleryIndex }]
+            : [],
+        )
+      : activeGallery
+        ? activeGallery.cards.map((card) => ({
+            card,
+            galleryIndex: cardRef!.galleryIndex,
+          }))
+        : [];
+  const totalShares = galleries.reduce(
+    (sum, gallery) => sum + (gallery.editSlides?.length ?? 0),
     0,
   );
   // Pinch-in (two fingers closing) on a full-size view returns to the
@@ -105,9 +179,35 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
       if (pinchPointers.current.size < 2) pinchStart.current = undefined;
     },
   });
-  const shareGridStyle = (count: number) => ({
+  const gridStyle = (count: number) => ({
     gridTemplateColumns: `repeat(${Math.max(1, Math.ceil(Math.sqrt(count)))}, ${Math.round((280 * zoom) / 100)}px)`,
   });
+  const cardTile = (
+    card: GalleryCard,
+    gallery: ResponseGallery,
+    galleryIndex: number,
+    caption: string,
+  ) => (
+    <article
+      key={`${galleryIndex}-${card.id}`}
+      className="response-workspace-card"
+      role="button"
+      tabIndex={0}
+      aria-label={`${card.name}の回答を閲覧`}
+      onClick={() => setCardRef({ galleryIndex, cardId: card.id })}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          setCardRef({ galleryIndex, cardId: card.id });
+        }
+      }}
+    >
+      <div aria-hidden="true">
+        <ResponseGalleryCard card={card} slide={gallery.slide} />
+      </div>
+      <strong>{caption}</strong>
+    </article>
+  );
   const shareTile = (share: EditShareView, caption: string) => (
     <article
       key={share.id}
@@ -129,10 +229,7 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
       <strong>{caption}</strong>
     </article>
   );
-  const count = Math.max(1, Math.ceil(cards.length / 24));
-  const current = Math.min(page, count - 1);
-  const visible = cards.slice(current * 24, (current + 1) * 24);
-  const columns = Math.max(1, Math.ceil(Math.sqrt(visible.length)));
+  const inDetail = Boolean(activeCard || activeShare);
   return createPortal(
     <section
       className="response-workspace"
@@ -142,7 +239,7 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.stopPropagation();
-          if (cardId) setCardId(undefined);
+          if (cardRef) setCardRef(undefined);
           else if (shareId) setShareId(undefined);
           else onClose();
         }
@@ -170,37 +267,60 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
           className="button outline"
           autoFocus
           onClick={
-            active
-              ? () => setCardId(undefined)
+            activeCard
+              ? () => setCardRef(undefined)
               : activeShare
                 ? () => setShareId(undefined)
                 : onClose
           }
         >
-          {active || activeShare ? "回答一覧へ" : "作品に戻る"}
+          {inDetail ? "回答一覧へ" : "作品に戻る"}
         </button>
-        <strong>
-          共有された回答スライド{active || activeShare ? "・閲覧のみ" : ""}
-        </strong>
-        <label>
-          スライドを選択
-          <select
-            value={selected}
-            onChange={(e) => {
-              setSelected(e.target.value);
-              setCardId(undefined);
-              setShareId(undefined);
-              setPage(0);
-            }}
-          >
-            {galleries.map((item, index) => (
-              <option key={item.slide.id} value={item.slide.id}>
-                {index + 1}. {item.slide.title || "無題"}
-              </option>
-            ))}
-          </select>
-        </label>
-        {!active && (
+        <strong>共有された回答スライド{inDetail ? "・閲覧のみ" : ""}</strong>
+        {!inDetail && mode === "slide" && (
+          <label>
+            スライドを選択
+            <select
+              value={selected}
+              onChange={(e) => {
+                setSelected(e.target.value);
+                const index = galleries.findIndex(
+                  (item) => item.slide.id === e.target.value,
+                );
+                requestAnimationFrame(() =>
+                  document
+                    .getElementById(`gallery-section-${index}`)
+                    ?.scrollIntoView({ block: "start" }),
+                );
+              }}
+            >
+              {galleries.map((item, index) => (
+                <option key={item.slide.id} value={item.slide.id}>
+                  {index + 1}. {item.slide.title || "無題"}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!inDetail && (
+          <div role="group" aria-label="表示方法">
+            <button
+              className="button outline"
+              aria-pressed={mode === "slide"}
+              onClick={() => setMode("slide")}
+            >
+              スライドごと
+            </button>
+            <button
+              className="button outline"
+              aria-pressed={mode === "author"}
+              onClick={() => setMode("author")}
+            >
+              作成者ごと
+            </button>
+          </div>
+        )}
+        {!inDetail && (
           <div className="response-workspace-zoom" aria-label="表示倍率">
             <button
               aria-label="縮小"
@@ -221,7 +341,7 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
         )}
       </header>
       {error && <p role="alert">{error}</p>}
-      {!gallery ? (
+      {!galleries.length ? (
         <p>共有されている回答スライドはありません。</p>
       ) : activeShare ? (
         <main
@@ -237,160 +357,129 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
             <Canvas slide={activeShare.slide} zoom={0.85} />
           </div>
         </main>
-      ) : active ? (
+      ) : activeCard && activeGallery ? (
         <div
           className="response-workspace-reader"
-          {...pinchBack(() => setCardId(undefined))}
+          {...pinchBack(() => setCardRef(undefined))}
         >
           <aside className="response-workspace-rail" aria-label="回答一覧">
-            {visible.map((card) => (
+            {railEntries.map(({ card, galleryIndex }) => (
               <div
-                key={card.id}
+                key={`${galleryIndex}-${card.id}`}
                 className="response-workspace-rail-card"
                 role="button"
                 tabIndex={0}
                 aria-label={`${card.name}の回答を閲覧`}
-                aria-current={card.id === active.id ? "page" : undefined}
-                onClick={() => setCardId(card.id)}
+                aria-current={card.id === activeCard.id ? "page" : undefined}
+                onClick={() => setCardRef({ galleryIndex, cardId: card.id })}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    setCardId(card.id);
+                    setCardRef({ galleryIndex, cardId: card.id });
                   }
                 }}
               >
                 <div aria-hidden="true">
-                  <ResponseGalleryCard card={card} slide={gallery.slide} />
+                  <ResponseGalleryCard
+                    card={card}
+                    slide={galleries[galleryIndex].slide}
+                  />
                 </div>
                 <strong>{card.name}</strong>
               </div>
             ))}
           </aside>
           <main className="response-workspace-detail">
-            <h2>{active.name}</h2>
+            <h2>{activeCard.name}</h2>
             <div className="response-workspace-detail-slide">
-              <ResponseGalleryCard card={active} slide={gallery.slide} />
+              <ResponseGalleryCard card={activeCard} slide={activeGallery.slide} />
             </div>
           </main>
         </div>
       ) : (
         <main className="response-workspace-map">
-          <p>
-            {gallery.slide.title || "無題"} · {cards.length}人の回答
-            {totalShares ? ` · 生徒のスライド${totalShares}枚` : ""}
-          </p>
-          <div
-            className="response-workspace-grid"
-            style={{
-              gridTemplateColumns: `repeat(${columns}, ${Math.round((280 * zoom) / 100)}px)`,
-            }}
-          >
-            {visible.map((card) => (
-              <article
-                key={card.id}
-                className="response-workspace-card"
-                role="button"
-                tabIndex={0}
-                aria-label={`${card.name}の回答を閲覧`}
-                onClick={() => setCardId(card.id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setCardId(card.id);
+          {mode === "slide"
+            ? galleries.map((gallery, galleryIndex) => {
+                const shares = gallery.editSlides ?? [];
+                return (
+                  <section
+                    key={gallery.slide.id}
+                    id={`gallery-section-${galleryIndex}`}
+                    aria-label={`${galleryIndex + 1}. ${gallery.slide.title || "無題"}`}
+                  >
+                    <h3>
+                      {galleryIndex + 1}. {gallery.slide.title || "無題"} ·{" "}
+                      {gallery.cards.length}人の回答
+                      {shares.length ? ` · 生徒のスライド${shares.length}枚` : ""}
+                    </h3>
+                    {!gallery.cards.length && !shares.length && (
+                      <p>共有された回答はまだありません。</p>
+                    )}
+                    {!!gallery.cards.length && (
+                      <div
+                        className="response-workspace-grid"
+                        style={gridStyle(gallery.cards.length)}
+                      >
+                        {gallery.cards.map((card) =>
+                          cardTile(card, gallery, galleryIndex, card.name),
+                        )}
+                      </div>
+                    )}
+                    {!!shares.length && (
+                      <>
+                        <h4>生徒が作ったスライド</h4>
+                        <div
+                          className="response-workspace-grid"
+                          style={gridStyle(shares.length)}
+                        >
+                          {shares.map((share) =>
+                            shareTile(share, share.name ?? ""),
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </section>
+                );
+              })
+            : authorGroups.map((group, groupIndex) => {
+                const heading = group.name
+                  ? `${group.name}さん`
+                  : authorGroups.length > 1
+                    ? `生徒 ${groupIndex + 1}`
+                    : "生徒";
+                return (
+                <section
+                  key={group.key}
+                  aria-label={
+                    group.name ? `${group.name}さんの回答` : "生徒の回答"
                   }
-                }}
-              >
-                <div aria-hidden="true">
-                  <ResponseGalleryCard card={card} slide={gallery.slide} />
-                </div>
-                <strong>{card.name}</strong>
-              </article>
-            ))}
-          </div>
-          {!cards.length && !totalShares && (
-            <p>共有された回答はまだありません。</p>
-          )}
-          {!!totalShares && (
-            <section aria-label="生徒が作ったスライド">
-              <div className="response-workspace-share-head">
-                <h3>生徒が作ったスライド</h3>
-                <div role="group" aria-label="生徒のスライドの表示方法">
-                  <button
-                    className="button outline"
-                    aria-pressed={shareMode === "slide"}
-                    onClick={() => setShareMode("slide")}
+                >
+                  <h3>{heading}</h3>
+                  <div
+                    className="response-workspace-grid"
+                    style={gridStyle(group.entries.length)}
                   >
-                    スライドごと
-                  </button>
-                  <button
-                    className="button outline"
-                    aria-pressed={shareMode === "author"}
-                    onClick={() => setShareMode("author")}
-                  >
-                    作成者ごと
-                  </button>
-                </div>
-              </div>
-              {shareMode === "slide"
-                ? slideGroups.map((group) => (
-                    <section
-                      key={group.slideIndex}
-                      aria-label={`${group.slideIndex + 1}. ${group.slideTitle}の生徒のスライド`}
-                    >
-                      <h4>
-                        {group.slideIndex + 1}. {group.slideTitle}
-                      </h4>
-                      <div
-                        className="response-workspace-grid"
-                        style={shareGridStyle(group.shares.length)}
-                      >
-                        {group.shares.map((share) =>
-                          shareTile(share, share.name ?? ""),
-                        )}
-                      </div>
-                    </section>
-                  ))
-                : authorGroups.map((group) => (
-                    <section
-                      key={group.authorKey}
-                      aria-label={
-                        group.name
-                          ? `${group.name}さんのスライド`
-                          : "生徒のスライド"
-                      }
-                    >
-                      <h4>{group.name ? `${group.name}さん` : "生徒"}</h4>
-                      <div
-                        className="response-workspace-grid"
-                        style={shareGridStyle(group.entries.length)}
-                      >
-                        {group.entries.map((entry) =>
-                          shareTile(
+                    {group.entries.map((entry) =>
+                      entry.kind === "card"
+                        ? cardTile(
+                            entry.card,
+                            galleries[entry.galleryIndex],
+                            entry.galleryIndex,
+                            `${entry.galleryIndex + 1}. ${entry.slideTitle}`,
+                          )
+                        : shareTile(
                             entry.share,
-                            `${entry.slideIndex + 1}. ${entry.slideTitle}`,
+                            `${entry.galleryIndex + 1}. ${entry.slideTitle}`,
                           ),
-                        )}
-                      </div>
-                    </section>
-                  ))}
-            </section>
-          )}
-          {count > 1 && (
-            <nav aria-label="回答のページ">
-              <button disabled={!current} onClick={() => setPage(current - 1)}>
-                前へ
-              </button>
-              <span>
-                {current + 1} / {count}
-              </span>
-              <button
-                disabled={current >= count - 1}
-                onClick={() => setPage(current + 1)}
-              >
-                次へ
-              </button>
-            </nav>
-          )}
+                    )}
+                  </div>
+                </section>
+                );
+              })}
+          {!totalShares &&
+            !galleries.some((gallery) => gallery.cards.length) && (
+              <p>共有された回答はまだありません。</p>
+            )}
         </main>
       )}
     </section>,

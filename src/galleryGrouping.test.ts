@@ -2,8 +2,11 @@ import { describe, it, expect } from "vitest";
 import {
   sharesBySlide,
   sharesByAuthor,
+  galleryAuthors,
   findShare,
 } from "./galleryGrouping";
+import { authorKeyFor } from "./editSlides";
+import type { GalleryCard } from "./responseGallery";
 import type { ResponseGallery } from "./responseGallery";
 import type { EditShareView } from "./editSlides";
 import type { Slide } from "./model";
@@ -72,6 +75,94 @@ describe("sharesByAuthor", () => {
     expect(groups).toHaveLength(2);
     expect(groups[0].entries.map((e) => e.share.id)).toEqual(["x1", "x2"]);
     expect(groups[0].entries[1].slideTitle).toBe("二");
+  });
+});
+
+const card = (
+  id: string,
+  name: string,
+  authorKey?: string,
+): GalleryCard => ({
+  id,
+  name,
+  updated: 0,
+  ...(authorKey ? { authorKey } : {}),
+  worksheets: [],
+  surveys: [],
+});
+const galleryWith = (
+  id: string,
+  title: string,
+  names: boolean,
+  cards: GalleryCard[],
+  editSlides?: EditShareView[],
+): ResponseGallery => ({
+  slide: slide(id, title),
+  cards,
+  names,
+  live: false,
+  created: 0,
+  ...(editSlides ? { editSlides } : {}),
+});
+
+describe("galleryAuthors", () => {
+  it("groups one student's cards and edited slides across galleries in slide order", () => {
+    const mixed = [
+      galleryWith(
+        "s1",
+        "導入",
+        false,
+        [card("c1", "回答 1", "k-a"), card("c2", "回答 2", "k-b")],
+        [share("e1", "k-a")],
+      ),
+      galleryWith("s2", "まとめ", false, [
+        card("c3", "回答 2", "k-b"),
+        card("c4", "回答 1", "k-a"),
+      ]),
+    ];
+    const groups = galleryAuthors(mixed);
+    expect(groups.map((g) => g.key)).toEqual(["k-a", "k-b"]);
+    expect(groups[0].name).toBeUndefined();
+    expect(
+      groups[0].entries.map((e) =>
+        e.kind === "card" ? e.card.id : e.share.id,
+      ),
+    ).toEqual(["c1", "e1", "c4"]);
+    expect(groups[0].entries.map((e) => e.galleryIndex)).toEqual([0, 0, 1]);
+    expect(
+      groups[1].entries.map((e) => (e.kind === "card" ? e.card.id : "")),
+    ).toEqual(["c2", "c3"]);
+  });
+  it("takes the group name from a gallery that shows names", () => {
+    const named = [
+      galleryWith("s1", "一", true, [card("c1", "青木", "k-a")]),
+      galleryWith("s2", "二", false, [card("c2", "回答 1", "k-a")]),
+    ];
+    const groups = galleryAuthors(named);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].name).toBe("青木");
+  });
+  it("falls back to the shown label for items without an author key", () => {
+    const legacy = [
+      galleryWith("s1", "一", true, [card("c1", "青木")]),
+      galleryWith("s2", "二", true, [card("c2", "青木")]),
+    ];
+    const groups = galleryAuthors(legacy);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].entries).toHaveLength(2);
+  });
+});
+
+describe("authorKeyFor", () => {
+  it("is stable per deck and author, differs across authors and decks, and hides the id", () => {
+    expect(authorKeyFor("deck", "user-1")).toBe(authorKeyFor("deck", "user-1"));
+    expect(authorKeyFor("deck", "user-1")).not.toBe(
+      authorKeyFor("deck", "user-2"),
+    );
+    expect(authorKeyFor("deck", "user-1")).not.toBe(
+      authorKeyFor("other", "user-1"),
+    );
+    expect(authorKeyFor("deck", "user-1")).not.toContain("user-1");
   });
 });
 
