@@ -1644,3 +1644,36 @@ describe("thinking board5 counts are fixed at creation (design review point 2)",
     expect(view.cards).toHaveLength(1);
   });
 });
+
+describe("emotion meter style (0.167.0)", () => {
+  function createEmotion(definition: Record<string, unknown>) {
+    const { sql } = fixture();
+    const created = thinkingCommand(sql, "deck", "host", true, "create", undefined, {
+      template: "emotion",
+      unit: "individual",
+      definition: { title: "気持ち", xMin: "Aに共感", xMax: "Bに共感", ...definition },
+    });
+    const view = thinkingList(sql, "deck", "host", true).find(
+      (t) => t.id === created!.createdId,
+    )!;
+    return { sql, created, view };
+  }
+
+  it("keeps the colour gauge when chosen, and defaults to faces", () => {
+    expect(createEmotion({ meterStyle: "gauge" }).view.definition.meterStyle).toBe("gauge");
+    expect(createEmotion({}).view.definition.meterStyle).toBe("faces");
+    expect(createEmotion({ meterStyle: "bogus" }).view.definition.meterStyle).toBe("faces");
+  });
+
+  it("switches style on edit", () => {
+    const { sql, created, view } = createEmotion({ meterStyle: "gauge" });
+    thinkingCommand(sql, "deck", "host", true, "edit", created!.createdId, {
+      unit: "individual",
+      definition: { ...view.definition, meterStyle: "faces" },
+    });
+    const after = thinkingList(sql, "deck", "host", true).find(
+      (t) => t.id === created!.createdId,
+    )!;
+    expect(after.definition.meterStyle).toBe("faces");
+  });
+});

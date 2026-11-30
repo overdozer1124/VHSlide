@@ -61,6 +61,12 @@ export type ThinkingDefinition = {
   scale: ThinkingScale;
   /** axis1/emotion: draw the line vertically (温度計). */
   vertical: boolean;
+  /** emotion: how the meter looks — five faces (the default, and
+   * what tools saved before this field existed mean) or a colour
+   * gauge running from light blue to pink. The gauge keeps the
+   * meter generic: the two ends need not be bad vs good feelings
+   * (e.g. empathy toward character A vs character B). */
+  meterStyle?: "faces" | "gauge";
   /** ratio: the two feelings/parts whose share is shown. */
   nameA: string;
   nameB: string;
@@ -692,6 +698,7 @@ export function parseThinkingDefinition(
     yMax: "",
     scale: (value.scale as ThinkingScale) ?? "none",
     vertical: value.vertical === true,
+    meterStyle: "faces",
     nameA: "",
     nameB: "",
     zones: [],
@@ -709,6 +716,8 @@ export function parseThinkingDefinition(
     definition.xMin = cleanLabel(value.xMin, "軸の左端（下端）の言葉");
     definition.xMax = cleanLabel(value.xMax, "軸の右端（上端）の言葉");
   }
+  if (t === "emotion")
+    definition.meterStyle = value.meterStyle === "gauge" ? "gauge" : "faces";
   if (t === "axis2") {
     definition.yMin = cleanLabel(value.yMin, "縦軸の下端の言葉");
     definition.yMax = cleanLabel(value.yMax, "縦軸の上端の言葉");
@@ -793,6 +802,7 @@ const EMPTY_DEFINITION: ThinkingDefinition = {
   yMax: "",
   scale: "none",
   vertical: false,
+  meterStyle: "faces",
   nameA: "",
   nameB: "",
   zones: [],

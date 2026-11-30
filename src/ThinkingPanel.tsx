@@ -69,9 +69,9 @@ export const THINKING_TEMPLATE_GUIDES: Record<
       "「少ない⇔多い」「短い⇔長い」など、1つのものさしで表せるものに使います。「縦に置く」を選ぶと、温度計のように縦の線にもできます。",
   },
   emotion: {
-    about: "気持ちの程度を、顔の表情が並んだ線の上に点で表すツールです。",
+    about: "気持ちや共感の程度を、1本のものさしの上に点で表すツールです。",
     usage:
-      "物語を読んだ気持ちや、活動のふり返りなどに使います。場面を分ければ、場面ごとの気持ちの変化を追えます。",
+      "物語を読んだ気持ちや、活動のふり返りなどに使います。見た目は顔マークと、水色からピンクの色ゲージから選べます。色ゲージは「Aに共感⇔Bに共感」のように、気持ちの良し悪しではない物差しにも使えます。場面を分ければ、場面ごとの変化を追えます。",
   },
   ratio: {
     about: "2つの気持ちの割合を、円の分け方で表すツールです。",
@@ -511,7 +511,9 @@ function ThinkingTemplatePreview({
       </>
     );
   } else if (!def.vertical) {
-    const faces = template === "emotion" ? PREVIEW_FACES : null;
+    const faces =
+      template === "emotion" && def.meterStyle !== "gauge" ? PREVIEW_FACES : null;
+    const gauge = template === "emotion" && def.meterStyle === "gauge";
     body = (
       <>
         {faces?.map((f, i) => (
@@ -525,7 +527,20 @@ function ThinkingTemplatePreview({
             {f}
           </text>
         ))}
-        <line x1="28" y1="150" x2="372" y2="150" className="tp-axis" />
+        {gauge ? (
+          <>
+            <defs>
+              <linearGradient id="tpGaugeH" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0" stopColor="#a8d8ea" />
+                <stop offset="0.6" stopColor="#f6b8d0" />
+                <stop offset="1" stopColor="#f49ec1" />
+              </linearGradient>
+            </defs>
+            <rect x="28" y="136" width="344" height="28" rx="14" fill="url(#tpGaugeH)" />
+          </>
+        ) : (
+          <line x1="28" y1="150" x2="372" y2="150" className="tp-axis" />
+        )}
         <text x="28" y="188" className="tp-label" {...fit(def.xMin, 150)}>
           {def.xMin}
         </text>
@@ -542,10 +557,25 @@ function ThinkingTemplatePreview({
       </>
     );
   } else {
-    const faces = template === "emotion" ? PREVIEW_FACES : null;
+    const faces =
+      template === "emotion" && def.meterStyle !== "gauge" ? PREVIEW_FACES : null;
+    const gauge = template === "emotion" && def.meterStyle === "gauge";
     body = (
       <>
-        <line x1="196" y1="36" x2="196" y2="252" className="tp-axis" />
+        {gauge ? (
+          <>
+            <defs>
+              <linearGradient id="tpGaugeV" x1="0" y1="1" x2="0" y2="0">
+                <stop offset="0" stopColor="#a8d8ea" />
+                <stop offset="0.6" stopColor="#f6b8d0" />
+                <stop offset="1" stopColor="#f49ec1" />
+              </linearGradient>
+            </defs>
+            <rect x="182" y="36" width="28" height="216" rx="14" fill="url(#tpGaugeV)" />
+          </>
+        ) : (
+          <line x1="196" y1="36" x2="196" y2="252" className="tp-axis" />
+        )}
         <text
           x="196"
           y="22"
@@ -631,7 +661,7 @@ function defaultDefinition(template: ThinkingTemplate): ThinkingDefinition {
     };
   if (template === "axis1") return { ...base, xMin: "少ない", xMax: "多い" };
   if (template === "emotion")
-    return { ...base, xMin: "いやな気持ち", xMax: "よい気持ち" };
+    return { ...base, xMin: "いやな気持ち", xMax: "よい気持ち", meterStyle: "gauge" };
   if (template === "curve")
     return {
       ...base,
@@ -1259,6 +1289,27 @@ function ThinkingToolForm({
               />
               縦に置く（温度計のように）
             </label>
+          )}
+          {template === "emotion" && (
+            <div className="thinking-meter-style" role="radiogroup" aria-label="メーターの見た目">
+              <span>メーターの見た目</span>
+              <label className="thinking-check">
+                <input
+                  type="radio"
+                  checked={def.meterStyle === "gauge"}
+                  onChange={() => patch({ meterStyle: "gauge" })}
+                />
+                色ゲージ（水色からピンク）
+              </label>
+              <label className="thinking-check">
+                <input
+                  type="radio"
+                  checked={def.meterStyle !== "gauge"}
+                  onChange={() => patch({ meterStyle: "faces" })}
+                />
+                顔マーク
+              </label>
+            </div>
           )}
         </div>
       )}
