@@ -1103,6 +1103,7 @@ export function Canvas({
                     <div
                       className={`text-layout ${e.type === "shape" ? "shape-label" : ""}`}
                       data-vertical-align={e.verticalAlign ?? "top"}
+                      data-text-align={e.textAlign ?? "left"}
                       data-writing-mode={e.writingMode ?? "horizontal-tb"}
                       style={{
                         fontSize: e.fontSize,
