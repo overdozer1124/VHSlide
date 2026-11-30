@@ -1,4 +1,4 @@
-// Bundled from VHSlide 0.160.0 (9ad5de9): parseDeck and worksheet adoption.
+// Bundled from VHSlide 0.169.4 (9f10840): parseDeck and worksheet adoption.
 // Regenerate with: node scripts/update-vendor.mjs <vhslide checkout>
 // src/featureVersions.ts
 var featureVersionSchema = `
@@ -615,6 +615,7 @@ function parseThinkingDefinition(template, raw) {
     yMax: "",
     scale: value.scale ?? "none",
     vertical: value.vertical === true,
+    meterStyle: "faces",
     nameA: "",
     nameB: "",
     zones: [],
@@ -628,6 +629,8 @@ function parseThinkingDefinition(template, raw) {
     definition.xMin = cleanLabel(value.xMin, "\u8EF8\u306E\u5DE6\u7AEF\uFF08\u4E0B\u7AEF\uFF09\u306E\u8A00\u8449");
     definition.xMax = cleanLabel(value.xMax, "\u8EF8\u306E\u53F3\u7AEF\uFF08\u4E0A\u7AEF\uFF09\u306E\u8A00\u8449");
   }
+  if (t === "emotion")
+    definition.meterStyle = value.meterStyle === "gauge" ? "gauge" : "faces";
   if (t === "axis2") {
     definition.yMin = cleanLabel(value.yMin, "\u7E26\u8EF8\u306E\u4E0B\u7AEF\u306E\u8A00\u8449");
     definition.yMax = cleanLabel(value.yMax, "\u7E26\u8EF8\u306E\u4E0A\u7AEF\u306E\u8A00\u8449");
@@ -1212,6 +1215,18 @@ function parseDeck(input) {
         }
         return result2;
       };
+      const flags = (value) => {
+        if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length > 100)
+          fail();
+        const result2 = {};
+        for (const [key, flag] of Object.entries(
+          value
+        )) {
+          if (!/^(0|[1-9][0-9]?)$/.test(key)) fail();
+          if (bool(flag)) result2[key] = true;
+        }
+        return result2;
+      };
       const identities = (value) => {
         const result2 = labels(value);
         const seen2 = /* @__PURE__ */ new Set();
@@ -1229,7 +1244,8 @@ function parseDeck(input) {
         ...sheet.columnIds === void 0 ? {} : { columnIds: identities(sheet.columnIds) },
         ...sheet.rowLabels === void 0 ? {} : { rowLabels: labels(sheet.rowLabels) },
         ...sheet.columnLabels === void 0 ? {} : { columnLabels: labels(sheet.columnLabels) },
-        ...sheet.showRowAccounts === void 0 ? {} : { showRowAccounts: bool(sheet.showRowAccounts) }
+        ...sheet.showRowAccounts === void 0 ? {} : { showRowAccounts: bool(sheet.showRowAccounts) },
+        ...sheet.hiddenRows === void 0 ? {} : { hiddenRows: flags(sheet.hiddenRows) }
       };
     });
   }
@@ -1255,6 +1271,7 @@ function parseDeck(input) {
       title: str2(s.title, 200),
       ...s.footerLabel === void 0 ? {} : { footerLabel: str2(s.footerLabel, 80) },
       ...s.speakerNotes === void 0 ? {} : { speakerNotes: str2(s.speakerNotes, 1e4) },
+      ...s.hidden === void 0 || !bool(s.hidden) ? {} : { hidden: true },
       background: color(s.background),
       elements: s.elements.map((e) => {
         if (!e || !["text", "image", "shape", "table", "line", "chart"].includes(e.type))
