@@ -529,14 +529,9 @@ function ThinkingTemplatePreview({
         ))}
         {gauge ? (
           <>
-            <defs>
-              <linearGradient id="tpGaugeH" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0" stopColor="#a8d8ea" />
-                <stop offset="0.6" stopColor="#f6b8d0" />
-                <stop offset="1" stopColor="#f49ec1" />
-              </linearGradient>
-            </defs>
-            <rect x="28" y="136" width="344" height="28" rx="14" fill="url(#tpGaugeH)" />
+            <rect x="28" y="136" width="344" height="28" rx="14" fill="#f6a8c6" />
+            <rect x="28" y="136" width="210" height="28" rx="14" fill="#9fd3e8" />
+            <rect x="224" y="136" width="14" height="28" fill="#9fd3e8" />
           </>
         ) : (
           <line x1="28" y1="150" x2="372" y2="150" className="tp-axis" />
@@ -564,14 +559,9 @@ function ThinkingTemplatePreview({
       <>
         {gauge ? (
           <>
-            <defs>
-              <linearGradient id="tpGaugeV" x1="0" y1="1" x2="0" y2="0">
-                <stop offset="0" stopColor="#a8d8ea" />
-                <stop offset="0.6" stopColor="#f6b8d0" />
-                <stop offset="1" stopColor="#f49ec1" />
-              </linearGradient>
-            </defs>
-            <rect x="182" y="36" width="28" height="216" rx="14" fill="url(#tpGaugeV)" />
+            <rect x="182" y="36" width="28" height="216" rx="14" fill="#f6a8c6" />
+            <rect x="182" y="96" width="28" height="156" rx="14" fill="#9fd3e8" />
+            <rect x="182" y="96" width="28" height="14" fill="#9fd3e8" />
           </>
         ) : (
           <line x1="196" y1="36" x2="196" y2="252" className="tp-axis" />
