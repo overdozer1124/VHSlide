@@ -1134,7 +1134,23 @@ export type EditShareView = {
   id: string;
   /** Set only when the host chose to show names for this share. */
   name?: string;
+  /** Opaque key that is equal for shares by the same author (or group)
+   * within one deck, so viewers can group one student's slides together
+   * without learning who they are. Never the author's id itself. */
+  authorKey: string;
   slide: Slide;
+};
+
+/** FNV-1a hash of the author id, salted per deck. Stable across reads so
+ * grouping survives refreshes; not reversible into the author's id. */
+const authorKeyFor = (deck: string | undefined, author: string): string => {
+  let hash = 0x811c9dc5;
+  const text = `${deck ?? ""}:${author}`;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
 };
 
 type ShareRow = {
@@ -1392,6 +1408,7 @@ const shareView = (
   return {
     id: row.id,
     ...(name ? { name } : {}),
+    authorKey: authorKeyFor(deck, row.author),
     slide: JSON.parse(row.slide) as Slide,
   };
 };
