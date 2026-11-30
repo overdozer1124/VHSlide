@@ -8,6 +8,15 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "0.169.4",
+    date: "2026-11-30",
+    title: "共有された回答スライドで、並べ方を切り替えてもボタンの位置が動かないようにしました",
+    changes: [
+      "「スライドごと／作成者ごと」のボタンの位置が、並べ方によって左右にずれていました。どちらの並べ方でも同じ位置に固定しました。",
+    ],
+    retrospective: false,
+  },
+  {
     version: "0.169.3",
     date: "2026-11-30",
     title: "共有された回答スライドを、画面いっぱいに大きく表示するようにしました",
