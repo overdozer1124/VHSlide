@@ -60,6 +60,91 @@ export function SharedGalleryLaunchButton({
   );
 }
 
+/** Pinch-in returns from a full-size view to the thumbnails. The
+ * same gesture arrives in three shapes: two touch pointers closing,
+ * a trackpad pinch (browsers report it as a Ctrl+wheel zoom), and
+ * Safari's gesture events. Listeners are native so the wheel handler
+ * can stop the browser zooming the whole page while a slide is open. */
+function usePinchBack<T extends HTMLElement>(
+  back: () => void,
+  active: boolean,
+) {
+  const ref = useRef<T | null>(null);
+  const backRef = useRef(back);
+  backRef.current = back;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !active) return;
+    const pointers = new Map<number, { x: number; y: number }>();
+    let start: number | undefined;
+    const down = (e: PointerEvent) => {
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        start = Math.hypot(a.x - b.x, a.y - b.y);
+      }
+    };
+    const move = (e: PointerEvent) => {
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size !== 2 || !start) return;
+      const [a, b] = [...pointers.values()];
+      if (Math.hypot(a.x - b.x, a.y - b.y) < start * 0.65) {
+        start = undefined;
+        pointers.clear();
+        backRef.current();
+      }
+    };
+    const up = (e: PointerEvent) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) start = undefined;
+    };
+    let wheelSum = 0;
+    let wheelTimer: ReturnType<typeof setTimeout> | undefined;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const delta = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+      // A change of direction starts a new gesture: a pinch-out just
+      // before must not cancel the pinch-in that follows it.
+      if (wheelSum !== 0 && Math.sign(delta) !== Math.sign(wheelSum))
+        wheelSum = 0;
+      wheelSum += delta;
+      if (wheelTimer) clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(() => {
+        wheelSum = 0;
+      }, 300);
+      if (wheelSum > 60) {
+        wheelSum = 0;
+        backRef.current();
+      }
+    };
+    const gesture = (e: Event) => {
+      const scale = (e as unknown as { scale?: number }).scale;
+      if (typeof scale === "number" && scale < 0.8) {
+        e.preventDefault();
+        backRef.current();
+      }
+    };
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("wheel", wheel, { passive: false });
+    el.addEventListener("gesturechange", gesture);
+    return () => {
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      el.removeEventListener("wheel", wheel);
+      el.removeEventListener("gesturechange", gesture);
+      if (wheelTimer) clearTimeout(wheelTimer);
+    };
+  }, [active]);
+  return ref;
+}
+
 /** A read-only workspace for the publicly shared response cards. */
 export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
   const { deckId, enabled } = useWorksheets();
@@ -146,39 +231,16 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
     (sum, gallery) => sum + (gallery.editSlides?.length ?? 0),
     0,
   );
-  // Pinch-in (two fingers closing) on a full-size view returns to the
-  // thumbnails, like pinching out of a photo on a tablet.
-  const pinchPointers = useRef(new Map<number, { x: number; y: number }>());
-  const pinchStart = useRef<number | undefined>(undefined);
-  const pinchBack = (back: () => void) => ({
-    style: { touchAction: "pan-x pan-y" } as const,
-    onPointerDown: (e: React.PointerEvent) => {
-      pinchPointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pinchPointers.current.size === 2) {
-        const [a, b] = [...pinchPointers.current.values()];
-        pinchStart.current = Math.hypot(a.x - b.x, a.y - b.y);
-      }
-    },
-    onPointerMove: (e: React.PointerEvent) => {
-      if (!pinchPointers.current.has(e.pointerId)) return;
-      pinchPointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pinchPointers.current.size !== 2 || !pinchStart.current) return;
-      const [a, b] = [...pinchPointers.current.values()];
-      if (Math.hypot(a.x - b.x, a.y - b.y) < pinchStart.current * 0.65) {
-        pinchStart.current = undefined;
-        pinchPointers.current.clear();
-        back();
-      }
-    },
-    onPointerUp: (e: React.PointerEvent) => {
-      pinchPointers.current.delete(e.pointerId);
-      if (pinchPointers.current.size < 2) pinchStart.current = undefined;
-    },
-    onPointerCancel: (e: React.PointerEvent) => {
-      pinchPointers.current.delete(e.pointerId);
-      if (pinchPointers.current.size < 2) pinchStart.current = undefined;
-    },
-  });
+  // Pinch-in on a full-size view returns to the thumbnails (the hook
+  // below also covers trackpad pinches).
+  const sharePinchRef = usePinchBack<HTMLElement>(
+    () => setShareId(undefined),
+    Boolean(activeShare),
+  );
+  const cardPinchRef = usePinchBack<HTMLDivElement>(
+    () => setCardRef(undefined),
+    Boolean(activeCard),
+  );
   const gridStyle = (count: number) => ({
     gridTemplateColumns: `repeat(${Math.max(1, Math.ceil(Math.sqrt(count)))}, ${Math.round((280 * zoom) / 100)}px)`,
   });
@@ -346,7 +408,8 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
       ) : activeShare ? (
         <main
           className="response-workspace-detail"
-          {...pinchBack(() => setShareId(undefined))}
+          ref={sharePinchRef}
+          style={{ touchAction: "pan-x pan-y" }}
         >
           <h2>
             {activeShare.name
@@ -360,7 +423,8 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
       ) : activeCard && activeGallery ? (
         <div
           className="response-workspace-reader"
-          {...pinchBack(() => setCardRef(undefined))}
+          ref={cardPinchRef}
+          style={{ touchAction: "pan-x pan-y" }}
         >
           <aside className="response-workspace-rail" aria-label="回答一覧">
             {railEntries.map(({ card, galleryIndex }) => (
