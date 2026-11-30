@@ -7687,6 +7687,15 @@ html[data-host-follow="active"] .app-shell .response-field-launch {visibility:hi
 .response-workspace-map section[aria-label] h4 { margin:18px 0 10px; }
 .response-workspace-detail-slide { width:min(100%,1200px); margin:auto; background:#fff; box-shadow:0 4px 24px #173d3820; }
 .response-workspace-detail-slide .gallery-slide { pointer-events:none; }
+.response-workspace-detail { display:flex; flex-direction:column; }
+/* The reader's slide grows to fill the detail area: its width is
+   capped by the area's height (minus the title) so the 16:9 slide
+   is as large as possible without scrolling, and the auto margins
+   centre it both ways. Older browsers keep the fixed cap above. */
+@supports (width: 1cqw) {
+  .response-workspace-detail { container-type:size; }
+  .response-workspace-detail-slide-fill { width:min(100cqw, calc((100cqh - 72px) * 16 / 9)); }
+}
 @media(max-width:700px) { .response-workspace-toolbar { gap:8px; padding:8px; } .response-workspace-toolbar label { flex:1 1 100%; } .response-workspace-toolbar select { min-width:0; flex:1; } .response-workspace-zoom { margin-left:0; } }
 .response-workspace-reader { display:flex; flex:1; min-height:0; }
 .response-workspace-rail { flex:0 0 190px; overflow:auto; padding:12px; border-right:1px solid #d7e2d9; }

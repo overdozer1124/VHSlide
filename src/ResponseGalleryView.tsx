@@ -455,7 +455,7 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
           </aside>
           <main className="response-workspace-detail">
             <h2>{activeCard.name}</h2>
-            <div className="response-workspace-detail-slide">
+            <div className="response-workspace-detail-slide response-workspace-detail-slide-fill">
               <ResponseGalleryCard card={activeCard} slide={activeGallery.slide} />
             </div>
           </main>
