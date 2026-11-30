@@ -1316,10 +1316,10 @@ h1 span {
   max-height: 100%;
   flex: 0 0 auto;
 }
-.text-layout[data-vertical-align="middle"] > .slide-text {
+.text-layout[data-writing-mode="horizontal-tb"][data-vertical-align="middle"] > .slide-text {
   margin-block: auto;
 }
-.text-layout[data-vertical-align="bottom"] > .slide-text {
+.text-layout[data-writing-mode="horizontal-tb"][data-vertical-align="bottom"] > .slide-text {
   margin-top: auto;
 }
 .selected-element {
@@ -6444,9 +6444,21 @@ h1 span {
 .drawing-dialog footer { display:flex; gap:12px; justify-content:end; }
 .text-layout[style*="vertical-rl"] .slide-text,.text-layout[style*="vertical-rl"] .ql-editor { writing-mode:vertical-rl; text-orientation:mixed; }
 
-.text-layout[data-writing-mode="vertical-rl"] { display:block; writing-mode:vertical-rl; text-orientation:mixed; }
-.text-layout[data-writing-mode="vertical-rl"] > .slide-text { height:100%; width:100%; max-height:100%; }
+.text-layout[data-writing-mode="vertical-rl"] { display:flex; flex-direction:column; writing-mode:vertical-rl; text-orientation:mixed; }
+.text-layout[data-writing-mode="vertical-rl"] > .slide-text { height:100%; width:fit-content; max-width:100%; max-height:100%; }
+.text-layout[data-writing-mode="vertical-rl"] > .rich-editing { width:fit-content; max-width:100%; height:100%; }
 .text-layout[data-writing-mode="vertical-rl"] .ql-editor { height:100%; width:100%; }
+/* Vertical text: in this flex direction the main axis runs right to
+   left, so justify-content places the column block across the box
+   for the 左右の位置 setting, while 上下の位置 aligns the glyphs
+   along the column. The default (left) keeps the columns at the
+   right, as vertical text starts there; "right" mirrors them to
+   the left edge. */
+.text-layout[data-writing-mode="vertical-rl"][data-text-align="center"] { justify-content:center; }
+.text-layout[data-writing-mode="vertical-rl"][data-text-align="right"] { justify-content:flex-end; }
+.text-layout[data-writing-mode="vertical-rl"][data-vertical-align="top"] > .slide-text { text-align:start; }
+.text-layout[data-writing-mode="vertical-rl"][data-vertical-align="middle"] > .slide-text { text-align:center; }
+.text-layout[data-writing-mode="vertical-rl"][data-vertical-align="bottom"] > .slide-text { text-align:end; }
 
 .text-layout[data-writing-mode="vertical-rl"], .text-layout[data-writing-mode="vertical-rl"] * { text-orientation:upright !important; }
 .ink-object { display:block; }
