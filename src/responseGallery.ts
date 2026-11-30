@@ -2,6 +2,7 @@ import type { HistorySQL } from "./historyStore.ts";
 import { parseDeck } from "./model.ts";
 import type { Slide } from "./model.ts";
 import {
+  authorKeyFor,
   deleteGalleryShares,
   galleryShareViews,
 } from "./editSlides.ts";
@@ -15,6 +16,11 @@ export type GalleryCard = {
   name: string;
   email?: string;
   updated: number;
+  /** Opaque key equal for one student's cards in every gallery of the
+   * deck (and for their shared edited slides), so viewers can group a
+   * student's answers together without learning who they are. Absent
+   * on snapshots stored before it was introduced. */
+  authorKey?: string;
   worksheets: WorksheetView[];
   surveys: SurveyView[];
 };
@@ -188,6 +194,7 @@ export function galleryBuild(
         name,
         ...(privatePreview ? { email: p.email } : {}),
         updated: p.updated,
+        authorKey: authorKeyFor(deck, id),
         worksheets: sheets.map((s) => {
           const { results: _, own: __, summaries: ___, ...definition } = s;
           const own = s.results?.responses.find((r) => r.respondentId === id);

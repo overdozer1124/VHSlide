@@ -5,7 +5,10 @@ import type { WorksheetDefinition } from "./worksheets";
 import type { FormDraft } from "./formEditing";
 import { ToolbarScroller } from "./ToolbarScroller";
 import { ResponseGalleryPanel } from "./ResponseGalleryPanel";
-import { ResponseGalleryView } from "./ResponseGalleryView";
+import {
+  ResponseGalleryView,
+  SharedGalleryLaunchButton,
+} from "./ResponseGalleryView";
 import { AnswerProvider } from "./AnswerStore";
 import { linkSurveyResult, snapshotSurveyResults } from "./surveyResults";
 import { chartColors } from "./chartData";
@@ -3528,6 +3531,9 @@ export default function App() {
                     </div>
                     <ResponseFieldLauncher
                       disabled={cloud.viewingRevoked || cloud.recoveryOnly}
+                    />
+                    <SharedGalleryLaunchButton
+                      onOpen={() => setResponseGalleryOpen(true)}
                     />
                     <div className="map-toolbar-slot" ref={setMapToolbarHost} />
                     {historyActions}
