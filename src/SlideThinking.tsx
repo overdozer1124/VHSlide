@@ -1062,7 +1062,16 @@ function AxisSurface({
               />
             ))}
           {tool.template === "emotion" && def.meterStyle === "gauge" && (
-            <span className="thinking-gauge-bar" aria-hidden="true" />
+            <span className="thinking-gauge-bar" aria-hidden="true">
+              <span
+                className="thinking-gauge-fill"
+                style={
+                  vertical
+                    ? { height: `${(value?.v ?? 0.5) * 100}%` }
+                    : { width: `${(value?.v ?? 0.5) * 100}%` }
+                }
+              />
+            </span>
           )}
           {tool.template === "emotion" &&
             def.meterStyle !== "gauge" &&

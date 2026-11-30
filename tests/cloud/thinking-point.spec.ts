@@ -496,5 +496,12 @@ test("emotion meter: colour gauge shows a gradient bar, faces stay faces", async
     .toBe(1);
   const v = (await pointsOf(student, id, gaugeId))[0].value.v ?? 0;
   expect(Math.abs(v - 0.75)).toBeLessThan(0.08);
+  // The bar is split crisply at the point: light blue up to the
+  // point, pink after it (no gradient).
+  const barBox = await surface.locator(".thinking-gauge-bar").boundingBox();
+  const fillBox = await surface.locator(".thinking-gauge-fill").boundingBox();
+  expect(barBox).toBeTruthy();
+  expect(fillBox).toBeTruthy();
+  expect(Math.abs(fillBox!.width / barBox!.width - 0.75)).toBeLessThan(0.1);
   await context.close();
 });

@@ -7010,8 +7010,10 @@ h1 span {
 .thinking-tick.is-y { left:0;right:0;height:1px; }
 .thinking-surface.is-vertical .thinking-tick.is-x { top:auto;bottom:auto;left:0;right:0;width:auto;height:1px; }
 .thinking-face { position:absolute;transform:translate(-50%,-50%);font-size:18px;line-height:1;pointer-events:none; }
-.thinking-gauge-bar { position:absolute;left:12px;right:12px;top:50%;height:26px;transform:translateY(-50%);border-radius:999px;background:linear-gradient(90deg,#a8d8ea 0%,#f6b8d0 60%,#f49ec1 100%);box-shadow:inset 0 0 0 2px #ffffff90,0 1px 4px #2e244033;pointer-events:none; }
-.thinking-surface.is-vertical .thinking-gauge-bar { left:50%;right:auto;top:12px;bottom:12px;width:26px;height:auto;transform:translateX(-50%);background:linear-gradient(0deg,#a8d8ea 0%,#f6b8d0 60%,#f49ec1 100%); }
+.thinking-gauge-bar { position:absolute;left:12px;right:12px;top:50%;height:26px;transform:translateY(-50%);border-radius:999px;background:#f6a8c6;box-shadow:inset 0 0 0 2px #ffffff90,0 1px 4px #2e244033;pointer-events:none;overflow:hidden; }
+.thinking-gauge-fill { position:absolute;left:0;top:0;bottom:0;background:#9fd3e8; }
+.thinking-surface.is-vertical .thinking-gauge-bar { left:50%;right:auto;top:12px;bottom:12px;width:26px;height:auto;transform:translateX(-50%); }
+.thinking-surface.is-vertical .thinking-gauge-fill { left:0;right:0;top:auto;bottom:0; }
 .thinking-surface.is-gauge { min-height:64px; }
 .thinking-meter-style { display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center; }
 .thinking-meter-style > span { font-weight:700; }
