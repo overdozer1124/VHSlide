@@ -279,9 +279,14 @@ test("existing worksheet fields become individually movable and keep personal an
     await guestField
       .getByRole("textbox", { name: "理由と工夫：選んだ理由" })
       .blur();
+    // Results live in the teacher console (trial #5 D1=B).
     await openWorksheets(page);
-    await page.getByRole("button", { name: /回答結果（1人）/ }).click();
-    await expect(modal(page)).toContainText("移動後の答え");
+    await modal(page)
+      .getByRole("button", { name: "授業コンソールを開く" })
+      .click();
+    const console_ = page.getByRole("region", { name: "授業コンソール" });
+    await console_.getByRole("tab", { name: "回答一覧" }).click();
+    await expect(console_).toContainText("移動後の答え");
   } finally {
     await context.close();
   }
@@ -353,11 +358,18 @@ test("radar worksheets chart each participant's scores and export separate colum
         .locator(".editor-workspace .slide-worksheet")
         .getByRole("spinbutton", { name: "登山：安全" }),
     ).toHaveValue("5");
+    // Results live in the teacher console (trial #5 D1=B).
     await openWorksheets(page);
-    await page.getByRole("button", { name: /回答結果（1人）/ }).click();
-    await expect(modal(page)).toContainText("radar-guest");
+    await modal(page)
+      .getByRole("button", { name: "授業コンソールを開く" })
+      .click();
+    const console_ = page.getByRole("region", { name: "授業コンソール" });
+    await console_.getByRole("tab", { name: "回答一覧" }).click();
+    await expect(console_).toContainText("radar-guest");
     const downloading = page.waitForEvent("download");
-    await page.getByRole("button", { name: "入力結果をCSV保存" }).click();
+    await console_
+      .getByRole("button", { name: "入力結果をCSV保存" })
+      .click();
     const csv = await readFile((await (await downloading).path())!, "utf8");
     expect(csv).toContain("項目ごとの評価：登山：安全");
     expect(csv).toContain('"5","3","4","2","",""');
@@ -423,7 +435,7 @@ test("worksheet templates embed on slides, save per account, export named CSV an
     await page.getByRole("button", { name: "下書きを作成" }).click();
     await expect(modal(page)).toContainText("保存しました");
     await page.getByRole("button", { name: "受付を開始", exact: true }).click();
-    await expect(modal(page)).toContainText("入力受付中");
+    await expect(modal(page)).toContainText("受付中");
     await page
       .getByRole("button", { name: "このワークシートをスライドに配置" })
       .click();
@@ -887,7 +899,9 @@ test("host reads long answers by person or question without squeezed identity co
       },
     },
   ];
-  await page.route(`**/api/decks/${id}/worksheets`, (r) =>
+  // The worksheets context appends ?v=<n> on refresh polls; the
+  // trailing * keeps those polls on the fixture too.
+  await page.route(`**/api/decks/${id}/worksheets*`, (r) =>
     r.fulfill({ json: data }),
   );
   await page.goto(`/?room=${id}`);
@@ -896,7 +910,14 @@ test("host reads long answers by person or question without squeezed identity co
   await modal(page)
     .getByRole("button", { name: /授業のふり返り/ })
     .click();
+  // Results live in the teacher console (trial #5 D1=B).
+  await modal(page)
+    .getByRole("button", { name: "授業コンソールを開く" })
+    .click();
+  const console_ = page.getByRole("region", { name: "授業コンソール" });
+  await console_.getByRole("tab", { name: "回答一覧" }).click();
   const results = page.locator(".worksheet-results");
+  await results.getByRole("button", { name: "参加者ごと", exact: true }).click();
   const detail = results.getByRole("article", { name: "選択した参加者の回答" });
   await expect(results).toBeInViewport();
   await expect(detail).toContainText("student-a@example.test");
@@ -1003,7 +1024,7 @@ test("host reads long answers by person or question without squeezed identity co
     el.scrollLeft = 18 * 280;
   });
   expect(
-    await modal(page).evaluate((el) => el.scrollWidth <= el.clientWidth + 2),
+    await console_.evaluate((el) => el.scrollWidth <= el.clientWidth + 2),
   ).toBe(true);
   await page.screenshot({
     path: info.outputPath("worksheet-comparison.png"),
@@ -1020,6 +1041,8 @@ test("host reads long answers by person or question without squeezed identity co
     path: info.outputPath("worksheet-person-results.png"),
     fullPage: true,
   });
+  await page.getByRole("button", { name: "コンソールを閉じる" }).click();
+  await openWorksheets(page);
   await modal(page)
     .getByRole("button", { name: "自分で入力", exact: true })
     .click();
@@ -1030,10 +1053,13 @@ test("host reads long answers by person or question without squeezed identity co
     .getByRole("textbox", { name: "選んだ理由", exact: true })
     .fill("まだ保存していない考え");
   await modal(page)
-    .getByRole("button", { name: /回答結果（2人）/ })
+    .getByRole("button", { name: "授業コンソールを開く" })
     .click();
+  await console_.getByRole("tab", { name: "回答一覧" }).click();
   // This static result fixture remains the two supplied respondents.
   await expect(results).toContainText("student-a@example.test");
+  await page.getByRole("button", { name: "コンソールを閉じる" }).click();
+  await openWorksheets(page);
   await modal(page)
     .getByRole("button", { name: "自分で入力", exact: true })
     .click();
@@ -1065,12 +1091,10 @@ test("host reads long answers by person or question without squeezed identity co
     modal(page).getByRole("button", { name: "ワークシートを閉じる" }),
   ).toBeFocused();
   await modal(page)
-    .getByRole("button", { name: /回答結果（2人）/ })
+    .getByRole("button", { name: "授業コンソールを開く" })
     .click();
+  await console_.getByRole("tab", { name: "回答一覧" }).click();
   await expect(results).toBeInViewport();
-  await expect(
-    modal(page).getByRole("button", { name: "ワークシートを閉じる" }),
-  ).toBeInViewport();
 });
 
 test("survey and worksheet share one wide dialog, select defaults and preserve drafts across accessible tabs", async ({
@@ -1184,21 +1208,22 @@ test("survey and worksheet share one wide dialog, select defaults and preserve d
   });
   await surveyTab.focus();
   await page.keyboard.press("End");
-  // The host dialog no longer carries a 回答スライド tab (0.114.0 moved
-  // answer-slide sharing into the teacher console), so the last tab is
-  // 回答欄を追加 and one more ArrowLeft lands on ウェブマップ.
+  // The last host tab is アプリ (the ウェブマップ tab was removed in
+  // trial #5; webbing lives inside the thinking tab), and the arrow
+  // keys wrap around the tab list.
   await expect(
-    window.getByRole("tab", { name: "回答欄を追加", exact: true }),
+    window.getByRole("tab", { name: "アプリ", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("ArrowLeft");
-  await expect(
-    window.getByRole("tab", { name: "ウェブマップ", exact: true }),
-  ).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight");
   await expect(
     window.getByRole("tab", { name: "ワークシート", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowLeft");
+  await expect(
+    window.getByRole("tab", { name: "アプリ", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowRight");
   await expect(surveyTab).toHaveAttribute("aria-selected", "true");
   await expect(surveyTab).toHaveCSS("background-color", "rgb(54, 93, 80)");
   await page.screenshot({
@@ -1620,11 +1645,24 @@ test("students paste an image, draw, save privately, and the host views their an
     await expect(modal(guest).getByLabel("自分の絵の手描き欄")).toBeVisible();
     await page.goto(`/?room=${id}`);
     await openWorksheets(page);
-    await page.getByRole("button", { name: /回答結果（1人）/ }).click();
+    // Results live in the teacher console (trial #5 D1=B).
+    await modal(page)
+      .getByRole("button", { name: "授業コンソールを開く" })
+      .click();
+    const console_ = page.getByRole("region", { name: "授業コンソール" });
+    await console_.getByRole("tab", { name: "回答一覧" }).click();
+    await page
+      .locator(".worksheet-results")
+      .getByRole("button", { name: "参加者ごと", exact: true })
+      .click();
     await expect(
-      modal(page).getByRole("img", { name: "自分の絵の画像・手描き回答" }),
+      console_.getByRole("img", { name: "自分の絵の画像・手描き回答" }),
     ).toBeVisible();
-    await expect(modal(page)).toContainText("CSVには画像の有無を記録します");
+    await console_.getByRole("button", { name: "閉じる" }).click();
+    await openWorksheets(page);
+    await modal(page)
+      .getByRole("button", { name: /描いて考えよう/ })
+      .click();
     await page
       .getByRole("button", { name: "このワークシートをスライドに配置" })
       .click();

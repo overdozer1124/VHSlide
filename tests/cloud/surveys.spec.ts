@@ -90,16 +90,25 @@ test("host creates both question types, guests answer privately and results beco
     ).toHaveCount(0);
     await guest.getByRole("radio", { name: "夏", exact: true }).check();
     await guest.locator("textarea,input").first().blur();
-    await expect(dialog(page)).toContainText("集計結果 · 1人が回答");
+    // Results live in the teacher console (trial #5 D1=B): the form
+    // tab only carries the guide link.
+    await dialog(page)
+      .getByRole("button", { name: "授業コンソールを開く" })
+      .click();
+    const console_ = page.getByRole("region", { name: "授業コンソール" });
+    await console_.getByRole("tab", { name: "アンケート" }).click();
+    await expect(console_).toContainText("集計結果 · 1人が回答");
     await expect(
-      page.locator(".survey-result").filter({ hasText: "夏" }),
+      console_.locator(".survey-result").filter({ hasText: "夏" }),
     ).toContainText("1件 (100%)");
-    await expect(page.locator(".survey-response-table tbody")).toContainText(
-      "survey-guest",
-    );
-    await expect(page.locator(".survey-response-table tbody")).toContainText(
-      "夏",
-    );
+    await expect(
+      console_.locator(".survey-response-table tbody"),
+    ).toContainText("survey-guest");
+    await expect(
+      console_.locator(".survey-response-table tbody"),
+    ).toContainText("夏");
+    await page.getByRole("button", { name: "コンソールを閉じる" }).click();
+    await launch(page).click();
     await page.getByRole("button", { name: "質問・選択肢を編集" }).click();
     await page.getByRole("textbox", { name: "アンケートの質問" }).fill("好きな季節はどれ？");
     await page.getByRole("button", { name: "選択肢を追加" }).click();
@@ -109,9 +118,13 @@ test("host creates both question types, guests answer privately and results beco
     await expect(guest.getByRole("radio", { name: "秋", exact: true })).toBeVisible({ timeout: 15000 });
     await expect(guest.getByRole("radio", { name: "夏", exact: true })).toBeChecked();
     await guest.getByRole("radio", { name: "秋", exact: true }).check();
-    await expect(page.locator(".survey-result").filter({ hasText: "秋" })).toContainText("1件 (100%)");
+    await dialog(page)
+      .getByRole("button", { name: "授業コンソールを開く" })
+      .click();
+    await console_.getByRole("tab", { name: "アンケート" }).click();
+    await expect(console_.locator(".survey-result").filter({ hasText: "秋" })).toContainText("1件 (100%)");
     await guest.getByRole("radio", { name: "夏", exact: true }).check();
-    await expect(page.locator(".survey-result").filter({ hasText: "夏" })).toContainText("1件 (100%)");
+    await expect(console_.locator(".survey-result").filter({ hasText: "夏" })).toContainText("1件 (100%)");
     await expect(guest.locator(".survey-responses")).toHaveCount(0);
     await expect(
       guest.getByRole("button", { name: "回答結果をCSV保存" }),
@@ -127,7 +140,7 @@ test("host creates both question types, guests answer privately and results beco
     await page
       .getByRole("button", { name: "集計結果をスライドに挿入" })
       .click();
-    await expect(dialog(page)).toHaveCount(0);
+    // Inserting returns to the editor, closing the console.
     await expect(page.locator(".slide-card")).toHaveCount(6);
     await page.getByRole("button", { name: "もとに戻す", exact: true }).click();
     await expect(page.locator(".slide-card")).toHaveCount(5);
@@ -140,7 +153,7 @@ test("host creates both question types, guests answer privately and results beco
     await guest.locator("textarea,input").first().blur();
     await expect(
       page.locator('.chart-graphic[data-survey-result="live"] > title'),
-    ).toContainText("春 1");
+    ).toContainText("春 1", { timeout: 45_000 });
     await expect(
       page.locator('.chart-graphic[data-survey-result="live"] > title'),
     ).toContainText("夏 0");
@@ -164,15 +177,28 @@ test("host creates both question types, guests answer privately and results beco
       .fill(answer);
     await guest.locator("textarea,input").first().blur();
     await expect(dialog(guest)).toContainText("回答は保存済みです。");
-    await expect(page.locator(".survey-results li")).toHaveText(answer);
-    await expect(page.locator(".survey-response-answer")).toHaveText(answer);
+    await dialog(page)
+      .getByRole("button", { name: "授業コンソールを開く" })
+      .click();
+    await console_.getByRole("tab", { name: "アンケート" }).click();
+    const textSurvey = console_.locator(".console-survey", {
+      hasText: "今日の発見",
+    });
+    await expect(textSurvey.locator(".survey-results li")).toHaveText(answer);
+    await expect(textSurvey.locator(".survey-response-answer")).toHaveText(
+      answer,
+    );
     const textDownloading = page.waitForEvent("download");
-    await page.getByRole("button", { name: "回答結果をCSV保存" }).click();
+    await textSurvey
+      .getByRole("button", { name: "回答結果をCSV保存" })
+      .click();
     const textDownload = await textDownloading;
     const textCsv = await readFile((await textDownload.path())!, "utf8");
     expect(textCsv).toContain('"' + answer + '"');
     expect(textCsv).toContain("survey-guest");
 
+    await page.getByRole("button", { name: "コンソールを閉じる" }).click();
+    await launch(page).click();
     await page.getByRole("button", { name: "受付を終了", exact: true }).click();
     await expect(
       guest.getByRole("textbox", { name: "アンケートの回答", exact: true }),
@@ -180,10 +206,23 @@ test("host creates both question types, guests answer privately and results beco
     await page.getByRole("button", { name: "アンケートを閉じる" }).click();
     await page.getByRole("button", { name: "発表する", exact: true }).click();
     await expect(page.locator(".present-mode")).toBeVisible();
-    await launch(page).click();
+    // Inserting results now starts from the console (trial #5 D1=B):
+    // leave the presentation first, then insert from the console.
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".present-mode")).toHaveCount(0);
+    await page.evaluate(() => {
+      if (document.fullscreenElement)
+        void document.exitFullscreen().catch(() => {});
+    });
     await page
+      .getByRole("button", { name: "授業コンソール", exact: true })
+      .click();
+    await console_.getByRole("tab", { name: "アンケート" }).click();
+    await console_
+      .locator(".console-survey", { hasText: "今日の発見" })
       .getByRole("button", { name: "集計結果をスライドに挿入" })
       .click();
+    // Inserting returns to the editor, closing the console.
     await expect(page.locator(".slide-card")).toHaveCount(7);
     await expect(page.locator(".present-mode")).toHaveCount(0);
     await expect
@@ -192,11 +231,15 @@ test("host creates both question types, guests answer privately and results beco
     await expect(guest.locator(".slide-card")).toHaveCount(7);
     await page.reload();
     await expect(page.locator(".slide-card")).toHaveCount(7);
-    await launch(page).click();
-    await dialog(page)
-      .getByRole("button", { name: /今日の発見/ })
+    await page
+      .getByRole("button", { name: "授業コンソール", exact: true })
       .click();
-    await expect(page.locator(".survey-results li")).toHaveText(answer);
+    await console_.getByRole("tab", { name: "アンケート" }).click();
+    await expect(
+      console_
+        .locator(".console-survey", { hasText: "今日の発見" })
+        .locator(".survey-results li"),
+    ).toHaveText(answer);
     await page.screenshot({
       path: info.outputPath("survey-results.png"),
       fullPage: true,
@@ -546,13 +589,21 @@ test("existing result graphs link without new slides and refresh for guests whil
       1,
     );
     await launch(page).click();
-    await page
+    // Linking now starts from the console's survey results (trial #5
+    // D1=B); the form tab only carries the guide link.
+    await dialog(page)
+      .getByRole("button", { name: "授業コンソールを開く" })
+      .click();
+    const console_ = page.getByRole("region", { name: "授業コンソール" });
+    await console_.getByRole("tab", { name: "アンケート" }).click();
+    await console_
       .getByRole("button", {
         name: "このページの既存グラフを連動",
         exact: true,
       })
       .click();
-    await expect(dialog(page)).toHaveCount(0);
+    await page.getByRole("button", { name: "コンソールを閉じる" }).click();
+    await page.locator(".slide-card:has(.chart-graphic) .thumbnail").click();
     const hostGraph = page.locator(
       '.editor-workspace .chart-graphic[data-survey-result="live"]',
     );
@@ -560,7 +611,9 @@ test("existing result graphs link without new slides and refresh for guests whil
       '.slide-card .chart-graphic[data-survey-result="live"]',
     );
     await expect(hostGraph).toHaveCount(1);
-    await expect(guestGraph).toHaveCount(1);
+    // The guest's client learns about the publication on its idle
+    // 30s survey poll.
+    await expect(guestGraph).toHaveCount(1, { timeout: 45_000 });
     await expect(guestGraph.locator(":scope > title")).toContainText("春 1");
     await page.goto("about:blank");
     expect(
@@ -571,7 +624,12 @@ test("existing result graphs link without new slides and refresh for guests whil
         )
       ).status(),
     ).toBe(200);
-    await expect(guestGraph.locator(":scope > title")).toContainText("春 0");
+    // The guest answered through the API, so its own client picks
+    // the new tally up on the idle 30s survey poll.
+    await expect(guestGraph.locator(":scope > title")).toContainText(
+      "春 0",
+      { timeout: 45_000 },
+    );
     await expect(guestGraph.locator(":scope > title")).toContainText("夏 1");
     const published = (
       await (await guest.request.get(`/api/decks/${id}/surveys`)).json()
@@ -626,7 +684,10 @@ test("existing result graphs link without new slides and refresh for guests whil
         .flatMap((s) => s.elements)
         .some((e) => e.surveyResult?.surveyId === survey.id),
     ).toBe(true);
-    await launch(page).click();
+    await page
+      .getByRole("button", { name: "授業コンソール", exact: true })
+      .click();
+    await console_.getByRole("tab", { name: "アンケート" }).click();
     await page
       .getByRole("button", {
         name: "グラフの自動更新・集計共有を停止",

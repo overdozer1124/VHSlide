@@ -156,8 +156,10 @@ test("emotion curve: points per scene and line, notes, console overlay", async (
   // and the per-student detail lists the note.
   await page.getByRole("button", { name: "フォーム", exact: true }).click();
   await panel.getByRole("tab", { name: "思考ツール" }).click();
-  await card.getByRole("button", { name: "結果を見る" }).click();
-  const results = panel.locator(".thinking-results");
+  await panel.getByRole("button", { name: "授業コンソールを開く" }).click();
+  const console_ = page.getByRole("region", { name: "授業コンソール" });
+  await console_.getByRole("tab", { name: "思考ツール" }).click();
+  const results = console_.locator(".thinking-results");
   await expect(results.locator(".thinking-results-count")).toHaveText(
     "1人が書き込み",
     { timeout: 15_000 },

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ActivityStatusChip } from "./ActivityStatusChip";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { Element } from "./model";
 import { useThinking } from "./ThinkingContext";
@@ -81,15 +82,7 @@ export function SlideThinking(props: {
         </span>
         {tool && (
           <span className="webbing-status">
-            <span
-              className={`webbing-chip ${tool.status === "open" ? "is-open" : ""}`}
-            >
-              {tool.status === "open"
-                ? "書き込み受付中"
-                : tool.status === "closed"
-                  ? "受付終了"
-                  : "準備中"}
-            </span>
+            <ActivityStatusChip status={tool.status} student={!ctx.host} />
           </span>
         )}
       </header>

@@ -1,4 +1,6 @@
 import { useActivityPanel } from "./ActivitiesPanel";
+import { ConsoleGuide } from "./ConsoleGuide";
+import { ActivityStatusChip } from "./ActivityStatusChip";
 import { useEffect, useRef, useState } from "react";
 import { useWorksheets } from "./WorksheetContext";
 import { WorksheetAnswer, WorksheetInputs } from "./SlideWorksheet";
@@ -12,9 +14,6 @@ import type {
   WorksheetField,
   WorksheetView,
 } from "./worksheets";
-import { worksheetCsv } from "./worksheetCsv";
-import { WorksheetResults } from "./WorksheetResults";
-import { WorksheetSummary } from "./WorksheetSummary";
 import { api } from "./cloud";
 import { usePageVisible } from "./usePageVisible";
 import { Plus } from "lucide-react";
@@ -30,13 +29,13 @@ import type { FormDraft } from "./formEditing";
 export function WorksheetPanel({
   host,
   onEmbed,
-  onEmbedResult,
   onFormSaved,
+  onOpenConsole,
 }: {
   host: boolean;
   onEmbed: (sheet: WorksheetView) => void;
-  onEmbedResult: (sheet: WorksheetView, field: WorksheetField) => void;
   onFormSaved: (draft: FormDraft) => boolean;
+  onOpenConsole?: () => void;
 }) {
   const ctx = useWorksheets();
   const activity = useActivityPanel();
@@ -54,9 +53,7 @@ export function WorksheetPanel({
     expected: WorksheetDefinition;
     value: WorksheetDefinition;
   }>();
-  const [hostView, setHostView] = useState<"results" | "input" | "settings">(
-    "results",
-  );
+  const [hostView, setHostView] = useState<"input" | "settings">("input");
   const content = useRef<HTMLElement>(null);
 
   const [definition, setDefinition] = useState<WorksheetDefinition>(() =>
@@ -112,7 +109,7 @@ export function WorksheetPanel({
       !ctx.sheets.some((s) => s.id === selectedId)
     ) {
       setSelectedId(ctx.sheets[0].id);
-      setHostView("results");
+      setHostView("input");
     }
   }, [creating, editing, layoutEditing, ctx.sheets, selectedId]);
   function createDraft() {
@@ -326,40 +323,6 @@ export function WorksheetPanel({
   );
   const existingField = (id: string) =>
     !!editing?.expected.fields.some((field) => field.id === id);
-  async function download(order: string[] = []) {
-    if (!selected || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      const fresh = await ctx.refresh();
-      if (!alive.current) return;
-      const sheet = fresh.find((s) => s.id === selected.id);
-      if (!sheet) throw Error("ワークシートが見つかりません。");
-      if (sheet.results && order.length) {
-        const rank = new Map(order.map((id, i) => [id, i]));
-        sheet.results = {
-          responses: [...sheet.results.responses].sort(
-            (a, b) =>
-              (rank.get(a.respondentId) ?? Number.MAX_SAFE_INTEGER) -
-              (rank.get(b.respondentId) ?? Number.MAX_SAFE_INTEGER),
-          ),
-        };
-      }
-      const url = URL.createObjectURL(
-        new Blob([worksheetCsv(sheet)], { type: "text/csv;charset=utf-8" }),
-      );
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `ワークシート_${sheet.title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 80)}.csv`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setMessage("最新の入力結果をCSVで保存しました。");
-    } catch (e) {
-      if (alive.current) setError((e as Error).message);
-    } finally {
-      if (alive.current) setBusy(false);
-    }
-  }
   if (!activity.open) return null;
   return (
     <>
@@ -375,6 +338,7 @@ export function WorksheetPanel({
           )}
         </div>
       )}
+      {host && <ConsoleGuide onOpenConsole={onOpenConsole} />}
       {!ctx.enabled ? (
         <p>
           クラウドの共有作品で利用できます。作品を共有して開くと、ホストがワークシートを作成し、参加者が自分のアカウントで入力できます。
@@ -411,7 +375,7 @@ export function WorksheetPanel({
                   disabled={busy || !!layoutEditing}
                   onClick={() => {
                     setSelectedId(s.id);
-                    setHostView("results");
+                    setHostView("input");
                     setCreating(false);
                     setEditing(undefined);
                     setLayoutEditing(undefined);
@@ -420,13 +384,7 @@ export function WorksheetPanel({
                   }}
                 >
                   <strong>{s.title}</strong>
-                  <span>
-                    {s.status === "draft"
-                      ? "下書き"
-                      : s.status === "open"
-                        ? "入力受付中"
-                        : "受付終了"}
-                  </span>
+                  <ActivityStatusChip status={s.status} student={!host} />
                 </button>
               ))}
               {!ctx.sheets.length && <p>まだワークシートがありません。</p>}
@@ -1424,14 +1382,6 @@ export function WorksheetPanel({
                     >
                       <button
                         type="button"
-                        aria-pressed={hostView === "results"}
-                        onClick={() => setHostView("results")}
-                      >
-                        回答結果（
-                        {selected.results?.responses.length ?? 0}人）
-                      </button>
-                      <button
-                        type="button"
                         aria-pressed={hostView === "input"}
                         onClick={() => setHostView("input")}
                       >
@@ -1500,11 +1450,7 @@ export function WorksheetPanel({
                       </p>
                       <p>
                         入力項目：{selected.fields.length}項目 ·{" "}
-                        {selected.status === "draft"
-                          ? "下書き（未公開）"
-                          : selected.status === "open"
-                            ? "入力受付中"
-                            : "受付終了"}
+                        <ActivityStatusChip status={selected.status} />
                       </p>
                       {selected.modalLayout ? (
                         <WorksheetModalLayout
@@ -1526,18 +1472,13 @@ export function WorksheetPanel({
                         <button
                           className="button outline"
                           disabled={busy}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                "このワークシートと全員の入力結果を削除します。元に戻せません。",
-                              )
+                          onClick={() =>
+                            void command(
+                              `/${selected.id}`,
+                              undefined,
+                              "DELETE",
                             )
-                              void command(
-                                `/${selected.id}`,
-                                undefined,
-                                "DELETE",
-                              );
-                          }}
+                          }
                         >
                           ワークシートを削除
                         </button>
@@ -1665,12 +1606,7 @@ export function WorksheetPanel({
                                 const source = ctx.sheets.find(
                                   (s) => s.id === mergeSourceId,
                                 );
-                                if (
-                                  source &&
-                                  window.confirm(
-                                    `「${source.title}」の項目と全員の回答を「${selected.title}」に移し、元のワークシートを削除します。元に戻せません。`,
-                                  )
-                                ) {
+                                if (source) {
                                   void command(`/${selected.id}/merge`, {
                                     sourceId: source.id,
                                   });
@@ -1690,53 +1626,6 @@ export function WorksheetPanel({
                   <div hidden={host && hostView !== "input"}>
                     <WorksheetAnswer key={selected.id} sheet={selected} modal />
                   </div>
-                  {host && hostView === "results" && selected.results && (
-                    <>
-                      {selected.fields.some(
-                        (field) =>
-                          field.kind === "single" || field.kind === "multiple",
-                      ) && (
-                        <details className="worksheet-aggregate-details">
-                          <summary>選択式の集計・公開・スライド配置</summary>
-                          <WorksheetSummary
-                            sheet={selected}
-                            host
-                            onShare={(field, published) =>
-                              void command(`/${selected.id}/edit`, {
-                                expected: selected,
-                                definition: {
-                                  ...selected,
-                                  fields: selected.fields.map((f) =>
-                                    f.id === field.id
-                                      ? {
-                                          ...f,
-                                          aggregatePublic:
-                                            published || undefined,
-                                        }
-                                      : f,
-                                  ),
-                                },
-                              })
-                            }
-                            onInsert={(field) => {
-                              try {
-                                onEmbedResult(selected, field);
-                                close();
-                              } catch (e) {
-                                setError((e as Error).message);
-                              }
-                            }}
-                          />
-                        </details>
-                      )}
-                      <WorksheetResults
-                        key={selected.id}
-                        sheet={selected}
-                        busy={busy}
-                        onDownload={(order) => void download(order)}
-                      />
-                    </>
-                  )}
                 </>
               ) : (
                 <p>ワークシートを選択してください。</p>

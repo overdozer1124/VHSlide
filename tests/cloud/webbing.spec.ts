@@ -71,11 +71,10 @@ test("grouped webbing maps split writing by the deck's shared groups", async ({
       name: "アンケート",
       exact: true,
     });
-    await dialog.getByRole("tab", { name: "ウェブマップ" }).click();
-    const webDialog = page.getByRole("dialog", {
-      name: "ウェブマップ",
-      exact: true,
-    });
+    await dialog.getByRole("tab", { name: "思考ツール" }).click();
+    // The webbing tab is gone (trial #5 D2): existing maps are managed
+    // in a section inside the thinking tab.
+    const webDialog = page.locator(".thinking-webbing-section");
     await expect(webDialog.getByText("グループ別")).toBeVisible({
       timeout: 20_000,
     });
@@ -320,11 +319,10 @@ test("guests write into one shared webbing map with authorship and edit locks", 
     ).toBe(200);
     await launch(page).click();
     const dialog = page.getByRole("dialog", { name: "アンケート", exact: true });
-    await dialog.getByRole("tab", { name: "ウェブマップ" }).click();
-    const webDialog = page.getByRole("dialog", {
-      name: "ウェブマップ",
-      exact: true,
-    });
+    await dialog.getByRole("tab", { name: "思考ツール" }).click();
+    // The webbing tab is gone (trial #5 D2): existing maps are managed
+    // in a section inside the thinking tab.
+    const webDialog = page.locator(".thinking-webbing-section");
     await webDialog.getByRole("button", { name: "受付を開始" }).click();
     await webDialog
       .getByRole("button", { name: "このマップをスライドに配置" })

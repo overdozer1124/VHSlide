@@ -156,8 +156,10 @@ test("fishbone board: card in a bone, board5 gate, host gallery", async ({
   const card2 = panel2.locator(".thinking-tool-card", {
     hasText: "川の水が減ったわけ",
   });
-  await card2.getByRole("button", { name: "結果を見る" }).click();
-  const results = page.locator(".thinking-results");
+  await panel2.getByRole("button", { name: "授業コンソールを開く" }).click();
+  const console_ = page.getByRole("region", { name: "授業コンソール" });
+  await console_.getByRole("tab", { name: "思考ツール" }).click();
+  const results = console_.locator(".thinking-results");
   await results.getByRole("tab", { name: "生徒ごと" }).click();
   const thumb = results.locator(".thinking-thumb", { hasText: "生徒1" });
   await expect(thumb).toBeVisible({ timeout: 20_000 });

@@ -196,9 +196,13 @@ test("a class Venn board shares cards: anyone moves, only the author edits", asy
     await page.getByRole("button", { name: "フォーム", exact: true }).click();
     await hostPanel.getByRole("tab", { name: "思考ツール" }).click();
   }
-  await toolCard.getByRole("button", { name: "結果を見る" }).click();
+  await hostPanel
+    .getByRole("button", { name: "授業コンソールを開く" })
+    .click();
+  const console_ = page.getByRole("region", { name: "授業コンソール" });
+  await console_.getByRole("tab", { name: "思考ツール" }).click();
   await expect(
-    hostPanel.locator(".thinking-zone-card-name", { hasText: guestName }),
+    console_.locator(".thinking-zone-card-name", { hasText: guestName }),
   ).toBeVisible({ timeout: 15_000 });
   await context.close();
   await context2.close();

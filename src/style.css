@@ -6985,6 +6985,11 @@ h1 span {
 .webbing-title { font-size:14px;font-weight:700;color:#31543c;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .webbing-status { display:flex;align-items:center;gap:8px;flex-shrink:0; }
 .webbing-chip { font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#eef1ee;color:#5c7263; }
+.activity-status-chip { display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#eef1ee;color:#5c7263;white-space:nowrap;vertical-align:2px; }
+.activity-status-chip.is-open { background:#dcefe0;color:#256b36; }
+.activity-status-chip.is-closed { background:#ececec;color:#666; }
+.console-guide { display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#f2f6f0;border:1px solid #d7e2d2;border-radius:10px;padding:8px 12px;font-size:13px; }
+.activity-guest-purpose { margin:0 0 10px;font-size:13.5px;font-weight:600;color:#39543f; }
 .webbing-chip.is-open { background:#dcefe0;color:#256b36; }
 .webbing-count { font-size:11px;color:#5c7263; }
 .webbing-unavailable { flex:1;display:flex;align-items:center;justify-content:center;color:#6a8070;font-size:14px;text-align:center;padding:12px; }
@@ -8524,3 +8529,4 @@ button.console-now:hover {border-color:#b9cf9f;background:#f2f7ec;}
   gap: 8px;
   flex-wrap: wrap;
 }
+.thinking-confirm-note { font-size:12px;color:#8a5a00; }

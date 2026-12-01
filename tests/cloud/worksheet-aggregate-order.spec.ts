@@ -102,13 +102,18 @@ test("worksheet choice aggregates remain private until shared and participant or
     await page.goto(`/?room=${id}`);
     await page.getByRole("button", { name: "フォーム", exact: true }).click();
     await page.getByRole("tab", { name: "ワークシート", exact: true }).click();
+    // The aggregate block lives in the console's per-field view now
+    // (trial #5 D1=B); the form tab only carries the guide link.
+    await page.getByRole("button", { name: "授業コンソールを開く" }).click();
+    const console_ = page.getByRole("region", { name: "授業コンソール" });
+    await console_.getByRole("tab", { name: "設問ごとの集計" }).click();
     await page
       .getByText("選択式の集計・公開・スライド配置", { exact: true })
       .click();
     await expect(page.getByLabel("選択式の集計結果")).toContainText(
       "2人が回答",
     );
-    await page.getByRole("button", { name: "全項目を一覧" }).click();
+    await console_.getByRole("tab", { name: "回答一覧" }).click();
     const rows = page.locator(".worksheet-frozen-table tbody tr");
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText("aggregate-first");
@@ -130,12 +135,14 @@ test("worksheet choice aggregates remain private until shared and participant or
       csv.indexOf("aggregate-first"),
     );
     await page.reload();
-    await page.getByRole("button", { name: "フォーム", exact: true }).click();
-    await page.getByRole("tab", { name: "ワークシート", exact: true }).click();
-    await page.getByRole("button", { name: "全項目を一覧" }).click();
+    await page
+      .getByRole("button", { name: "授業コンソール", exact: true })
+      .click();
+    await console_.getByRole("tab", { name: "回答一覧" }).click();
     await expect(rows.nth(0)).toContainText("aggregate-second");
     await page.getByRole("button", { name: "参加順に戻す" }).click();
     await expect(rows.nth(0)).toContainText("aggregate-first");
+    await console_.getByRole("tab", { name: "設問ごとの集計" }).click();
     await page
       .getByText("選択式の集計・公開・スライド配置", { exact: true })
       .click();
@@ -177,8 +184,10 @@ test("worksheet choice aggregates remain private until shared and participant or
       timeout: 15000,
     });
     await page.bringToFront();
-    await page.getByRole("button", { name: "フォーム", exact: true }).click();
-    await page.getByRole("tab", { name: "ワークシート", exact: true }).click();
+    await page
+      .getByRole("button", { name: "授業コンソール", exact: true })
+      .click();
+    await console_.getByRole("tab", { name: "設問ごとの集計" }).click();
     await page
       .getByText("選択式の集計・公開・スライド配置", { exact: true })
       .click();
