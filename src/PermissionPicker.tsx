@@ -46,6 +46,14 @@ export function PermissionPicker({
           <option value="all">すべてのスライドを編集</option>
         </select>
       </label>
+      <small className="permission-note">
+        {value.mode === "none" &&
+          "閲覧のみでは、スライドそのものは編集できません。ただし、ワークシートやアンケートなどの入力欄への回答、思考ツールへの書き込みはできます。"}
+        {value.mode === "scoped" &&
+          "選んだ範囲のスライドそのものを編集できます（文字や図形の追加・変更・削除など）。範囲の外は閲覧のみですが、入力欄への回答はできます。"}
+        {value.mode === "all" &&
+          "作品のすべてのスライドそのものを編集できます（文字や図形の追加・変更・削除など）。生徒がスライドを作る活動のときに設定してください。"}
+      </small>
       <label>
         <input
           type="checkbox"

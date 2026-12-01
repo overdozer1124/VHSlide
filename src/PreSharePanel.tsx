@@ -25,7 +25,7 @@ export function PreSharePanel({
   const [expanded, setExpanded] = useState(false),
     [text, setText] = useState("");
   const [feedback, setFeedback] = useState("");
-  const [mode, setMode] = useState("rows"),
+  const [mode, setMode] = useState("common"),
     [sheet, setSheet] = useState(activeSheet(deck).id);
   const [start, setStart] = useState(0),
     [manual, setManual] = useState(false);
@@ -157,7 +157,7 @@ export function PreSharePanel({
                 </select>
               </label>
               <small>
-                未作成の行も指定できます。スライドは増やさず、その行に作成したスライドを編集できる設定になります。
+                未作成の行も指定できます。スライドは増やさず、その行に作成したスライドを編集できる設定になります。これはスライドそのものを編集できる権限です。
               </small>
             </>
           ) : (
