@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { ActivityStatusChip } from "./ActivityStatusChip";
 import type { ReactNode } from "react";
 import { useActivityPanel } from "./ActivitiesPanel";
 import { useThinking } from "./ThinkingContext";
+import { ConsoleGuide } from "./ConsoleGuide";
+import { WebbingPanel } from "./WebbingPanel";
+import type { WebbingView } from "./webbing";
 import { ThinkingBoardArtShapes } from "./ThinkingBoardArt";
 import {
   BOARD_ZONE_SPECS,
@@ -18,7 +22,6 @@ import type {
   ThinkingView,
   ThinkingZoneSpec,
 } from "./thinkingTools";
-import { ThinkingResults } from "./ThinkingResults";
 import { usePageVisible } from "./usePageVisible";
 
 export const THINKING_TEMPLATE_LABELS: Record<ThinkingTemplate, string> = {
@@ -670,9 +673,13 @@ function defaultDefinition(template: ThinkingTemplate): ThinkingDefinition {
 export function ThinkingPanel({
   host,
   onEmbed,
+  onEmbedWebbing,
+  onOpenConsole,
 }: {
   host: boolean;
   onEmbed?: (tool: ThinkingView) => void;
+  onEmbedWebbing?: (map: WebbingView) => void;
+  onOpenConsole?: () => void;
 }) {
   const ctx = useThinking();
   const activity = useActivityPanel();
@@ -683,7 +690,7 @@ export function ThinkingPanel({
   const [busy, setBusy] = useState(false);
   const [deleteId, setDeleteId] = useState("");
   const [editId, setEditId] = useState("");
-  const [resultsId, setResultsId] = useState("");
+  const [creating, setCreating] = useState(false);
   const [justCreatedId, setJustCreatedId] = useState("");
   const alive = useRef(true);
   useEffect(() => {
@@ -726,6 +733,7 @@ export function ThinkingPanel({
           手順：1 作る → 2 受付を開始 → 3 スライドに配置（受付を開始しないと配置できません）
         </p>
       )}
+      {host && <ConsoleGuide onOpenConsole={onOpenConsole} />}
       {ctx.error && (
         <p role="alert" className="webbing-panel-error">
           {ctx.error}
@@ -737,15 +745,19 @@ export function ThinkingPanel({
         </p>
       )}
       {message && <p className="webbing-panel-message">{message}</p>}
-      <div className="thinking-webbing-link">
-        <span>
-          これまでに作った「ウェビングマップ」は、こちらでそのまま使えます。新しいマップは思考ツール（ひな形「ウェビング」、単位「全体」）で作ります。
-        </span>
-        <button type="button" onClick={() => activity.select("webbing")}>
-          ウェブマップを開く
-        </button>
-      </div>
       {host && (
+        <div className="thinking-create-toggle">
+          <button
+            type="button"
+            className="button primary"
+            aria-expanded={creating}
+            onClick={() => setCreating(!creating)}
+          >
+            {creating ? "作成フォームを閉じる" : "新しい思考ツール"}
+          </button>
+        </div>
+      )}
+      {host && creating && (
         <ThinkingToolForm
           busy={busy}
           onSubmit={async (template, unit, definition) => {
@@ -755,8 +767,10 @@ export function ThinkingPanel({
                 unit,
                 definition,
               });
-              if (res.createdId && alive.current)
+              if (res.createdId && alive.current) {
                 setJustCreatedId(res.createdId);
+                setCreating(false);
+              }
             }, "思考ツールを作成しました。受付を開始すると配置できます。");
           }}
         />
@@ -802,21 +816,17 @@ export function ThinkingPanel({
         {ctx.tools.length === 0 && (
           <p className="webbing-panel-note">
             まだ思考ツールがありません。
-            {host ? "上のフォームから作成してください。" : ""}
+            {host ? "「新しい思考ツール」から作成してください。" : ""}
           </p>
         )}
         {ctx.tools.map((tool) => (
           <article key={tool.id} className="thinking-tool-card">
             <header>
               <strong>{tool.definition.title}</strong>
+              <ActivityStatusChip status={tool.status} />
               <span className="thinking-tool-meta">
                 {THINKING_TEMPLATE_LABELS[tool.template]} ·{" "}
-                {THINKING_UNIT_LABELS[tool.unit]} ·{" "}
-                {tool.status === "open"
-                  ? "受付中"
-                  : tool.status === "closed"
-                    ? "受付終了"
-                    : "下書き"}
+                {THINKING_UNIT_LABELS[tool.unit]}
                 {tool.kind === "board"
                   ? ` · カード${tool.cards.length}枚`
                   : tool.kind === "flow"
@@ -866,13 +876,6 @@ export function ThinkingPanel({
                     スライドに配置
                   </button>
                 )}
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setResultsId(resultsId === tool.id ? "" : tool.id)}
-                >
-                  結果を見る
-                </button>
                 <button
                   type="button"
                   disabled={busy}
@@ -964,10 +967,19 @@ export function ThinkingPanel({
                 }}
               />
             )}
-            {host && resultsId === tool.id && <ThinkingResults tool={tool} />}
           </article>
         ))}
       </div>
+      <section
+        className="thinking-webbing-section"
+        aria-label="ウェブマップ（これまでの分）"
+      >
+        <h3>ウェブマップ（これまでの分）</h3>
+        <p className="webbing-panel-note">
+          これまでに作ったウェビングマップの受付・配置・削除は、ここで扱います。新しいマップは「新しい思考ツール」（ひな形「ウェビング」）で作ります。
+        </p>
+        <WebbingPanel embedded host={host} onEmbed={onEmbedWebbing} />
+      </section>
     </div>
   );
 }
@@ -996,6 +1008,7 @@ function ThinkingToolForm({
     definition: ThinkingDefinition,
   ) => Promise<void>;
 }) {
+  const [confirmKey, setConfirmKey] = useState("");
   const [template, setTemplate] = useState<ThinkingTemplate>(
     initial?.template ?? "axis2",
   );
@@ -1330,18 +1343,21 @@ function ThinkingToolForm({
                 const used = (points ?? []).some(
                   (p) => p.scene === s.id || p.scene.startsWith(`${s.id}:`),
                 );
-                if (
-                  used &&
-                  !window.confirm(
-                    "この場面には生徒の点があります。場面を消すと、その点は表示されなくなります（データは残り、場面を戻すとまた出ます）。消しますか？",
-                  )
-                )
+                if (used && confirmKey !== `scene:${s.id}`) {
+                  setConfirmKey(`scene:${s.id}`);
                   return;
+                }
+                setConfirmKey("");
                 patch({ scenes: def.scenes.filter((x) => x.id !== s.id) });
               }}
             >
-              削除
+              {confirmKey === `scene:${s.id}` ? "本当に削除" : "削除"}
             </button>
+            {confirmKey === `scene:${s.id}` && (
+              <span className="thinking-confirm-note">
+                この場面には生徒の点があります。場面を消すと、その点は表示されなくなります（データは残り、場面を戻すとまた出ます）。
+              </span>
+            )}
           </div>
         ))}
         {def.scenes.length < 10 && (
@@ -1405,18 +1421,21 @@ function ThinkingToolForm({
                   const used = (points ?? []).some(
                     (p) => splitCurveKey(p.scene)?.lineId === l.id,
                   );
-                  if (
-                    used &&
-                    !window.confirm(
-                      "この線には生徒の点があります。線を消すと、その点は表示されなくなります（データは残り、線を戻すとまた出ます）。消しますか？",
-                    )
-                  )
+                  if (used && confirmKey !== `line:${l.id}`) {
+                    setConfirmKey(`line:${l.id}`);
                     return;
+                  }
+                  setConfirmKey("");
                   patch({ lines: def.lines.filter((x) => x.id !== l.id) });
                 }}
               >
-                削除
+                {confirmKey === `line:${l.id}` ? "本当に削除" : "削除"}
               </button>
+              {confirmKey === `line:${l.id}` && (
+                <span className="thinking-confirm-note">
+                  この線には生徒の点があります。線を消すと、その点は表示されなくなります（データは残り、線を戻すとまた出ます）。
+                </span>
+              )}
             </div>
           ))}
           {def.lines.length < 3 && (

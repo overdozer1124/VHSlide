@@ -163,15 +163,16 @@ test("class webbing: the whole class grows one shared map", async ({
   ]);
   expect(tool.nodes.every((n) => n.owner === "")).toBe(true);
 
-  // The old webbing tab no longer offers map creation; it points at
-  // the thinking tools instead (existing maps would still live here).
-  // (Placing the tool closed the panel; reopen it.)
+  // The webbing tab itself is gone (trial #5 D2): existing maps are
+  // managed in a section inside the thinking tab, and new maps are
+  // created as thinking tools. (Placing the tool closed the panel;
+  // reopen it.)
   await page.getByRole("button", { name: "フォーム", exact: true }).click();
-  await panel.getByRole("tab", { name: "ウェブマップ" }).click();
-  await expect(panel.locator(".webbing-create")).toHaveCount(0);
-  await expect(
-    panel.getByRole("button", { name: "思考ツールを開く" }),
-  ).toBeVisible();
+  await expect(panel.getByRole("tab", { name: "ウェブマップ" })).toHaveCount(
+    0,
+  );
+  await panel.getByRole("tab", { name: "思考ツール" }).click();
+  await expect(panel.locator(".thinking-webbing-section")).toBeVisible();
   await context.close();
   await context2.close();
 });

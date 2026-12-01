@@ -15,6 +15,9 @@ test("template preview, guide and a reachable create button", async ({
   await page.getByRole("button", { name: "フォーム", exact: true }).click();
   const panel = page.locator(".activity-panel");
   await panel.getByRole("tab", { name: "思考ツール" }).click();
+  // The tab is list-first (trial #5 J2): the create form opens from
+  // the "新しい思考ツール" button.
+  await panel.getByRole("button", { name: "新しい思考ツール" }).click();
 
   // Default template (axis2): preview figure and guide are visible.
   const figure = panel.locator(".thinking-template-figure");

@@ -147,11 +147,14 @@ test("step chart: cards in order, reorder with buttons, console list", async ({
   ]);
   await context.close();
 
-  // The console lists the student's sequence in order.
+  // Results live in the teacher console (trial #5 D1=B): the form tab
+  // only carries the guide link to the console.
   await page.getByRole("button", { name: "フォーム", exact: true }).click();
   await panel.getByRole("tab", { name: "思考ツール" }).click();
-  await card.getByRole("button", { name: "結果を見る" }).click();
-  const results = panel.locator(".thinking-results");
+  await panel.getByRole("button", { name: "授業コンソールを開く" }).click();
+  const console_ = page.getByRole("region", { name: "授業コンソール" });
+  await console_.getByRole("tab", { name: "思考ツール" }).click();
+  const results = console_.locator(".thinking-results");
   await expect(
     results.locator(".thinking-thumb-label", { hasText: "3枚" }),
   ).toBeVisible({ timeout: 15_000 });

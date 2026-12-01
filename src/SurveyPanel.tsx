@@ -1,11 +1,8 @@
 import { useAnswers } from "./AnswerStore";
+import { ConsoleGuide } from "./ConsoleGuide";
+import { ActivityStatusChip } from "./ActivityStatusChip";
 import { SurveyAnswerForm } from "./SurveyAnswerForm";
 import { useActivityPanel } from "./ActivitiesPanel";
-import {
-  surveyAnswerText,
-  surveyResponseTime,
-  surveyResponsesCsv,
-} from "./surveyCsv";
 import type { SurveySlideData } from "./SurveySlideContext";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./cloud";
@@ -17,9 +14,8 @@ type Props = {
   deckId?: string;
   userId?: string;
   host: boolean;
-  onInsert: (survey: SurveyView) => void;
-  onLink?: (survey: SurveyView) => void;
   onEmbed?: (survey: SurveyView) => void;
+  onOpenConsole?: () => void;
   onData?: (data: SurveySlideData) => void;
   refreshToken?: number;
   pollActive?: boolean;
@@ -30,9 +26,8 @@ export function SurveyPanel({
   deckId,
   userId,
   host,
-  onInsert,
-  onLink,
   onEmbed,
+  onOpenConsole,
   onData,
   refreshToken,
   pollActive,
@@ -44,10 +39,6 @@ export function SurveyPanel({
   const open = activity.open && activity.active === "survey";
   const visible = usePageVisible();
   const close = activity.close;
-  const activityEpoch = useRef(0);
-  useEffect(() => {
-    activityEpoch.current++;
-  }, [activity.open, activity.active]);
   const [surveys, setSurveys] = useState<SurveyView[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -218,75 +209,6 @@ export function SurveyPanel({
       if (currentScope.current === requestScope) setBusy(false);
     }
   }
-  async function placeResults(mode: "insert" | "link") {
-    if (!selected || busy || !host) return;
-    setBusy(true);
-    setError("");
-    setMessage("");
-    const requestScope = scope;
-    let placed = false;
-    const requestEpoch = activityEpoch.current;
-    try {
-      if (mode === "link") onLink?.(selected);
-      else onInsert(selected);
-      placed = true;
-      if (selected.kind !== "text") {
-        const data = await api<{ surveys: SurveyView[] }>(
-          `/api/decks/${deckId}/surveys/${selected.id}/publish`,
-          { method: "POST", body: JSON.stringify({ enabled: true }) },
-        );
-        if (!alive.current || currentScope.current !== requestScope) return;
-        ++refreshVersion.current;
-        setSurveys(data.surveys);
-      }
-      if (activityEpoch.current === requestEpoch) close();
-    } catch (e) {
-      if (alive.current && currentScope.current === requestScope)
-        setError(
-          placed
-            ? `グラフの配置は完了しましたが、自動更新を開始できませんでした。「グラフの自動更新を有効にする」から再試行してください。${(e as Error).message}`
-            : (e as Error).message,
-        );
-    } finally {
-      if (alive.current && currentScope.current === requestScope)
-        setBusy(false);
-    }
-  }
-  async function downloadResponses(surveyId: string) {
-    if (!deckId || !host || busy) return;
-    const requestScope = scope;
-    setBusy(true);
-    setError("");
-    setMessage("");
-    ++refreshVersion.current;
-    try {
-      const data = await api<{ surveys: SurveyView[] }>(
-        `/api/decks/${deckId}/surveys`,
-      );
-      if (!alive.current || currentScope.current !== requestScope) return;
-      const survey = data.surveys.find((s) => s.id === surveyId);
-      if (!survey) throw new Error("アンケートが見つかりません。");
-      ++refreshVersion.current;
-      setSurveys(data.surveys);
-      const url = URL.createObjectURL(
-        new Blob([surveyResponsesCsv(survey)], {
-          type: "text/csv;charset=utf-8",
-        }),
-      );
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `アンケート_${survey.question.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 80)}.csv`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setMessage("最新の回答結果をCSVで保存しました。");
-    } catch (e) {
-      if (alive.current && currentScope.current === requestScope)
-        setError((e as Error).message);
-    } finally {
-      if (alive.current && currentScope.current === requestScope)
-        setBusy(false);
-    }
-  }
   useEffect(() => {
     onData?.({ deckId, userId, surveys: blocked ? [] : surveys });
   }, [deckId, userId, surveys, blocked, onData]);
@@ -298,6 +220,7 @@ export function SurveyPanel({
           ? "管理用の回答一覧・CSVはホスト専用です。連動グラフやホストが共有した回答スライドは参加者にも表示します。メールアドレスは共有しません。"
           : "回答者名・メールアドレスと回答内容はホストが確認します。ホストが共有した回答・氏名は他の参加者にも表示されます。メールアドレスは共有されません。"}
       </p>
+      {host && <ConsoleGuide onOpenConsole={onOpenConsole} />}
       {!deckId ? (
         <p>
           アンケートはクラウドの作品で使えます。「クラウド」から作品を作成または開いて、参加者を招待してください。
@@ -337,13 +260,8 @@ export function SurveyPanel({
                   onClick={() => select(s)}
                 >
                   <strong>{s.question}</strong>
+                  <ActivityStatusChip status={s.status} student={!host} />
                   <span>
-                    {s.status === "draft"
-                      ? "下書き"
-                      : s.status === "open"
-                        ? "受付中"
-                        : "受付終了"}{" "}
-                    ·{" "}
                     {s.kind === "text"
                       ? "記述式"
                       : s.kind === "multiple"
@@ -549,149 +467,7 @@ export function SurveyPanel({
                   {selected.status !== "draft" && (
                     <SurveyAnswerForm key={selected.id} survey={selected} />
                   )}
-                  {host && selected.results && (
-                    <section className="survey-results" aria-label="集計結果">
-                      <h4>集計結果 · {selected.results.count}人が回答</h4>
-                      {selected.kind === "text" ? (
-                        <ol>
-                          {selected.results.texts.map((answer, i) => (
-                            <li key={i}>{answer}</li>
-                          ))}
-                        </ol>
-                      ) : (
-                        <>
-                          <p>
-                            {selected.kind === "multiple"
-                              ? "複数選択のため、割合の合計が100%を超える場合があります。"
-                              : "回答者に対する割合です。"}
-                          </p>
-                          {selected.options.map((option, i) => (
-                            <div className="survey-result" key={i}>
-                              <span>{option}</span>
-                              <meter
-                                min={0}
-                                max={Math.max(1, selected.results!.count)}
-                                value={selected.results!.counts[i]}
-                              />
-                              <strong>
-                                {selected.results!.counts[i]}件 (
-                                {selected.results!.count
-                                  ? Math.round(
-                                      (selected.results!.counts[i] /
-                                        selected.results!.count) *
-                                        100,
-                                    )
-                                  : 0}
-                                %)
-                              </strong>
-                            </div>
-                          ))}
-                        </>
-                      )}
-                      <section
-                        className="survey-responses"
-                        aria-label="回答者ごとの回答"
-                      >
-                        <div className="survey-response-heading">
-                          <h4>回答者ごとの回答</h4>
-                          <button
-                            className="button outline"
-                            disabled={busy || !selected.results.count}
-                            onClick={() => void downloadResponses(selected.id)}
-                          >
-                            回答結果をCSV保存
-                          </button>
-                        </div>
-                        <p>
-                          この管理用一覧とCSVはホスト専用です。CSVには各参加者の氏名・メールアドレス・最新の回答・回答日時を保存します。回答スライドの共有範囲はホストが設定します。
-                        </p>
-                        {!selected.results.count ? (
-                          <p>まだ回答がありません。</p>
-                        ) : (
-                          <div className="survey-response-table-wrap">
-                            <table className="survey-response-table">
-                              <thead>
-                                <tr>
-                                  <th scope="col">回答者名</th>
-                                  <th scope="col">メールアドレス</th>
-                                  <th scope="col">回答</th>
-                                  <th scope="col">最終回答（日本時間）</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {(selected.results.responses ?? []).map(
-                                  (answer) => (
-                                    <tr key={answer.respondentId}>
-                                      <th scope="row">{answer.name}</th>
-                                      <td>
-                                        {answer.email || answer.respondentId}
-                                      </td>
-                                      <td className="survey-response-answer">
-                                        {surveyAnswerText(selected, answer)}
-                                      </td>
-                                      <td>
-                                        <time
-                                          dateTime={new Date(
-                                            answer.updated,
-                                          ).toISOString()}
-                                        >
-                                          {surveyResponseTime(answer.updated)}
-                                        </time>
-                                      </td>
-                                    </tr>
-                                  ),
-                                )}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-                      </section>
-                      <p>
-                        スライドに挿入する集計には、回答者名・メールアドレスを含めません。
-                      </p>
-                      <p>
-                        挿入すると、集計結果や記述回答がスライドとして参加者にも公開されます。選択式のグラフは以後の回答変更を約3秒ごとに自動反映します。人数と選択肢ごとの件数だけを共有し、回答者情報は公開しません。記述回答は挿入時点の内容です。
-                      </p>
-                      <button
-                        className="button primary"
-                        disabled={busy || !selected.results.count}
-                        onClick={() => void placeResults("insert")}
-                      >
-                        集計結果をスライドに挿入
-                      </button>
-                      {selected.kind !== "text" && (
-                        <div className="survey-live-actions">
-                          {onLink && (
-                            <button
-                              className="button outline"
-                              disabled={busy || selected.status === "draft"}
-                              onClick={() => void placeResults("link")}
-                            >
-                              このページの既存グラフを連動
-                            </button>
-                          )}
-                          <button
-                            className="button outline"
-                            disabled={busy || selected.status === "draft"}
-                            onClick={() =>
-                              void command(`/${selected.id}/publish`, {
-                                enabled: !selected.chartPublished,
-                              })
-                            }
-                          >
-                            {selected.chartPublished
-                              ? "グラフの自動更新・集計共有を停止"
-                              : "グラフの自動更新を有効にする"}
-                          </button>
-                          <p>
-                            {selected.chartPublished
-                              ? "連動中：人数と選択肢別件数を作品の参加者へ共有しています。"
-                              : "連動を有効にすると、人数と選択肢別件数を作品の参加者へ共有します。以前挿入したグラフは、そのページで「既存グラフを連動」を一度実行してください。"}
-                          </p>
-                        </div>
-                      )}
-                    </section>
-                  )}
+
                 </>
               ) : (
                 <p>一覧からアンケートを選んでください。</p>

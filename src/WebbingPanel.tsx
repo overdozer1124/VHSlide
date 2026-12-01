@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ActivityStatusChip } from "./ActivityStatusChip";
 import { useActivityPanel } from "./ActivitiesPanel";
 import { useWebbing } from "./WebbingContext";
 import { useGroups } from "./GroupsContext";
@@ -8,14 +9,20 @@ import { usePageVisible } from "./usePageVisible";
 export function WebbingPanel({
   host,
   onEmbed,
+  embedded = false,
 }: {
   host: boolean;
   onEmbed?: (map: WebbingView) => void;
+  /** 思考ツールタブの中に同居するとき（試行#5 D2）。案内と作成導線は
+   * 思考ツール側が持つので、この部品はマップの管理だけを出す。 */
+  embedded?: boolean;
 }) {
   const ctx = useWebbing();
   const groupsCtx = useGroups();
   const activity = useActivityPanel();
-  const open = activity.open && activity.active === "webbing";
+  // This panel now lives inside the thinking tab (trial #5 D2), so it
+  // refreshes while that tab is open.
+  const open = activity.open && activity.active === "thinking";
   const visible = usePageVisible();
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -51,9 +58,11 @@ export function WebbingPanel({
 
   return (
     <div className="webbing-panel">
-      <p className="webbing-panel-note">
-        1つのマップに全員で書き込む「ウェビングマップ」です。書き込みは、書いた本人とホストだけが編集・削除できます。誰かが編集中の項目はロックされ、他の人は触れません。
-      </p>
+      {!embedded && (
+        <p className="webbing-panel-note">
+          1つのマップに全員で書き込む「ウェビングマップ」です。書き込みは、書いた本人とホストだけが編集・削除できます。誰かが編集中の項目はロックされ、他の人は触れません。
+        </p>
+      )}
       {ctx.error && (
         <p role="alert" className="webbing-panel-error">
           {ctx.error}
@@ -77,7 +86,7 @@ export function WebbingPanel({
           )}
         </div>
       )}
-      {host && (
+      {host && !embedded && (
         <div className="webbing-create-stopped">
           <p>
             新しいウェビングマップは「思考ツール」から作ります（ひな形「ウェビング」で、単位は「全体」または「班」）。ここでは、これまでに作ったマップの受付・配置・削除だけができます。
@@ -97,7 +106,9 @@ export function WebbingPanel({
       {ctx.enabled && ctx.maps.length === 0 && (
         <p>
           {host
-            ? "まだマップがありません。新しいマップは「思考ツール」から作ります。"
+            ? embedded
+              ? "まだマップがありません。"
+              : "まだマップがありません。新しいマップは「思考ツール」から作ります。"
             : "開いているマップはまだありません。"}
         </p>
       )}
@@ -106,16 +117,10 @@ export function WebbingPanel({
           <article key={map.id} className="webbing-map-card">
             <header>
               <h3>{map.title}</h3>
-              <span
-                className={`webbing-chip ${map.status === "open" ? "is-open" : ""}`}
-              >
-                {map.status === "open"
-                  ? "書き込み受付中"
-                  : map.status === "closed"
-                    ? "受付終了"
-                    : "準備中"}
-              </span>
-              {map.grouped && <span className="webbing-chip">グループ別</span>}
+              <ActivityStatusChip status={map.status} student={!host} />
+              {map.grouped && (
+                <span className="activity-status-chip">グループ別</span>
+              )}
             </header>
             <p className="webbing-map-meta">
               書き込み{map.nodes.length}件（中心のテーマを含む）

@@ -9,7 +9,7 @@ import {
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { useWorksheets } from "./WorksheetContext";
-type Kind = "survey" | "worksheet" | "gallery" | "fields" | "webbing" | "apps" | "thinking" | "prevanswer" | "editslide";
+type Kind = "survey" | "worksheet" | "gallery" | "fields" | "apps" | "thinking" | "prevanswer" | "editslide";
 const Context = createContext({
   open: false,
   active: "survey" as Kind,
@@ -68,7 +68,6 @@ export function ActivitiesPanel({
   worksheet,
   gallery,
   fields,
-  webbing,
   apps,
   thinking,
   prevanswer,
@@ -78,7 +77,6 @@ export function ActivitiesPanel({
   worksheet: ReactNode;
   gallery: ReactNode;
   fields: ReactNode;
-  webbing: ReactNode;
   apps: ReactNode;
   thinking: ReactNode;
   prevanswer: ReactNode;
@@ -93,14 +91,13 @@ export function ActivitiesPanel({
   // whose only action there is opening the shared slides.
   const kinds: Kind[] =
     ctx.enabled && !ctx.host
-      ? ["worksheet", "survey", "webbing", "gallery"]
-      : ["worksheet", "survey", "webbing", "thinking", "fields", "prevanswer", "editslide", "apps"];
+      ? ["worksheet", "survey", "gallery"]
+      : ["worksheet", "survey", "thinking", "fields", "prevanswer", "editslide", "apps"];
   const labels: Record<Kind, string> = {
     survey: "アンケート",
     worksheet: "ワークシート",
     gallery: "回答スライド",
     fields: "回答欄の追加",
-    webbing: "ウェブマップ",
     apps: "アプリ",
     thinking: "思考ツール",
     prevanswer: "前の回答",
@@ -226,6 +223,11 @@ export function ActivitiesPanel({
             aria-labelledby={`${id}-survey-tab`}
             hidden={active !== "survey"}
           >
+            {ctx.enabled && !ctx.host && (
+              <p className="activity-guest-purpose">
+                先生のアンケートに答える場所です。
+              </p>
+            )}
             {survey}
           </div>
           <div
@@ -235,16 +237,12 @@ export function ActivitiesPanel({
             aria-labelledby={`${id}-worksheet-tab`}
             hidden={active !== "worksheet"}
           >
+            {ctx.enabled && !ctx.host && (
+              <p className="activity-guest-purpose">
+                先生のワークシートに答える場所です。自分の回答の確認もできます。
+              </p>
+            )}
             {worksheet}
-          </div>
-          <div
-            className="activity-content"
-            role="tabpanel"
-            id={`${id}-webbing-pane`}
-            aria-labelledby={`${id}-webbing-tab`}
-            hidden={active !== "webbing"}
-          >
-            {webbing}
           </div>
           <div
             className="activity-content"
@@ -262,6 +260,11 @@ export function ActivitiesPanel({
             aria-labelledby={`${id}-gallery-tab`}
             hidden={active !== "gallery"}
           >
+            {ctx.enabled && !ctx.host && (
+              <p className="activity-guest-purpose">
+                先生が共有した、みんなの回答スライドを見る場所です。
+              </p>
+            )}
             {gallery}
           </div>
           <div

@@ -27,7 +27,6 @@ import { WebbingProvider } from "./WebbingContext";
 import { ThinkingProvider } from "./ThinkingContext";
 import { GroupsProvider } from "./GroupsContext";
 import { DeckPollProvider } from "./deckPoll";
-import { WebbingPanel } from "./WebbingPanel";
 import { parseWebbingBinding } from "./webbingBinding";
 import { ThinkingPanel } from "./ThinkingPanel";
 import { parseThinkingBinding } from "./thinkingBinding";
@@ -3635,6 +3634,122 @@ export default function App() {
             onChartShow={handleChartShow}
             editShow={editShow}
             onEditShow={handleEditShow}
+            onSurveyInsert={(survey) => {
+              if (!cloud.active || !cloud.isHost)
+                throw new Error("挿入できるのは共有作品のホストだけです。");
+              const current = latestWorkbook.current;
+              const target = current.slides.find(
+                (s) => s.id === latestSlideId.current,
+              );
+              if (!target) throw new Error("挿入先のページを開いてください。");
+              const result = insertSurveyResults(
+                current,
+                target,
+                survey,
+                cloud.active.id,
+              );
+              if (!commitWorkbook(result.book, current, true))
+                throw new Error(
+                  "スライドを挿入できませんでした。保存状況を確認してください。",
+                );
+              if (String(view) === "present") {
+                setSpeakerLaunch(undefined);
+                setPresentation(undefined);
+                setObjectTrail([]);
+                setPendingPresentationLink(undefined);
+                if (document.fullscreenElement)
+                  void document.exitFullscreen().catch(() => {});
+              }
+              setSelected(undefined);
+              setActiveId(result.first);
+              setView("map");
+              notify(
+                survey.kind === "text"
+                  ? "記述回答をスライドに挿入しました。挿入時点の内容を保存しています。"
+                  : "集計グラフを挿入しました。アンケートの回答変更と自動連動します。",
+              );
+            }}
+            onSurveyLink={(survey) => {
+              if (!cloud.active || !cloud.isHost)
+                throw new Error("ホストだけがグラフを連動できます。");
+              const current = latestWorkbook.current;
+              const target = current.slides.find(
+                (s) => s.id === latestSlideId.current,
+              );
+              if (!target)
+                throw new Error("連動するグラフのページを開いてください。");
+              const next = linkSurveyResult(
+                current,
+                target,
+                survey,
+                cloud.active.id,
+                selected,
+              );
+              if (
+                !commitWorkbook(parseDeck(serializeDeck(next)), current, true)
+              )
+                throw new Error("グラフを連動できませんでした。");
+              notify("既存のグラフをアンケートに連動しました。");
+            }}
+            onSurveyMutated={() => setSurveyRefresh((n) => n + 1)}
+            onEmbedWorksheetResult={(sheet, field) => {
+              if (!cloud.active || !cloud.isHost || sheet.status === "draft")
+                throw new Error("ホストが受付を開始してから配置してください。");
+              const current = latestWorkbook.current;
+              const target = current.slides.find(
+                (s) => s.id === latestSlideId.current,
+              );
+              if (!target || target.elements.length >= 200)
+                throw new Error("配置先のページを確認してください。");
+              const element: Element = {
+                id: uid(),
+                type: "chart",
+                x: 120,
+                y: 70,
+                w: 720,
+                h: 400,
+                worksheetResult: {
+                  deckId: cloud.active.id,
+                  worksheetId: sheet.id,
+                  fieldId: field.id,
+                },
+                chart: {
+                  kind: "bar",
+                  title: field.label.slice(0, 100),
+                  series: field.options.map((label, index) => ({
+                    id: `option-${index}`,
+                    label: label.slice(0, 60),
+                    value: 0,
+                    color: chartColors[index % chartColors.length],
+                  })),
+                  showValues: true,
+                  showLegend: true,
+                },
+              };
+              const next = {
+                ...current,
+                slides: current.slides.map((s) =>
+                  s.id === target.id
+                    ? { ...s, elements: [...s.elements, element] }
+                    : s,
+                ),
+              };
+              if (
+                !commitWorkbook(parseDeck(serializeDeck(next)), current, true)
+              )
+                throw new Error("グラフを配置できませんでした。");
+              if (document.fullscreenElement)
+                void document.exitFullscreen().catch(() => {});
+              setSpeakerLaunch(undefined);
+              setPresentation(undefined);
+              setObjectTrail([]);
+              setPendingPresentationLink(undefined);
+              setSelected(element.id);
+              setView("editor");
+              notify(
+                "集計グラフを配置しました。公開設定に応じて参加者に表示されます。",
+              );
+            }}
           />
         )}
         {view === "record" && cloud.active && (
@@ -4198,6 +4313,7 @@ export default function App() {
             slideExists={(id) =>
               latestWorkbook.current.slides.some((s) => s.id === id)
             }
+            onOpenConsole={() => setView("console")}
           />
         }
         prevanswer={
@@ -4227,126 +4343,8 @@ export default function App() {
           <WorksheetPanel
             host={cloud.isHost}
             onEmbed={worksheetProps.onEmbed}
-            onEmbedResult={(sheet, field) => {
-              if (!cloud.active || !cloud.isHost || sheet.status === "draft")
-                throw new Error("ホストが受付を開始してから配置してください。");
-              const current = latestWorkbook.current;
-              const target = current.slides.find(
-                (s) => s.id === latestSlideId.current,
-              );
-              if (!target || target.elements.length >= 200)
-                throw new Error("配置先のページを確認してください。");
-              const element: Element = {
-                id: uid(),
-                type: "chart",
-                x: 120,
-                y: 70,
-                w: 720,
-                h: 400,
-                worksheetResult: {
-                  deckId: cloud.active.id,
-                  worksheetId: sheet.id,
-                  fieldId: field.id,
-                },
-                chart: {
-                  kind: "bar",
-                  title: field.label.slice(0, 100),
-                  series: field.options.map((label, index) => ({
-                    id: `option-${index}`,
-                    label: label.slice(0, 60),
-                    value: 0,
-                    color: chartColors[index % chartColors.length],
-                  })),
-                  showValues: true,
-                  showLegend: true,
-                },
-              };
-              const next = {
-                ...current,
-                slides: current.slides.map((s) =>
-                  s.id === target.id
-                    ? { ...s, elements: [...s.elements, element] }
-                    : s,
-                ),
-              };
-              if (
-                !commitWorkbook(parseDeck(serializeDeck(next)), current, true)
-              )
-                throw new Error("グラフを配置できませんでした。");
-              if (document.fullscreenElement)
-                void document.exitFullscreen().catch(() => {});
-              setSpeakerLaunch(undefined);
-              setPresentation(undefined);
-              setObjectTrail([]);
-              setPendingPresentationLink(undefined);
-              setSelected(element.id);
-              setView("editor");
-              notify(
-                "集計グラフを配置しました。公開設定に応じて参加者に表示されます。",
-              );
-            }}
             onFormSaved={syncSavedForm}
-          />
-        }
-        webbing={
-          <WebbingPanel
-            host={cloud.isHost}
-            onEmbed={(map: WebbingView) => {
-              if (!cloud.active || !cloud.isHost || map.status === "draft")
-                throw new Error("ホストが受付を開始してから配置してください。");
-              const current = latestWorkbook.current;
-              const target = current.slides.find(
-                (s) => s.id === latestSlideId.current,
-              );
-              if (!target || target.elements.length >= 200)
-                throw new Error(
-                  "配置先のページを確認してください。1ページ200要素までです。",
-                );
-              const element: Element = {
-                id: uid(),
-                type: "shape",
-                shape: "rounded",
-                x: 60,
-                y: 50,
-                w: 840,
-                h: 440,
-                fill: "#ffffff",
-                stroke: "#587d59",
-                color: "#173d38",
-                fontSize: 24,
-                text: `ウェブマップ：${map.title}`,
-                webbing: parseWebbingBinding({
-                  deckId: cloud.active.id,
-                  mapId: map.id,
-                  title: map.title,
-                }),
-              };
-              const next = {
-                ...current,
-                slides: current.slides.map((s) =>
-                  s.id === target.id
-                    ? { ...s, elements: [...s.elements, element] }
-                    : s,
-                ),
-              };
-              if (
-                !commitWorkbook(parseDeck(serializeDeck(next)), current, true)
-              )
-                throw new Error("ウェビングマップを配置できませんでした。");
-              if (view === "present") {
-                setSpeakerLaunch(undefined);
-                setPresentation(undefined);
-                setObjectTrail([]);
-                setPendingPresentationLink(undefined);
-                if (document.fullscreenElement)
-                  void document.exitFullscreen().catch(() => {});
-              }
-              setSelected(element.id);
-              setView("editor");
-              notify(
-                "ウェビングマップをスライドに配置しました。全員が同じマップに書き込めます。",
-              );
-            }}
+            onOpenConsole={() => setView("console")}
           />
         }
         thinking={
@@ -4411,6 +4409,63 @@ export default function App() {
                 "思考ツールをスライドに配置しました。生徒が点を置いて考えを表せます。",
               );
             }}
+            onEmbedWebbing={(map: WebbingView) => {
+              if (!cloud.active || !cloud.isHost || map.status === "draft")
+                throw new Error("ホストが受付を開始してから配置してください。");
+              const current = latestWorkbook.current;
+              const target = current.slides.find(
+                (s) => s.id === latestSlideId.current,
+              );
+              if (!target || target.elements.length >= 200)
+                throw new Error(
+                  "配置先のページを確認してください。1ページ200要素までです。",
+                );
+              const element: Element = {
+                id: uid(),
+                type: "shape",
+                shape: "rounded",
+                x: 60,
+                y: 50,
+                w: 840,
+                h: 440,
+                fill: "#ffffff",
+                stroke: "#587d59",
+                color: "#173d38",
+                fontSize: 24,
+                text: `ウェブマップ：${map.title}`,
+                webbing: parseWebbingBinding({
+                  deckId: cloud.active.id,
+                  mapId: map.id,
+                  title: map.title,
+                }),
+              };
+              const next = {
+                ...current,
+                slides: current.slides.map((s) =>
+                  s.id === target.id
+                    ? { ...s, elements: [...s.elements, element] }
+                    : s,
+                ),
+              };
+              if (
+                !commitWorkbook(parseDeck(serializeDeck(next)), current, true)
+              )
+                throw new Error("ウェビングマップを配置できませんでした。");
+              if (view === "present") {
+                setSpeakerLaunch(undefined);
+                setPresentation(undefined);
+                setObjectTrail([]);
+                setPendingPresentationLink(undefined);
+                if (document.fullscreenElement)
+                  void document.exitFullscreen().catch(() => {});
+              }
+              setSelected(element.id);
+              setView("editor");
+              notify(
+                "ウェビングマップをスライドに配置しました。全員が同じマップに書き込めます。",
+              );
+            }}
+            onOpenConsole={() => setView("console")}
           />
         }
         survey={
@@ -4489,63 +4544,7 @@ export default function App() {
             }}
             host={cloud.isHost}
             blocked={cloud.viewingRevoked || cloud.recoveryOnly}
-            onLink={(survey) => {
-              if (!cloud.active || !cloud.isHost)
-                throw new Error("ホストだけがグラフを連動できます。");
-              const current = latestWorkbook.current;
-              const target = current.slides.find(
-                (s) => s.id === latestSlideId.current,
-              );
-              if (!target)
-                throw new Error("連動するグラフのページを開いてください。");
-              const next = linkSurveyResult(
-                current,
-                target,
-                survey,
-                cloud.active.id,
-                selected,
-              );
-              if (
-                !commitWorkbook(parseDeck(serializeDeck(next)), current, true)
-              )
-                throw new Error("グラフを連動できませんでした。");
-              notify("既存のグラフをアンケートに連動しました。");
-            }}
-            onInsert={(survey) => {
-              if (!cloud.active || !cloud.isHost)
-                throw new Error("挿入できるのは共有作品のホストだけです。");
-              const current = latestWorkbook.current;
-              const target = current.slides.find(
-                (s) => s.id === latestSlideId.current,
-              );
-              if (!target) throw new Error("挿入先のページを開いてください。");
-              const result = insertSurveyResults(
-                current,
-                target,
-                survey,
-                cloud.active.id,
-              );
-              if (!commitWorkbook(result.book, current, true))
-                throw new Error(
-                  "スライドを挿入できませんでした。保存状況を確認してください。",
-                );
-              if (view === "present") {
-                setSpeakerLaunch(undefined);
-                setPresentation(undefined);
-                setObjectTrail([]);
-                setPendingPresentationLink(undefined);
-                if (document.fullscreenElement)
-                  void document.exitFullscreen().catch(() => {});
-              }
-              setSelected(undefined);
-              setActiveId(result.first);
-              setView("map");
-              notify(
-                survey.kind === "text"
-                  ? "記述回答をスライドに挿入しました。挿入時点の内容を保存しています。"
-                  : "集計グラフを挿入しました。アンケートの回答変更と自動連動します。",
-              );
-            }}
+            onOpenConsole={() => setView("console")}
           />
         }
       />

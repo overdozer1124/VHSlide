@@ -89,8 +89,10 @@ test("the results gallery shows one chart per student, names on demand", async (
   // Back on the host: open the results and switch to the gallery.
   await page.getByRole("button", { name: "フォーム", exact: true }).click();
   await panel.getByRole("tab", { name: "思考ツール" }).click();
-  await card.getByRole("button", { name: "結果を見る" }).click();
-  const results = panel.locator(".thinking-results");
+  await panel.getByRole("button", { name: "授業コンソールを開く" }).click();
+  const console_ = page.getByRole("region", { name: "授業コンソール" });
+  await console_.getByRole("tab", { name: "思考ツール" }).click();
+  const results = console_.locator(".thinking-results");
   await expect(results.locator(".thinking-results-count")).toHaveText(
     "カード2枚",
     { timeout: 15_000 },

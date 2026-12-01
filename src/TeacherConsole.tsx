@@ -4,6 +4,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
+import { ActivityStatusChip } from "./ActivityStatusChip";
 import { ChevronDown, ChevronLeft, ChevronRight, Minus, Plus, X } from "lucide-react";
 import { Canvas } from "./Canvas";
 import { usePinch } from "./usePinch";
@@ -24,6 +25,10 @@ import type { WebbingNode } from "./webbing";
 import { WebbingMini } from "./WebbingMini";
 import { usePageVisible } from "./usePageVisible";
 import { WorksheetResults } from "./WorksheetResults";
+import { WorksheetSummary } from "./WorksheetSummary";
+import { SurveyResultsSection } from "./SurveyResults";
+import { surveyResponsesCsv } from "./surveyCsv";
+import type { SurveyView } from "./surveys";
 import type { WorksheetField, WorksheetView } from "./worksheets";
 import { textMineTexts } from "./textMine";
 import { TextMinePanel } from "./TextMinePanel";
@@ -40,7 +45,7 @@ import {
   fieldAnswered,
 } from "./teacherConsole";
 
-type ConsoleMode = "list" | "fields" | "slides" | "groups" | "thinking";
+type ConsoleMode = "list" | "fields" | "slides" | "groups" | "thinking" | "surveys";
 
 /**
  * Host-only monitoring view for use in a separate tab while another tab
@@ -59,6 +64,10 @@ export function TeacherConsole({
   onChartShow,
   editShow,
   onEditShow,
+  onSurveyInsert,
+  onSurveyLink,
+  onSurveyMutated,
+  onEmbedWorksheetResult,
   initialSlideId,
 }: {
   workbook: Deck;
@@ -74,6 +83,13 @@ export function TeacherConsole({
   onChartShow?: (req?: ChartShowRequest) => void;
   editShow?: EditSlideShowRequest;
   onEditShow?: (req?: EditSlideShowRequest) => void;
+  onSurveyInsert?: (survey: SurveyView) => void;
+  onSurveyLink?: (survey: SurveyView) => void;
+  onSurveyMutated?: () => void;
+  onEmbedWorksheetResult?: (
+    sheet: WorksheetView,
+    field: WorksheetField,
+  ) => void;
 }) {
   const follow = cloud.follow;
   const sheets = consoleSheets(workbook);
@@ -420,6 +436,10 @@ export function TeacherConsole({
           onChartShow={onChartShow}
           editShow={editShow}
           onEditShow={onEditShow}
+          onSurveyInsert={onSurveyInsert}
+          onSurveyLink={onSurveyLink}
+          onSurveyMutated={onSurveyMutated}
+          onEmbedWorksheetResult={onEmbedWorksheetResult}
         />
       </div>
     </section>
@@ -439,6 +459,10 @@ function ConsoleMain({
   onChartShow,
   editShow,
   onEditShow,
+  onSurveyInsert,
+  onSurveyLink,
+  onSurveyMutated,
+  onEmbedWorksheetResult,
 }: {
   cloud: CloudWorkspace;
   workbook: Deck;
@@ -452,6 +476,13 @@ function ConsoleMain({
   onChartShow?: (req?: ChartShowRequest) => void;
   editShow?: EditSlideShowRequest;
   onEditShow?: (req?: EditSlideShowRequest) => void;
+  onSurveyInsert?: (survey: SurveyView) => void;
+  onSurveyLink?: (survey: SurveyView) => void;
+  onSurveyMutated?: () => void;
+  onEmbedWorksheetResult?: (
+    sheet: WorksheetView,
+    field: WorksheetField,
+  ) => void;
 }) {
   const ctx = useWorksheets();
   const webbingCtx = useWebbing();
@@ -472,6 +503,84 @@ function ConsoleMain({
   }, [webbingCtx.enabled, thinkingCtx.enabled, visible]); // eslint-disable-line react-hooks/exhaustive-deps
   const [worksheetId, setWorksheetId] = useState("");
   const [downloading, setDownloading] = useState(false);
+  // Surveys have no shared context (the form tab fetches its own), so
+  // the console keeps its own copy for the results mode (trial #5 D1=B).
+  const [surveys, setSurveys] = useState<SurveyView[]>([]);
+  const [surveyBusy, setSurveyBusy] = useState(false);
+  const [surveyError, setSurveyError] = useState("");
+  const surveyDeckId = cloud.active?.id;
+  useEffect(() => {
+    if (!surveyDeckId || !visible) return;
+    let stopped = false;
+    const refresh = async () => {
+      try {
+        const data = await api<{ surveys: SurveyView[] }>(
+          `/api/decks/${surveyDeckId}/surveys`,
+        );
+        if (!stopped && alive.current) {
+          setSurveys(data.surveys);
+          setSurveyError("");
+        }
+      } catch (e) {
+        if (!stopped && alive.current)
+          setSurveyError((e as Error).message);
+      }
+    };
+    void refresh();
+    const timer = setInterval(() => void refresh(), 5000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [surveyDeckId, visible]);
+  async function surveyCommand(path: string, value: unknown) {
+    if (!surveyDeckId || surveyBusy) return;
+    setSurveyBusy(true);
+    try {
+      const data = await api<{ surveys: SurveyView[] }>(
+        `/api/decks/${surveyDeckId}/surveys${path}`,
+        { method: "POST", body: JSON.stringify(value) },
+      );
+      // The slide-side survey data must refresh even if placing a
+      // result just switched the view and unmounted this console.
+      onSurveyMutated?.();
+      if (alive.current) {
+        setSurveys(data.surveys);
+        setSurveyError("");
+      }
+    } catch (e) {
+      if (alive.current) setSurveyError((e as Error).message);
+    } finally {
+      if (alive.current) setSurveyBusy(false);
+    }
+  }
+  async function placeSurveyResults(
+    survey: SurveyView,
+    placeMode: "insert" | "link",
+  ) {
+    if (surveyBusy) return;
+    try {
+      if (placeMode === "link") onSurveyLink?.(survey);
+      else onSurveyInsert?.(survey);
+    } catch (e) {
+      setSurveyError((e as Error).message);
+      return;
+    }
+    if (survey.kind !== "text" && !survey.chartPublished)
+      await surveyCommand(`/${survey.id}/publish`, { enabled: true });
+  }
+  function downloadSurveyResponses(survey: SurveyView) {
+    const url = URL.createObjectURL(
+      new Blob([surveyResponsesCsv(survey)], {
+        type: "text/csv;charset=utf-8",
+      }),
+    );
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `アンケート_${survey.question.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").slice(0, 80)}.csv`;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -533,6 +642,9 @@ function ConsoleMain({
       : []),
     ...(thinkingCtx.tools.length
       ? [{ key: "thinking" as ConsoleMode, label: "思考ツール" }]
+      : []),
+    ...(surveys.length
+      ? [{ key: "surveys" as ConsoleMode, label: "アンケート" }]
       : []),
   ];
   const showHead =
@@ -603,6 +715,47 @@ function ConsoleMain({
           chartShow={chartShow}
           onChartShow={onChartShow}
         />
+      ) : mode === "surveys" ? (
+        <div className="console-surveys">
+          {surveyError && (
+            <p role="alert" className="console-note">
+              {surveyError}
+            </p>
+          )}
+          {surveys.map((survey) => (
+            <article key={survey.id} className="console-survey">
+              <header>
+                <strong>{survey.question}</strong>
+                <ActivityStatusChip status={survey.status} />
+              </header>
+              {survey.results ? (
+                <SurveyResultsSection
+                  survey={survey}
+                  busy={surveyBusy}
+                  hasLink={!!onSurveyLink}
+                  onPlaceResults={(placeMode) =>
+                    void placeSurveyResults(survey, placeMode)
+                  }
+                  onTogglePublish={() =>
+                    void surveyCommand(`/${survey.id}/publish`, {
+                      enabled: !survey.chartPublished,
+                    })
+                  }
+                  onDownloadResponses={() =>
+                    downloadSurveyResponses(survey)
+                  }
+                />
+              ) : (
+                <p className="console-note">
+                  受付を開始すると、集計がここに表示されます。
+                </p>
+              )}
+            </article>
+          ))}
+          {!surveys.length && (
+            <p className="console-note">アンケートはまだありません。</p>
+          )}
+        </div>
       ) : !ctx.enabled ? (
         <p className="console-note">
           クラウドの作品を開くと、ワークシートの回答がここに表示されます。
@@ -620,7 +773,11 @@ function ConsoleMain({
           compact
         />
       ) : (
-        <ConsoleFields cloud={cloud} sheet={sheet} />
+        <ConsoleFields
+          cloud={cloud}
+          sheet={sheet}
+          onEmbedWorksheetResult={onEmbedWorksheetResult}
+        />
       )}
     </main>
   );
@@ -629,10 +786,16 @@ function ConsoleMain({
 function ConsoleFields({
   cloud,
   sheet,
+  onEmbedWorksheetResult,
 }: {
   cloud: CloudWorkspace;
   sheet: WorksheetView;
+  onEmbedWorksheetResult?: (
+    sheet: WorksheetView,
+    field: WorksheetField,
+  ) => void;
 }) {
+  const worksheetCtx = useWorksheets();
   const responses = sheet.results?.responses ?? [];
   const respondentIds = new Set(responses.map((r) => r.respondentId));
   const waiting = cloud.members.filter(
@@ -676,6 +839,49 @@ function ConsoleFields({
         );
       })}
       {!sheet.fields.length && <p>設問がありません。</p>}
+      {onEmbedWorksheetResult &&
+        sheet.fields.some(
+          (field) => field.kind === "single" || field.kind === "multiple",
+        ) && (
+          <details className="worksheet-aggregate-details">
+            <summary>選択式の集計・公開・スライド配置</summary>
+            <WorksheetSummary
+              sheet={sheet}
+              host
+              onShare={(field, published) => {
+                if (!worksheetCtx.deckId) return;
+                void (async () => {
+                  try {
+                    const data = await api<{ worksheets: WorksheetView[] }>(
+                      `/api/decks/${worksheetCtx.deckId}/worksheets/${sheet.id}/edit`,
+                      {
+                        method: "POST",
+                        body: JSON.stringify({
+                          expected: sheet,
+                          definition: {
+                            ...sheet,
+                            fields: sheet.fields.map((f) =>
+                              f.id === field.id
+                                ? {
+                                    ...f,
+                                    aggregatePublic: published || undefined,
+                                  }
+                                : f,
+                            ),
+                          },
+                        }),
+                      },
+                    );
+                    worksheetCtx.update(data.worksheets);
+                  } catch {
+                    /* The console stays quiet on refresh errors. */
+                  }
+                })();
+              }}
+              onInsert={(field) => onEmbedWorksheetResult(sheet, field)}
+            />
+          </details>
+        )}
     </div>
   );
 }
@@ -1841,13 +2047,9 @@ function ConsoleGroups({
         <section key={map.id} className="console-group-map">
           <header className="console-group-map-head">
             <strong>{map.title}</strong>
+            <ActivityStatusChip status={map.status} />
             <span>
-              {map.status === "open"
-                ? "書き込み受付中"
-                : map.status === "closed"
-                  ? "受付終了"
-                  : "準備中"}
-              ／ 書き込み{" "}
+              書き込み{" "}
               {map.nodes.filter((n) => n.parentId !== null).length}件
             </span>
           </header>

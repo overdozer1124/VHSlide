@@ -97,9 +97,10 @@ test("ordering field: shuffled pool, tap to build a sequence, results keep the o
     )
     .toEqual([0, 1, 2, 3]);
 
-  // The host results view shows the chosen sequence as text.
-  await dialog
-    .getByRole("button", { name: /回答結果（1人）/ })
-    .click();
-  await expect(dialog).toContainText("I → am → a → student");
+  // The host results view (now the console's answer list, trial #5
+  // D1=B) shows the chosen sequence as text.
+  await dialog.getByRole("button", { name: "授業コンソールを開く" }).click();
+  const console_ = page.getByRole("region", { name: "授業コンソール" });
+  await console_.getByRole("tab", { name: "回答一覧" }).click();
+  await expect(console_).toContainText("I → am → a → student");
 });

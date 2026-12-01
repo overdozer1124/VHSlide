@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ActivityStatusChip } from "./ActivityStatusChip";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { Element } from "./model";
 import { useWebbing } from "./WebbingContext";
@@ -62,15 +63,7 @@ export function SlideWebbing(props: {
         </span>
         {map && (
           <span className="webbing-status">
-            <span
-              className={`webbing-chip ${map.status === "open" ? "is-open" : ""}`}
-            >
-              {map.status === "open"
-                ? "書き込み受付中"
-                : map.status === "closed"
-                  ? "受付終了"
-                  : "準備中"}
-            </span>
+            <ActivityStatusChip status={map.status} student={!ctx.host} />
             <span className="webbing-count">{map.nodes.length}件</span>
           </span>
         )}

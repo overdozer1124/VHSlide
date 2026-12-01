@@ -103,11 +103,12 @@ test("free field: text box and hand drawing are saved together in one answer", a
     )
     .toEqual({ text: "せつめいの文字", strokes: true, flat: true });
 
-  // The host results view shows the composed picture.
-  await dialog
-    .getByRole("button", { name: /回答結果（1人）/ })
-    .click();
+  // The host results view (now the console's answer list, trial #5
+  // D1=B) shows the composed picture.
+  await dialog.getByRole("button", { name: "授業コンソールを開く" }).click();
+  const console_ = page.getByRole("region", { name: "授業コンソール" });
+  await console_.getByRole("tab", { name: "回答一覧" }).click();
   await expect(
-    dialog.locator(".worksheet-drawing-image").first(),
+    console_.locator(".worksheet-drawing-image").first(),
   ).toBeVisible();
 });
