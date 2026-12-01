@@ -583,6 +583,9 @@ test("pasted accounts receive ordered rows before joining, open without an invit
     .getByRole("textbox", { name: "共同編集の招待リンク", exact: true })
     .inputValue();
   await button(page, "共有するアカウントを追加").click();
+  await page
+    .getByRole("combobox", { name: "事前共有の割り当て方法", exact: true })
+    .selectOption("rows");
   await page.evaluate(() =>
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -638,6 +641,9 @@ test("pasted accounts receive ordered rows before joining, open without an invit
   await page.getByRole("tab", { name: "共有管理", exact: true }).click();
   await button(page, "共有するアカウントを追加").click();
   await expect(page.locator(".pre-share-account")).toHaveCount(2);
+  await page
+    .getByRole("combobox", { name: "事前共有の割り当て方法", exact: true })
+    .selectOption("rows");
   await expect(
     page.getByRole("combobox", { name: "割り当てを開始する行", exact: true }),
   ).toHaveValue("2");
@@ -839,6 +845,9 @@ test("host edits shared map headings and row account names update vertically for
   await page.getByRole("button", { name: "クラウド", exact: true }).click();
   await page.getByRole("tab", { name: "共有管理", exact: true }).click();
   await button(page, "共有するアカウントを追加").click();
+  await page
+    .getByRole("combobox", { name: "事前共有の割り当て方法", exact: true })
+    .selectOption("rows");
   await page
     .getByRole("textbox", { name: "事前共有するメールアドレス", exact: true })
     .fill(`${guest}@example.test`);
@@ -1077,6 +1086,22 @@ test("cloud workspace cards and bulk sharing support mixed accounts, row assignm
     .fill("");
   await page.getByRole("tab", { name: "共有管理", exact: true }).click();
   await button(page, "共有するアカウントを追加").click();
+  // The default assignment is "the same permission for everyone"
+  // (view-only to start with), with an explanation of what viewing
+  // still allows.
+  await expect(
+    page.getByRole("combobox", {
+      name: "事前共有の割り当て方法",
+      exact: true,
+    }),
+  ).toHaveValue("common");
+  await expect(page.locator(".permission-note")).toContainText(
+    "スライドそのものは編集できません",
+  );
+  // This scenario continues with row assignments, so switch modes.
+  await page
+    .getByRole("combobox", { name: "事前共有の割り当て方法", exact: true })
+    .selectOption("rows");
   await page
     .getByRole("textbox", { name: "事前共有するメールアドレス", exact: true })
     .fill(`${a}\n${b}`);
