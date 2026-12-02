@@ -183,6 +183,35 @@ export function appendSlidesAsRow(
 }
 
 /** Append all source sheets below the active sheet, keeping each grid intact. */
+/** A standalone deck holding only row `y` of the active sheet, re-based to
+ * row 0 so it can be saved as JSON and appended back as a new row. */
+export function extractRowDeck(book: Deck, y: number): Deck {
+  const sheet = activeSheet(book);
+  const slides = book.slides
+    .filter((s) => (s.sheetId ?? "main") === sheet.id && s.y === y)
+    .map((s) => ({ ...s, y: 0 }));
+  const ids = new Set(slides.map((s) => s.id));
+  const rowLabel = sheet.rowLabels?.[String(y)];
+  const rowId = sheet.rowIds?.[String(y)];
+  const routes = (book.routes ?? [])
+    .map((r) => ({ ...r, slides: r.slides.filter((id) => ids.has(id)) }))
+    .filter((r) => r.slides.length);
+  return {
+    ...book,
+    activeSheetId: sheet.id,
+    sheets: [
+      {
+        ...sheet,
+        rowLabels: rowLabel ? { "0": rowLabel } : undefined,
+        rowIds: rowId ? { "0": rowId } : undefined,
+        hiddenRows: undefined,
+      },
+    ],
+    slides,
+    routes: routes.length ? routes : undefined,
+    rowSelections: book.rowSelections?.filter((id) => ids.has(id)),
+  };
+}
 export function appendJsonRows(
   book: Deck,
   imported: Deck,

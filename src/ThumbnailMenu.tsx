@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
 import { createPortal } from "react-dom";
-import { Copy, Eye, EyeOff, Layers, Trash2 } from "lucide-react";
+import { Copy, Download, Eye, EyeOff, Layers, Trash2 } from "lucide-react";
 import type { Deck } from "./model";
 import { activeSheet } from "./workbook";
 import { isRowHidden } from "./hiddenSlides";
@@ -15,6 +15,7 @@ export type ThumbnailAction =
   | { kind: "toggle-row-hidden"; y: number }
   | { kind: "delete-column"; x: number }
   | { kind: "duplicate-row"; y: number; count?: number }
+  | { kind: "export-row-json"; y: number }
   | { kind: "delete-row"; y: number };
 export interface ThumbnailTarget {
   pageId?: string;
@@ -269,6 +270,14 @@ export function ThumbnailMenu({
           >
             <Layers size={16} />
             この段をまとめて複製
+          </button>
+          <button
+            role="menuitem"
+            disabled={!count}
+            onClick={() => act({ kind: "export-row-json", y: menu.row! })}
+          >
+            <Download size={16} />
+            この段をJSONで出力
           </button>
           <div className="row-copy-count">
             <label>
