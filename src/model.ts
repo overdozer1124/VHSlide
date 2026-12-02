@@ -29,7 +29,7 @@ import { parseTable } from "./tableData.ts";
 import type { TableData } from "./tableData.ts";
 import { remapAxis } from "./axes.ts";
 export const MAX_SLIDES = 1000;
-export const MAX_FILE_BYTES = 25_000_000;
+export const MAX_FILE_BYTES = 50_000_000;
 export const W = 960,
   H = 540;
 export interface GridMove {
@@ -555,7 +555,9 @@ export function removeRowGroup(deck: Deck, y: number): Deck {
 // Import only known fields. Never render imported HTML, external images, or executable URLs.
 export function parseDeck(input: string): Deck {
   if (input.length > MAX_FILE_BYTES)
-    throw new Error("ファイルが大きすぎます（25MBまで）。");
+    throw new Error(
+      `ファイルが大きすぎます（${MAX_FILE_BYTES / 1_000_000}MBまで）。`,
+    );
   const d = JSON.parse(input);
   const fail = (): never => {
     throw new Error("対応するVHSlideファイルではありません。");
@@ -1266,6 +1268,8 @@ export function neighbor(
 export function serializeDeck(deck: Deck): string {
   const encoded = JSON.stringify(deck);
   if (new Blob([encoded]).size > MAX_FILE_BYTES)
-    throw new Error("作品は25MBまでです。画像やページを減らしてください。");
+    throw new Error(
+      `作品は${MAX_FILE_BYTES / 1_000_000}MBまでです。画像やページを減らしてください。`,
+    );
   return encoded;
 }

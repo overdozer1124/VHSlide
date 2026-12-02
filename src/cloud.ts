@@ -100,33 +100,46 @@ export async function api<T>(
   }
   return value as T;
 }
-export async function portableDeck(deck: Deck): Promise<Deck> {
+export async function portableDeck(
+  deck: Deck,
+): Promise<{ deck: Deck; missingPhotos: number }> {
   const next = structuredClone(deck);
-  const seen = new Map<string, string>();
+  const sources = new Set<string>();
+  for (const slide of next.slides)
+    for (const e of slide.elements)
+      if (e.type === "image" && e.src?.startsWith("/api/decks/"))
+        sources.add(e.src);
+  const embedded = new Map<string, string>();
+  await Promise.all(
+    [...sources].map(async (src) => {
+      try {
+        const response = await fetch(`${src}?download=1`, {
+          credentials: "same-origin",
+        });
+        if (!response.ok) throw new Error(`photo fetch failed: ${src}`);
+        const blob = await response.blob();
+        const data = await new Promise<string>((done, fail) => {
+          const reader = new FileReader();
+          reader.onload = () => done(String(reader.result));
+          reader.onerror = fail;
+          reader.readAsDataURL(blob);
+        });
+        embedded.set(src, data);
+      } catch {
+        // 1枚の写真を読み込めなくても保存全体は止めない。元の参照のまま残す。
+      }
+    }),
+  );
+  let missingPhotos = 0;
   for (const slide of next.slides)
     for (const e of slide.elements)
       if (e.type === "image" && e.src?.startsWith("/api/decks/")) {
-        if (!seen.has(e.src)) {
-          const response = await fetch(`${e.src}?download=1`, {
-            credentials: "same-origin",
-          });
-          if (!response.ok)
-            throw new Error(
-              "写真を取得できませんでした。接続と参加権限を確認してください。",
-            );
-          const blob = await response.blob();
-          const data = await new Promise<string>((done, fail) => {
-            const reader = new FileReader();
-            reader.onload = () => done(String(reader.result));
-            reader.onerror = fail;
-            reader.readAsDataURL(blob);
-          });
-          seen.set(e.src, data);
-        }
-        e.src = seen.get(e.src)!;
+        const data = embedded.get(e.src);
+        if (data) e.src = data;
+        else missingPhotos++;
       }
   serializeDeck(next);
-  return next;
+  return { deck: next, missingPhotos };
 }
 
 export class CloudWorkspace {
@@ -906,7 +919,11 @@ export class CloudWorkspace {
         throw new Error(
           "現在の作品の保存が完了してからコピーを作ってください。",
         );
-      const portable = await portableDeck(deck);
+      const { deck: portable, missingPhotos } = await portableDeck(deck);
+      if (missingPhotos)
+        throw new Error(
+          "写真を取得できませんでした。接続と参加権限を確認してください。",
+        );
       // Image adoption (upload half): a room validates image sources
       // already at creation time and only accepts its own assets, so a
       // deck carrying embedded data: URL images first goes up without

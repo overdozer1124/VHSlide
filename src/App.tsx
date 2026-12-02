@@ -1979,7 +1979,9 @@ export default function App() {
     const epoch = ++fileOpenEpoch.current;
     try {
       if (file.size > MAX_FILE_BYTES)
-        throw new Error("ファイルは25MBまでです。");
+        throw new Error(
+          `ファイルは${MAX_FILE_BYTES / 1_000_000}MBまでです。`,
+        );
       const isPptx = /\.pptx$/i.test(file.name);
       const next = isPptx
         ? await importPptx(file)
@@ -2181,10 +2183,12 @@ export default function App() {
       if (!/\.json$/i.test(file.name))
         throw new Error("JSONファイルを選んでください。");
       if (file.size > MAX_FILE_BYTES)
-        throw new Error("ファイルは25MBまでです。");
+        throw new Error(
+          `ファイルは${MAX_FILE_BYTES / 1_000_000}MBまでです。`,
+        );
       let imported = parseDeck(await file.text());
       serializeDeck(appendJsonRows(original, imported, sheetId));
-      imported = await portableDeck(imported);
+      imported = (await portableDeck(imported)).deck;
       if (roomId) {
         imported = {
           ...imported,
@@ -2245,7 +2249,10 @@ export default function App() {
                 : [],
           })
         : source;
-      const portable = cloud.active ? await portableDeck(snapshot) : snapshot;
+      if (cloud.active) notify("JSONを作成しています…");
+      const { deck: portable, missingPhotos } = cloud.active
+        ? await portableDeck(snapshot)
+        : { deck: snapshot, missingPhotos: 0 };
       const url = URL.createObjectURL(
         new Blob([serializeDeck(portable)], { type: "application/json" }),
       );
@@ -2255,7 +2262,9 @@ export default function App() {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       notify(
-        "JSONファイルを作成しました。ダウンロード先を確認してください。付箋・共有設定・過去の版は含みません。",
+        missingPhotos
+          ? `JSONファイルを作成しました。ただし、${missingPhotos}枚の写真は読み込めなかったため、元の参照のまま保存しています。ダウンロード先を確認してください。付箋・共有設定・過去の版は含みません。`
+          : "JSONファイルを作成しました。ダウンロード先を確認してください。付箋・共有設定・過去の版は含みません。",
       );
       return true;
     } catch (error) {
