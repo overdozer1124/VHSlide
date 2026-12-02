@@ -9,6 +9,7 @@ import {
   appendSlidesAsRow,
   placeSlidesInRow,
   appendJsonRows,
+  extractRowDeck,
 } from "./workbook";
 import {
   balancedGrid,
@@ -27,6 +28,42 @@ import {
 } from "./sharedDeck";
 
 describe("sheets and filtered maps", () => {
+  it("extracts one row as a standalone deck re-based to row 0", () => {
+    const book = sample();
+    book.sheets = [{ id: "main", name: "メイン" }];
+    const sheet = book.sheets[0];
+    sheet.rowLabels = { "0": "導入", "1": "本題" };
+    sheet.columnLabels = { "0": "話題" };
+    sheet.hiddenRows = { "1": true };
+    book.routes = [
+      { id: "r1", name: "発表", slides: book.slides.map((s) => s.id) },
+      { id: "r2", name: "別", slides: [book.slides[0].id] },
+    ];
+    const rowIds = book.slides.filter((s) => s.y === 1).map((s) => s.id);
+    book.rowSelections = [book.slides[0].id, ...rowIds.slice(0, 1)];
+    const out = extractRowDeck(book, 1);
+    expect(out.slides).toHaveLength(rowIds.length);
+    expect(out.slides.every((s) => s.y === 0)).toBe(true);
+    expect(out.slides.map((s) => s.id).sort()).toEqual([...rowIds].sort());
+    expect(out.sheets).toHaveLength(1);
+    expect(out.sheets![0].rowLabels).toEqual({ "0": "本題" });
+    expect(out.sheets![0].columnLabels).toEqual({ "0": "話題" });
+    expect(out.sheets![0].hiddenRows).toBeUndefined();
+    expect(out.activeSheetId).toBe(sheet.id);
+    expect(out.routes).toHaveLength(1);
+    expect(out.routes![0].slides.sort()).toEqual([...rowIds].sort());
+    expect(out.rowSelections).toEqual(rowIds.slice(0, 1));
+    expect(parseDeck(JSON.stringify(out)).slides).toHaveLength(rowIds.length);
+    // Appending the extracted row back adds it as a fresh row of copies.
+    const back = appendJsonRows(sample(), out, "main");
+    expect(back.slides.length).toBe(book.slides.length + rowIds.length);
+  });
+  it("extracts an empty row as a deck with no slides", () => {
+    const out = extractRowDeck(sample(), 99);
+    expect(out.slides).toEqual([]);
+    expect(out.routes).toBeUndefined();
+  });
+
   it("appends JSON sheets below the current sheet, preserving grids, labels and internal links", () => {
     const target = sample();
     const source = changeSheet(sample(), "add");

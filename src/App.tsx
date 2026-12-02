@@ -179,6 +179,7 @@ import {
   appendSlidesAsRow,
   placeSlidesInRow,
   appendJsonRows,
+  extractRowDeck,
 } from "./workbook";
 import { SheetTabs } from "./SheetTabs";
 import { matchesFilter } from "./mapFilter";
@@ -896,6 +897,10 @@ export default function App() {
   function thumbnailAction(action: ThumbnailAction) {
     try {
       const current = latestDeck.current;
+      if (action.kind === "export-row-json") {
+        void downloadRowJson(action.y);
+        return;
+      }
       if (
         action.kind === "toggle-page-hidden" ||
         action.kind === "toggle-row-hidden"
@@ -2238,38 +2243,69 @@ export default function App() {
             ),
           }
         : workbook;
-      const snapshot = cloud.active
-        ? snapshotSurveyResults(source, {
-            deckId: cloud.active.id,
-            enabled: !cloud.viewingRevoked && !cloud.recoveryOnly,
-            surveys:
-              surveyData.deckId === cloud.active.id &&
-              surveyData.userId === cloud.user?.id
-                ? surveyData.surveys
-                : [],
-          })
-        : source;
-      if (cloud.active) notify("JSONを作成しています…");
-      const { deck: portable, missingPhotos } = cloud.active
-        ? await portableDeck(snapshot)
-        : { deck: snapshot, missingPhotos: 0 };
-      const url = URL.createObjectURL(
-        new Blob([serializeDeck(portable)], { type: "application/json" }),
-      );
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${deck.title.replace(/[\\/:*?"<>|]/g, "_") || "VHSlide"}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notify(
-        missingPhotos
-          ? `JSONファイルを作成しました。ただし、${missingPhotos}枚の写真は読み込めなかったため、元の参照のまま保存しています。ダウンロード先を確認してください。付箋・共有設定・過去の版は含みません。`
-          : "JSONファイルを作成しました。ダウンロード先を確認してください。付箋・共有設定・過去の版は含みません。",
+      await saveDeckAsJson(
+        source,
+        deck.title.replace(/[\\/:*?"<>|]/g, "_") || "VHSlide",
       );
       return true;
     } catch (error) {
       notify((error as Error).message);
       return false;
+    }
+  }
+  async function saveDeckAsJson(source: Deck, name: string) {
+    const snapshot = cloud.active
+      ? snapshotSurveyResults(source, {
+          deckId: cloud.active.id,
+          enabled: !cloud.viewingRevoked && !cloud.recoveryOnly,
+          surveys:
+            surveyData.deckId === cloud.active.id &&
+            surveyData.userId === cloud.user?.id
+              ? surveyData.surveys
+              : [],
+        })
+      : source;
+    if (cloud.active) notify("JSONを作成しています…");
+    const { deck: portable, missingPhotos } = cloud.active
+      ? await portableDeck(snapshot)
+      : { deck: snapshot, missingPhotos: 0 };
+    const url = URL.createObjectURL(
+      new Blob([serializeDeck(portable)], { type: "application/json" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${name}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify(
+      missingPhotos
+        ? `JSONファイルを作成しました。ただし、${missingPhotos}枚の写真は読み込めなかったため、元の参照のまま保存しています。ダウンロード先を確認してください。付箋・共有設定・過去の版は含みません。`
+        : "JSONファイルを作成しました。ダウンロード先を確認してください。付箋・共有設定・過去の版は含みません。",
+    );
+  }
+  async function downloadRowJson(y: number) {
+    try {
+      const current = latestDeck.current;
+      let rowDeck = extractRowDeck(current, y);
+      if (!rowDeck.slides.length)
+        return notify("この段にはページがありません。");
+      if (forceAssigned) {
+        rowDeck = {
+          ...rowDeck,
+          routes: [],
+          slides: rowDeck.slides.filter((s) =>
+            canEdit(cloud.access, s, workbook),
+          ),
+        };
+        if (!rowDeck.slides.length)
+          return notify("出力できるページがありません。");
+      }
+      await saveDeckAsJson(
+        rowDeck,
+        `${current.title.replace(/[\\/:*?"<>|]/g, "_") || "VHSlide"}_${y + 1}段目`,
+      );
+    } catch (error) {
+      notify((error as Error).message);
     }
   }
   function add(at: Slide, dir: "right" | "down") {
