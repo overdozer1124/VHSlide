@@ -67,6 +67,14 @@ function WorksheetOrder({
       n >= 0 &&
       n < field.options.length,
   );
+  // 読み取り専用の表示では、削除された選択肢への回答も落とさずに示す。
+  const rawChosen = (Array.isArray(value) ? value : []).filter(
+    (n): n is number => typeof n === "number" && Number.isInteger(n),
+  );
+  const optionLabel = (n: number) =>
+    n >= 0 && n < field.options.length
+      ? field.options[n]
+      : "（削除された選択肢）";
   const poolOrder = useMemo(
     () =>
       field.orderAsListed
@@ -87,13 +95,13 @@ function WorksheetOrder({
       );
     return (
       <div className="worksheet-order">
-        {chosen.length === 0 ? (
+        {rawChosen.length === 0 ? (
           <span className="worksheet-order-unanswered">（未回答）</span>
         ) : (
-          chosen.map((n, i) => (
-            <span key={n} className="worksheet-order-chip static">
+          rawChosen.map((n, i) => (
+            <span key={i} className="worksheet-order-chip static">
               <b>{i + 1}</b>
-              {field.options[n]}
+              {optionLabel(n)}
             </span>
           ))
         )}
@@ -402,8 +410,9 @@ export function WorksheetInputs({
                                     (values[f.id] as number[]).includes(n)
                                   }
                                   onChange={() => {
-                                    const prev =
-                                      (values[f.id] as number[]) ?? [];
+                                    const prev = Array.isArray(values[f.id])
+                                      ? (values[f.id] as number[])
+                                      : [];
                                     change(
                                       f.id,
                                       f.kind === "single"

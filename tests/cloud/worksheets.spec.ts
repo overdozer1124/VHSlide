@@ -1942,3 +1942,102 @@ test("host deletes a saved field together with its answers after a warning", asy
     await context.close();
   }
 });
+
+test("host edits a saved field's options and kind while answers stay readable", async ({
+  page,
+  browser,
+}, info) => {
+  const context = await browser.newContext(info.project.use),
+    guest = await context.newPage();
+  try {
+    await signIn(page, "field-edit-host");
+    await signIn(guest, "field-edit-guest");
+    const headers = { Origin: "http://127.0.0.1:3187" };
+    const { id } = await (
+      await page.request.post("/api/decks", { headers, data: sample() })
+    ).json();
+    const invite = await (
+      await page.request.post(`/api/decks/${id}/invite`, { headers })
+    ).json();
+    const token = new URL(invite.url).searchParams.get("join");
+    const accepted = await (
+      await guest.request.post(`/api/invites/${token}/accept`, { headers })
+    ).json();
+    if (accepted.status === "pending")
+      await page.request.post(`/api/decks/${id}/join-requests/approve`, {
+        headers,
+        data: { requestIds: [accepted.requestId] },
+      });
+    const sheet = (
+      await (
+        await page.request.post(`/api/decks/${id}/worksheets`, {
+          headers,
+          data: {
+            title: "形式変更の確認",
+            description: "",
+            fields: [
+              {
+                id: "memo",
+                label: "メモ",
+                kind: "text",
+                options: [],
+                placeholder: "",
+                section: "",
+                wide: false,
+              },
+              {
+                id: "pick",
+                label: "時間帯",
+                kind: "single",
+                options: ["朝", "昼", "夜"],
+                placeholder: "",
+                section: "",
+                wide: false,
+              },
+            ],
+          },
+        })
+      ).json()
+    ).worksheets[0];
+    await page.request.post(`/api/decks/${id}/worksheets/${sheet.id}/status`, {
+      headers,
+      data: { status: "open" },
+    });
+    await guest.request.post(
+      `/api/decks/${id}/worksheets/${sheet.id}/answer`,
+      { headers, data: { values: { memo: "よるのメモ", pick: [2] } } },
+    );
+    const readBack = async () =>
+      (
+        await (
+          await page.request.get(`/api/decks/${id}/worksheets`, { headers })
+        ).json()
+      ).worksheets[0];
+    await page.goto(`/?room=${id}`);
+    await expect(page.locator(".slide-card")).toHaveCount(5);
+    await openWorksheets(page);
+    await page.getByRole("button", { name: "設定・内容の確認" }).click();
+    await page.getByRole("button", { name: "項目を編集・追加" }).click();
+    const pickEditor = page.locator(".worksheet-field-editor").nth(1);
+    // 先頭の選択肢を消すと、残る選択肢への回答は文言に合わせて付け替わる。
+    await pickEditor.locator("textarea").fill("昼\n夜");
+    await page.getByRole("button", { name: "変更を保存" }).click();
+    await expect(modal(page)).toContainText("保存しました。");
+    expect((await readBack()).results.responses[0].values.pick).toEqual([1]);
+    // 選んだ選択肢自体を消すと、回答は「削除された選択肢」として残る。
+    // （保存すると編集画面は閉じるので、開き直してから続ける。まず選択肢を
+    // 1つ足し、次に選んだものを途中から消す）
+    await page.getByRole("button", { name: "項目を編集・追加" }).click();
+    await pickEditor.locator("textarea").fill("昼\n夜\n夕");
+    await page.getByRole("button", { name: "変更を保存" }).click();
+    await expect(modal(page)).toContainText("保存しました。");
+    expect((await readBack()).results.responses[0].values.pick).toEqual([1]);
+    await page.getByRole("button", { name: "項目を編集・追加" }).click();
+    await pickEditor.locator("textarea").fill("昼\n夕");
+    await page.getByRole("button", { name: "変更を保存" }).click();
+    await expect(modal(page)).toContainText("保存しました。");
+    expect((await readBack()).results.responses[0].values.pick).toEqual([-1]);
+  } finally {
+    await context.close();
+  }
+});
