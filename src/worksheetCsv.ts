@@ -15,7 +15,13 @@ export function worksheetValueText(
   )
     return "";
   const value = values[field.id];
-  if (field.kind === "radar" && field.radar && Array.isArray(value)) {
+  if (
+    field.kind === "radar" &&
+    field.radar &&
+    Array.isArray(value) &&
+    (value.length === 0 ||
+      value.length === field.radar.axes.length * field.radar.series.length)
+  ) {
     const { axes, series } = field.radar;
     return series
       .flatMap((name, s) =>
@@ -37,16 +43,33 @@ export function worksheetValueText(
           ? "手描き・文字の回答あり"
           : ""
       : field.kind === "checkbox"
-        ? value === true
-          ? "はい"
-          : "いいえ"
-        : field.kind === "text"
-          ? String(value ?? "")
-          : Array.isArray(value)
-            ? value
-                .map((i) => (i === null ? "" : field.options[i]))
-                .join(field.kind === "order" ? " → " : " / ")
-            : "";
+        ? typeof value === "string"
+          ? value
+          : value === true
+            ? "はい"
+            : "いいえ"
+        : Array.isArray(value) &&
+            value.every((i) => typeof i === "number" || i === null)
+          ? // 選択式の回答（形式変更で残った番号の回答も含む）。現在の選択肢に
+            // 無い番号は、選んだ選択肢が削除されたものとして示す。
+            value
+              .map((i) =>
+                i === null
+                  ? ""
+                  : i >= 0 && i < field.options.length
+                    ? field.options[i]
+                    : "（削除された選択肢）",
+              )
+              .join(field.kind === "order" ? " → " : " / ")
+          : value !== null &&
+              typeof value === "object" &&
+              !Array.isArray(value)
+            ? "画像・手描きの回答あり"
+            : field.kind === "text"
+              ? String(value ?? "")
+              : typeof value === "string"
+                ? value
+                : "";
   const reason = field.reason
     ? String(values[worksheetReasonKey(field.id)] ?? "")
     : "";

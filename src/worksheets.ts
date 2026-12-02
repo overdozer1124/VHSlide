@@ -581,6 +581,50 @@ export function appendWorksheetFields(
     idMap,
   };
 }
+/**
+ * 回答の送信時に、項目の編集（形式変更・選択肢の削減）を経た値を受け付ける
+ * ための下ごしらえ。形が現在の形式と合わない値は未回答の形に置き、選択式では
+ * 範囲外の番号（消えた選択肢の -1 を含む）と重複を取り除く。形の合う値や
+ * 壊れた値（文字列が入った選択など）はそのまま通し、厳密な検証
+ * （parseWorksheetValues）に委ねる。
+ */
+function tolerateEditedValues(
+  sheet: WorksheetDefinition,
+  input: unknown,
+): unknown {
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    return input;
+  const v = { ...(input as Record<string, unknown>) };
+  for (const f of sheet.fields) {
+    if (!Object.hasOwn(v, f.id)) continue;
+    const x = v[f.id];
+    if (
+      f.kind === "single" ||
+      f.kind === "multiple" ||
+      f.kind === "order"
+    ) {
+      if (
+        Array.isArray(x) &&
+        x.every((i) => typeof i === "number" && Number.isInteger(i))
+      )
+        v[f.id] = [
+          ...new Set(x.filter((i) => i >= 0 && i < f.options.length)),
+        ];
+      else if (!Array.isArray(x)) v[f.id] = [];
+    } else if (f.kind === "text") {
+      if (typeof x !== "string") v[f.id] = "";
+    } else if (f.kind === "radar") {
+      if (!Array.isArray(x)) v[f.id] = [];
+    } else if (
+      (f.kind === "drawing" || f.kind === "free") &&
+      typeof x !== "string" &&
+      (typeof x !== "object" || x === null || Array.isArray(x))
+    )
+      v[f.id] = "";
+  }
+  return v;
+}
+
 export function worksheetCommand(
   sql: HistorySQL,
   deck: string,
@@ -624,7 +668,10 @@ export function worksheetCommand(
       409,
     );
     const definition = JSON.parse(row.definition) as WorksheetDefinition;
-    const incoming = parseWorksheetValues(definition, value.values);
+    const incoming = parseWorksheetValues(
+      definition,
+      tolerateEditedValues(definition, value.values),
+    );
     const existing = [
       ...sql(
         "SELECT value FROM worksheet_answers WHERE worksheet=? AND author=?",
@@ -690,17 +737,19 @@ export function worksheetCommand(
         const updated = next.fields.find((field) => field.id === f.id);
         if (!updated) return true; // 項目の削除は下で回答ごと消す
         return (
-          f.kind === updated.kind &&
-          (!f.reason || !!updated.reason) &&
-          f.options.length <= updated.options.length &&
+          // 回答形式の変更と選択肢の削減は許可する（ODN 判断 2026-12-02）。
+          // 理由欄は形式が同じときだけ外せない（形式が変われば理由欄自体が持てない）。
+          (f.kind !== updated.kind || !f.reason || !!updated.reason) &&
+          // レーダーの形は、変更前後ともレーダーのときだけ保つ。
           (f.kind !== "radar" ||
+            updated.kind !== "radar" ||
             (f.radar!.axes.length === updated.radar!.axes.length &&
               f.radar!.series.length === updated.radar!.series.length &&
               f.radar!.min === updated.radar!.min &&
               f.radar!.max === updated.radar!.max))
         );
       }),
-      "既存の回答を保つため、残す項目の選択肢の削除や回答形式の変更はできません。",
+      "既存の回答を保つため、理由欄を外したりレーダーチャートの形を変えたりはできません。",
     );
     sql(
       "UPDATE worksheets SET definition=? WHERE id=? AND deck=?",
@@ -711,7 +760,34 @@ export function worksheetCommand(
     const removedIds = current.fields
       .filter((f) => !next.fields.some((field) => field.id === f.id))
       .map((f) => f.id);
-    if (removedIds.length) {
+    // 選択式の回答は「何番目の選択肢か」で保存されている。選択肢の編集に
+    // 合わせて、文言が同じ選択肢を追いかけて番号を付け替える（ODN 判断
+    // 2026-12-02 の方式A）。文言が消えた選択肢への回答は -1 にし、表示側で
+    // 「（削除された選択肢）」と出す。同じ位置に残った文言違いは、書き換え
+    // （名称変更）とみなしてその位置を引き継ぐ。
+    const CHOICE_KINDS = ["single", "multiple", "order"];
+    const remaps = new Map<string, number[]>();
+    for (const f of current.fields) {
+      const updated = next.fields.find((field) => field.id === f.id);
+      if (!updated) continue;
+      if (!CHOICE_KINDS.includes(f.kind) || !CHOICE_KINDS.includes(updated.kind))
+        continue;
+      if (f.options.join("\n") === updated.options.join("\n")) continue;
+      const claimed = new Set<number>();
+      const map = f.options.map((text) => {
+        const at = updated.options.indexOf(text);
+        if (at >= 0) claimed.add(at);
+        return at;
+      });
+      f.options.forEach((_, i) => {
+        if (map[i] < 0 && i < updated.options.length && !claimed.has(i)) {
+          map[i] = i;
+          claimed.add(i);
+        }
+      });
+      if (map.some((to, i) => to !== i)) remaps.set(f.id, map);
+    }
+    if (removedIds.length || remaps.size) {
       const keys = removedIds.flatMap((id) => [id, worksheetReasonKey(id)]);
       for (const answer of sql(
         "SELECT author,value FROM worksheet_answers WHERE worksheet=?",
@@ -723,8 +799,25 @@ export function worksheetCommand(
         } catch {
           continue;
         }
-        if (!keys.some((key) => key in values)) continue;
-        for (const key of keys) delete values[key];
+        let touched = false;
+        if (keys.some((key) => key in values)) {
+          for (const key of keys) delete values[key];
+          touched = true;
+        }
+        for (const [fieldId, map] of remaps) {
+          const value = values[fieldId];
+          if (!Array.isArray(value)) continue;
+          const mapped = value.map((i) =>
+            typeof i === "number" && Number.isInteger(i) && i >= 0 && i < map.length
+              ? map[i]
+              : i,
+          );
+          if (mapped.some((v, i) => v !== value[i])) {
+            values[fieldId] = mapped;
+            touched = true;
+          }
+        }
+        if (!touched) continue;
         sql(
           "UPDATE worksheet_answers SET value=? WHERE worksheet=? AND author=?",
           JSON.stringify(values),

@@ -121,22 +121,54 @@ export async function exerciseWorksheets(
     guest,
     403,
   );
+  // 選択肢の削減は、回答があっても行える。まず選択肢を3つに増やす。
+  const withOptions = (options: string[]) => ({
+    ...definition,
+    fields: definition.fields.map((field, index) =>
+      index === 2 ? { ...field, options } : field,
+    ),
+  });
+  const three = withOptions(["朝", "夜", "昼"]);
+  await post(`/${sheet.id}/edit`, { expected: definition, definition: three });
+  assert.deepEqual((await list(guest))[0].own?.values.choice, [1]);
+  // 先頭の選択肢を消すと、残る選択肢への回答は文言に合わせて付け替わる。
+  const headRemoved = withOptions(["夜", "昼"]);
+  await post(`/${sheet.id}/edit`, {
+    expected: three,
+    definition: headRemoved,
+  });
+  assert.deepEqual((await list(guest))[0].own?.values.choice, [0]);
+  assert.equal((await list())[0].summaries?.choice.count, 1);
+  assert.deepEqual((await list())[0].summaries?.choice.counts, [1, 0]);
+  // 選んだ選択肢自体を消すと、回答は -1（削除された選択肢）になり、
+  // 集計は壊れない（回答した人数には数えられ、バーには入らない）。
+  const chosenRemoved = withOptions(["昼", "夕"]);
+  await post(`/${sheet.id}/edit`, {
+    expected: headRemoved,
+    definition: chosenRemoved,
+  });
+  assert.deepEqual((await list(guest))[0].own?.values.choice, [-1]);
+  assert.equal((await list())[0].summaries?.choice.count, 1);
+  assert.deepEqual((await list())[0].summaries?.choice.counts, [0, 0]);
+  // 選択肢を戻しても、消えた選択肢への回答は自動では戻らない。
+  await post(`/${sheet.id}/edit`, { expected: chosenRemoved, definition });
+  assert.deepEqual((await list(guest))[0].own?.values.choice, [-1]);
+  // 回答形式の変更も、回答があっても行える。既存の回答はそのまま残る。
   await post(
-    `/${sheet.id}/edit`,
-    {
-      expected: definition,
-      definition: {
-        ...revised,
-        fields: revised.fields.map((field, index) =>
-          index === 2
-            ? { ...field, options: field.options.slice(0, 1) }
-            : field,
-        ),
-      },
-    },
-    owner,
-    400,
+    `/${sheet.id}/answer`,
+    { values: { choice: [1] }, patch: true },
+    guest,
   );
+  const asText = {
+    ...definition,
+    fields: definition.fields.map((field, index) =>
+      index === 2 ? { ...field, kind: "text" as const, options: [] } : field,
+    ),
+  };
+  await post(`/${sheet.id}/edit`, { expected: definition, definition: asText });
+  assert.deepEqual((await list(guest))[0].own?.values.choice, [1]);
+  await post(`/${sheet.id}/edit`, { expected: asText, definition });
+  assert.deepEqual((await list(guest))[0].own?.values.choice, [1]);
   await post(`/${sheet.id}/edit`, {
     expected: definition,
     definition: revised,

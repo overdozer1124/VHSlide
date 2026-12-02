@@ -607,7 +607,6 @@ export function WorksheetPanel({
                               形式
                               <select
                                 aria-label={`入力形式${i + 1}`}
-                                disabled={existingField(f.id)}
                                 value={f.kind}
                                 onChange={(e) => {
                                   const kind = e.target
@@ -674,7 +673,9 @@ export function WorksheetPanel({
                                       kind === "single" ||
                                       kind === "multiple" ||
                                       kind === "order"
-                                        ? ["はい", "いいえ"]
+                                        ? f.options.length >= 2
+                                          ? f.options
+                                          : ["はい", "いいえ"]
                                         : [],
                                   });
                                 }}
