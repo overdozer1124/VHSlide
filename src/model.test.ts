@@ -105,6 +105,21 @@ describe("fixed grid and portable document", () => {
     const only: Deck = { version: 1, title: "空", slides: [blank(0, 0)] };
     expect(removeSlide(only, only.slides[0].id).slides).toHaveLength(1);
   });
+  it("skips empty cells within a row before falling through to another row", () => {
+    const sparse: Deck = {
+      version: 1,
+      title: "歯抜け",
+      slides: [
+        { ...blank(0, 0), id: "a" },
+        { ...blank(2, 0), id: "b" },
+        { ...blank(1, 1), id: "c" },
+      ],
+    };
+    const [a, b] = sparse.slides;
+    expect(neighbor(sparse, a, 1, 0)?.id).toBe("b");
+    expect(neighbor(sparse, b, -1, 0)?.id).toBe("a");
+    expect(neighbor(sparse, b, 1, 0)).toBeUndefined();
+  });
   it("navigates sparse columns and returns to the top when an adjacent topic lacks the current depth", () => {
     const d = sample();
     expect(neighbor(d, d.slides[0], 0, 1)?.id).toBe(d.slides[3].id);

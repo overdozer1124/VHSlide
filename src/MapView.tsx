@@ -2351,6 +2351,13 @@ function MapViewComponent({
                         <button
                           className="empty-cell"
                           disabled={readOnly || filterOpen}
+                          onContextMenu={(event) => {
+                            if (moving || filtered) return;
+                            onOpenMenu(event, {
+                              column: x,
+                              cell: { x, y },
+                            });
+                          }}
                           aria-label={`${y + 1}.${x + 1}にページを${moving ? "移動" : "追加"}`}
                           onClick={() => {
                             if (moving) dropAt(x, y);

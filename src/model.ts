@@ -1239,14 +1239,22 @@ export function neighbor(
   dy: number,
 ): Slide | undefined {
   if (dx) {
+    // Stay in the row first: skip empty cells and land on the nearest
+    // page of the same row, however far it is. Only when the row has no
+    // page left in that direction fall through to the next column that
+    // has pages, starting from its top.
+    const inRow = deck.slides
+      .filter(
+        (s) =>
+          s.y === current.y && (dx > 0 ? s.x > current.x : s.x < current.x),
+      )
+      .sort((a, b) => (dx > 0 ? a.x - b.x : b.x - a.x))[0];
+    if (inRow) return inRow;
     const xs = [...new Set(deck.slides.map((s) => s.x))]
       .filter((x) => (dx > 0 ? x > current.x : x < current.x))
       .sort((a, b) => (dx > 0 ? a - b : b - a));
     const x = xs[0];
-    return (
-      deck.slides.find((s) => s.x === x && s.y === current.y) ??
-      deck.slides.filter((s) => s.x === x).sort((a, b) => a.y - b.y)[0]
-    );
+    return deck.slides.filter((s) => s.x === x).sort((a, b) => a.y - b.y)[0];
   }
   return deck.slides
     .filter(

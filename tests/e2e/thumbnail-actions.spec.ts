@@ -90,7 +90,7 @@ test("right-click duplicates one page without altering adjacent rows, and deleti
     .click({ button: "right" });
   const menu = page.getByRole("menu", { name: "ページの操作", exact: true });
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole("menuitem")).toHaveCount(3);
+  await expect(menu.getByRole("menuitem")).toHaveCount(5);
   // The portal menu must stay usable even after leaving the thumbnail flyout.
   await page.mouse.move(1200, 800);
   await page.waitForTimeout(400);
@@ -240,6 +240,10 @@ test("map menus support keyboard navigation, Escape, outside dismissal and origi
   ).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(
+    page.getByRole("menuitem", { name: "生徒から隠す", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(
     page.getByRole("menuitem", { name: "このページを削除", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Escape");
@@ -294,4 +298,61 @@ test("touch menu buttons work within a narrow viewport without widening the rail
   await page.getByRole("button", { name: "表示の設定", exact: true }).click();
   await page.getByRole("switch", { name: "縦の連動" }).tap();
   await expect(page.getByRole("switch", { name: "縦の連動" })).toBeChecked();
+});
+
+test("page deletion can pull its row left, and an empty cell can be closed the same way", async ({
+  page,
+}) => {
+  await editor(page);
+  const before = await data(page);
+  const third = before.slides.find((s: any) => s.x === 2 && s.y === 0);
+  await page.getByRole("button", { name: "1段目の横のページをひらく" }).click();
+  await page
+    .getByRole("button", { name: "1.2 自然がいっぱいを編集", exact: true })
+    .click({ button: "right" });
+  const shiftMenu = page.getByRole("menu", { name: "ページの操作", exact: true });
+  await expect(shiftMenu).toBeVisible();
+  await shiftMenu
+    .getByRole("menuitem", { name: "このページを削除（左に詰める）", exact: true })
+    .click();
+  await expect
+    .poll(async () => (await data(page)).slides.length)
+    .toBe(before.slides.length - 1);
+  const shifted = await data(page);
+  expect(shifted.slides.find((s: any) => s.id === third.id)).toMatchObject({
+    x: 1,
+    y: 0,
+  });
+  expect(shifted.slides.filter((s: any) => s.y === 1)).toEqual(
+    before.slides.filter((s: any) => s.y === 1),
+  );
+  await page.getByRole("button", { name: "もとに戻す", exact: true }).click();
+  expect(await data(page)).toEqual(before);
+  // A plain deletion leaves a hole; the empty cell's menu closes it.
+  await page.getByRole("button", { name: "1段目の横のページをひらく" }).click();
+  await page
+    .getByRole("button", { name: "1.2 自然がいっぱいを編集", exact: true })
+    .click({ button: "right" });
+  const plainMenu = page.getByRole("menu", { name: "ページの操作", exact: true });
+  await expect(plainMenu).toBeVisible();
+  await plainMenu
+    .getByRole("menuitem", { name: "このページを削除", exact: true })
+    .click();
+  await expect
+    .poll(
+      async () =>
+        (await data(page)).slides.some((s: any) => s.x === 1 && s.y === 0),
+    )
+    .toBe(false);
+  await page.getByRole("button", { name: "1段目の横のページをひらく" }).click();
+  await page.getByRole("button", { name: "1.2の空のマスメニュー" }).click();
+  await page
+    .getByRole("menuitem", { name: "空のページを削除（左に詰める）", exact: true })
+    .click();
+  await expect
+    .poll(
+      async () =>
+        (await data(page)).slides.find((s: any) => s.id === third.id)?.x,
+    )
+    .toBe(1);
 });
