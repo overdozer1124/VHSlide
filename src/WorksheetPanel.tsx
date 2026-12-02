@@ -61,6 +61,8 @@ export function WorksheetPanel({
   );
   const [selectedId, setSelectedId] = useState("");
   const [movingFieldId, setMovingFieldId] = useState<string>();
+  const [confirmDeleteFieldId, setConfirmDeleteFieldId] =
+    useState<string>();
   const [mergingSectionId, setMergingSectionId] = useState<string>();
   const [copySourceId, setCopySourceId] = useState("");
   const [copyFieldIds, setCopyFieldIds] = useState<string[]>([]);
@@ -1090,22 +1092,54 @@ export function WorksheetPanel({
                               </button>
                               <button
                                 type="button"
-                                disabled={
-                                  definition.fields.length === 1 ||
-                                  existingField(f.id)
-                                }
-                                onClick={() =>
-                                  setDefinition((d) => ({
-                                    ...d,
-                                    fields: d.fields.filter(
-                                      (x) => x.id !== f.id,
-                                    ),
-                                  }))
-                                }
+                                disabled={definition.fields.length === 1}
+                                onClick={() => {
+                                  if (existingField(f.id)) {
+                                    setConfirmDeleteFieldId((id) =>
+                                      id === f.id ? undefined : f.id,
+                                    );
+                                  } else {
+                                    setDefinition((d) => ({
+                                      ...d,
+                                      fields: d.fields.filter(
+                                        (x) => x.id !== f.id,
+                                      ),
+                                    }));
+                                  }
+                                }}
                               >
                                 項目を削除
                               </button>
                             </div>
+                            {confirmDeleteFieldId === f.id && (
+                              <div className="worksheet-field-delete-confirm">
+                                <p>
+                                  この項目を削除しますか？保存すると、この項目に入力された回答データもすべて削除され、元に戻せません。
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDefinition((d) => ({
+                                      ...d,
+                                      fields: d.fields.filter(
+                                        (x) => x.id !== f.id,
+                                      ),
+                                    }));
+                                    setConfirmDeleteFieldId(undefined);
+                                  }}
+                                >
+                                  項目と回答データを削除
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfirmDeleteFieldId(undefined)
+                                  }
+                                >
+                                  やめる
+                                </button>
+                              </div>
+                            )}
                             {movingFieldId === f.id && (
                               <label>
                                 移動先のセクション

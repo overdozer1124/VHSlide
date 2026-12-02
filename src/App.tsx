@@ -3891,10 +3891,6 @@ export default function App() {
             add={add}
             onEdit={(id, rect) => switchWorkspace("editor", id, rect)}
             onSelect={selectEditorPage}
-            onDelete={(id) => {
-              if (commit(removeSelectedPages(deck, [id])))
-                notify("ページを削除しました。「もとに戻す」で戻せます。");
-            }}
             onAddCell={(x, y) => {
               if (deck.slides.length < MAX_SLIDES)
                 commit({ ...deck, slides: [...deck.slides, blank(x, y)] });

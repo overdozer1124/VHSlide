@@ -165,7 +165,6 @@ interface MapViewProps {
   add: (slide: Slide, direction: "right" | "down") => void;
   onEdit: (id: string, rect?: DOMRect) => void;
   onSelect: (id: string) => void;
-  onDelete: (id: string) => void;
   onAddCell: (x: number, y: number) => void;
   scale: number;
   onScale: (scale: number) => void;
@@ -210,7 +209,6 @@ function MapViewComponent({
   add,
   onEdit,
   onSelect,
-  onDelete,
   onAddCell,
   scale,
   onScale,
@@ -2305,7 +2303,13 @@ function MapViewComponent({
                                       className="card-tool delete"
                                       disabled={readOnly || !footerEditable(s)}
                                       aria-label={`${s.title}を削除`}
-                                      onClick={() => onDelete(s.id)}
+                                      title="削除方法を選ぶ"
+                                      onClick={(event) =>
+                                        onOpenMenu(event, {
+                                          pageId: s.id,
+                                          deleteOnly: true,
+                                        })
+                                      }
                                     >
                                       <Trash2 size={14} />
                                     </button>

@@ -21,6 +21,7 @@ export interface ThumbnailTarget {
   row?: number;
   column?: number;
   cell?: { x: number; y: number };
+  deleteOnly?: boolean;
 }
 export type OpenThumbnailMenu = (
   event: MouseEvent<HTMLElement>,
@@ -178,15 +179,17 @@ export function ThumbnailMenu({
           閲覧のみのため、ページの複製・削除はできません。
         </p>
       )}
-      <button
-        role="menuitem"
-        disabled={readOnly || !page}
-        onClick={() => page && act({ kind: "duplicate-page", id: page.id })}
-      >
-        <Copy size={16} />
-        このページを複製
-      </button>
-      {showHideActions && page && (
+      {!menu.deleteOnly && (
+        <button
+          role="menuitem"
+          disabled={readOnly || !page}
+          onClick={() => page && act({ kind: "duplicate-page", id: page.id })}
+        >
+          <Copy size={16} />
+          このページを複製
+        </button>
+      )}
+      {!menu.deleteOnly && showHideActions && page && (
         <button
           role="menuitem"
           disabled={readOnly}
@@ -256,7 +259,7 @@ export function ThumbnailMenu({
           この列を削除（全行）
         </button>
       )}
-      {menu.row !== undefined && (
+      {!menu.deleteOnly && menu.row !== undefined && (
         <>
           <div role="separator" className="thumbnail-menu-separator" />
           <button

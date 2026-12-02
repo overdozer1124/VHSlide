@@ -68,7 +68,7 @@ test("grouped webbing maps split writing by the deck's shared groups", async ({
     ).toBe(200);
     await launch(page).click();
     const dialog = page.getByRole("dialog", {
-      name: "アンケート",
+      name: "ワークシート",
       exact: true,
     });
     await dialog.getByRole("tab", { name: "思考ツール" }).click();
@@ -318,7 +318,7 @@ test("guests write into one shared webbing map with authorship and edit locks", 
       ).status(),
     ).toBe(200);
     await launch(page).click();
-    const dialog = page.getByRole("dialog", { name: "アンケート", exact: true });
+    const dialog = page.getByRole("dialog", { name: "ワークシート", exact: true });
     await dialog.getByRole("tab", { name: "思考ツール" }).click();
     // The webbing tab is gone (trial #5 D2): existing maps are managed
     // in a section inside the thinking tab.

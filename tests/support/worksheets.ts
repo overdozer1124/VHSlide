@@ -125,7 +125,14 @@ export async function exerciseWorksheets(
     `/${sheet.id}/edit`,
     {
       expected: definition,
-      definition: { ...revised, fields: revised.fields.slice(1) },
+      definition: {
+        ...revised,
+        fields: revised.fields.map((field, index) =>
+          index === 2
+            ? { ...field, options: field.options.slice(0, 1) }
+            : field,
+        ),
+      },
     },
     owner,
     400,
