@@ -192,7 +192,6 @@ export function extractRowDeck(book: Deck, y: number): Deck {
     .map((s) => ({ ...s, y: 0 }));
   const ids = new Set(slides.map((s) => s.id));
   const rowLabel = sheet.rowLabels?.[String(y)];
-  const rowId = sheet.rowIds?.[String(y)];
   const routes = (book.routes ?? [])
     .map((r) => ({ ...r, slides: r.slides.filter((id) => ids.has(id)) }))
     .filter((r) => r.slides.length);
@@ -203,7 +202,10 @@ export function extractRowDeck(book: Deck, y: number): Deck {
       {
         ...sheet,
         rowLabels: rowLabel ? { "0": rowLabel } : undefined,
-        rowIds: rowId ? { "0": rowId } : undefined,
+        // Row identities are not carried: the append path assigns the
+        // target deck's own identity, and a lone remapped identity would
+        // collide with the default identities when the file is parsed.
+        rowIds: undefined,
         hiddenRows: undefined,
       },
     ],

@@ -58,6 +58,22 @@ describe("sheets and filtered maps", () => {
     const back = appendJsonRows(sample(), out, "main");
     expect(back.slides.length).toBe(book.slides.length + rowIds.length);
   });
+  it("extracts a reordered row without breaking deck validation", () => {
+    const book = sample();
+    book.sheets = [
+      {
+        id: "main",
+        name: "メイン",
+        // Identities left behind by a row reorder: row 0 is really "1".
+        rowIds: { "0": "1", "1": "2", "2": "0" },
+      },
+    ];
+    const out = extractRowDeck(book, 0);
+    // The append path does not carry row identities, and a lone remapped
+    // identity would collide with the default identities in parseDeck.
+    expect(out.sheets![0].rowIds).toBeUndefined();
+    expect(() => parseDeck(JSON.stringify(out))).not.toThrow();
+  });
   it("extracts an empty row as a deck with no slides", () => {
     const out = extractRowDeck(sample(), 99);
     expect(out.slides).toEqual([]);
