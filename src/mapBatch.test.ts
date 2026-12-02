@@ -1,6 +1,11 @@
 import { it, expect } from "vitest";
 import { blank, parseDeck, type Deck } from "./model";
-import { batchAxes, removeSelectedPages } from "./mapBatch";
+import {
+  batchAxes,
+  removeEmptyCellShiftLeft,
+  removePageShiftLeft,
+  removeSelectedPages,
+} from "./mapBatch";
 import { axisGrant, axisIndex } from "./axes";
 import { assertDeckAccess, canEdit, defaultAccess } from "./permissions";
 const book = (): Deck => ({
@@ -115,4 +120,38 @@ it("requires host structure authority and all selected page rights, without sile
   expect(() =>
     assertDeckAccess(b, batchAxes(b, "columns", "delete", 1, 1), access, true),
   ).not.toThrow();
+});
+
+it("deletes a page and pulls only the rest of its row one cell left", () => {
+  const b = book();
+  b.rowSelections = ["p1", "p4"];
+  const next = removePageShiftLeft(b, "p1");
+  expect(next.slides).toHaveLength(8);
+  expect(next.slides.find((s) => s.id === "p2")).toMatchObject({ x: 1, y: 0 });
+  expect(next.slides.find((s) => s.id === "p0")).toMatchObject({ x: 0, y: 0 });
+  expect(next.slides.find((s) => s.id === "p4")).toMatchObject({ x: 1, y: 1 });
+  expect(next.slides.find((s) => s.id === "p5")).toMatchObject({ x: 2, y: 1 });
+  expect(next.rowSelections).toEqual(["p4"]);
+  expect(parseDeck(JSON.stringify(next)).slides).toHaveLength(8);
+});
+it("shift-left deletion keeps the origin filled without adding a blank", () => {
+  const next = removePageShiftLeft(book(), "p0");
+  expect(next.slides).toHaveLength(8);
+  expect(next.slides.find((s) => s.id === "p1")).toMatchObject({ x: 0, y: 0 });
+  expect(next.slides.every((s) => s.id.startsWith("p"))).toBe(true);
+});
+it("shift-left deletion does not move pages of another sheet in the same row", () => {
+  const b = book();
+  b.slides.push({ ...blank(2, 0), id: "sub0", sheetId: "sub" });
+  const next = removePageShiftLeft(b, "p0");
+  expect(next.slides.find((s) => s.id === "sub0")).toMatchObject({ x: 2, y: 0 });
+});
+it("closes an empty cell by pulling its row left, and leaves occupied or trailing cells alone", () => {
+  const b = book();
+  b.slides = b.slides.filter((s) => s.id !== "p1");
+  const next = removeEmptyCellShiftLeft(b, "main", 1, 0);
+  expect(next.slides.find((s) => s.id === "p2")).toMatchObject({ x: 1, y: 0 });
+  expect(next.slides.find((s) => s.id === "p5")).toMatchObject({ x: 2, y: 1 });
+  expect(removeEmptyCellShiftLeft(b, "main", 0, 0)).toBe(b);
+  expect(removeEmptyCellShiftLeft(b, "main", 2, 2)).toBe(b);
 });

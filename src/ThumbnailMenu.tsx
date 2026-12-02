@@ -9,6 +9,8 @@ import { isRowHidden } from "./hiddenSlides";
 export type ThumbnailAction =
   | { kind: "duplicate-page"; id: string }
   | { kind: "delete-page"; id: string }
+  | { kind: "delete-page-shift"; id: string }
+  | { kind: "delete-empty-shift"; x: number; y: number }
   | { kind: "toggle-page-hidden"; id: string }
   | { kind: "toggle-row-hidden"; y: number }
   | { kind: "delete-column"; x: number }
@@ -18,6 +20,7 @@ export interface ThumbnailTarget {
   pageId?: string;
   row?: number;
   column?: number;
+  cell?: { x: number; y: number };
 }
 export type OpenThumbnailMenu = (
   event: MouseEvent<HTMLElement>,
@@ -57,6 +60,16 @@ export function ThumbnailMenu({
     menu.row !== undefined &&
     isRowHidden(deck, activeSheet(deck).id, menu.row);
   const column = page?.x ?? menu.column;
+  const cellSheet = activeSheet(deck).id;
+  const cellHasRight =
+    !page &&
+    menu.cell !== undefined &&
+    deck.slides.some(
+      (s) =>
+        (s.sheetId ?? "main") === cellSheet &&
+        s.y === menu.cell!.y &&
+        s.x > menu.cell!.x,
+    );
   const count = deck.slides.filter((s) => s.y === menu.row).length;
   function dismiss(restoreFocus = false) {
     onClose();
@@ -153,9 +166,11 @@ export function ThumbnailMenu({
       <div className="thumbnail-menu-title">
         {menu.row === undefined
           ? (page?.title ??
-            (column !== undefined
-              ? `${column + 1}列目・空のマス`
-              : "ページの操作"))
+            (!page && menu.cell !== undefined
+              ? `${menu.cell.y + 1}.${menu.cell.x + 1} · 空のマス`
+              : column !== undefined
+                ? `${column + 1}列目・空のマス`
+                : "ページの操作"))
           : `${menu.row + 1}段目 · ${count}ページ`}
       </div>
       {readOnly && (
@@ -191,6 +206,40 @@ export function ThumbnailMenu({
         <Trash2 size={16} />
         このページを削除
       </button>
+      {page && (
+        <button
+          role="menuitem"
+          className="menu-delete"
+          disabled={readOnly}
+          title="このページを削除し、同じ段の右のページを左へ詰めます"
+          onClick={() => act({ kind: "delete-page-shift", id: page.id })}
+        >
+          <Trash2 size={16} />
+          このページを削除（左に詰める）
+        </button>
+      )}
+      {!page && menu.cell !== undefined && (
+        <button
+          role="menuitem"
+          className="menu-delete"
+          disabled={readOnly || !cellHasRight}
+          title={
+            cellHasRight
+              ? "空のマスをなくし、同じ段の右のページを左へ詰めます"
+              : "右にページがないので、詰める必要はありません"
+          }
+          onClick={() =>
+            act({
+              kind: "delete-empty-shift",
+              x: menu.cell!.x,
+              y: menu.cell!.y,
+            })
+          }
+        >
+          <Trash2 size={16} />
+          空のページを削除（左に詰める）
+        </button>
+      )}
       {showColumnDelete && column !== undefined && (
         <button
           role="menuitem"

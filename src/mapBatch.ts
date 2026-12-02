@@ -61,6 +61,53 @@ export function batchAxes(
     ),
   };
 }
+/** Delete one page and pull the rest of its row (same sheet, same y) one cell left. */
+export function removePageShiftLeft(deck: Deck, id: string): Deck {
+  const target = deck.slides.find((s) => s.id === id);
+  if (!target) return deck;
+  const sheet = target.sheetId ?? "main";
+  const slides = deck.slides
+    .filter((s) => s.id !== id)
+    .map((s) =>
+      (s.sheetId ?? "main") === sheet && s.y === target.y && s.x > target.x
+        ? { ...s, x: s.x - 1 }
+        : s,
+    );
+  if (!slides.some((s) => s.x === 0 && s.y === 0)) slides.unshift(blank(0, 0));
+  return {
+    ...deck,
+    slides,
+    rowSelections: deck.rowSelections?.filter((kept) => kept !== id),
+  };
+}
+/** Close an empty cell by pulling the rest of its row one cell left. */
+export function removeEmptyCellShiftLeft(
+  deck: Deck,
+  sheetId: string,
+  x: number,
+  y: number,
+): Deck {
+  if (
+    deck.slides.some(
+      (s) => (s.sheetId ?? "main") === sheetId && s.x === x && s.y === y,
+    )
+  )
+    return deck;
+  if (
+    !deck.slides.some(
+      (s) => (s.sheetId ?? "main") === sheetId && s.y === y && s.x > x,
+    )
+  )
+    return deck;
+  return {
+    ...deck,
+    slides: deck.slides.map((s) =>
+      (s.sheetId ?? "main") === sheetId && s.y === y && s.x > x
+        ? { ...s, x: s.x - 1 }
+        : s,
+    ),
+  };
+}
 /** Delete exactly these pages. Never reposition an unselected page to fill the origin. */
 export function removeSelectedPages(deck: Deck, ids: string[]): Deck {
   const selected = new Set(ids),

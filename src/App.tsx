@@ -62,7 +62,12 @@ import type { FitIssue } from "./contentFit";
 import { SaveState } from "./SaveState";
 import { BackupDialog } from "./BackupDialog";
 import { DeckSizeDialog } from "./DeckSizeDialog";
-import { batchAxes, removeSelectedPages } from "./mapBatch";
+import {
+  batchAxes,
+  removeEmptyCellShiftLeft,
+  removePageShiftLeft,
+  removeSelectedPages,
+} from "./mapBatch";
 import { PageScopeSummary } from "./PageScopeSummary";
 import {
   bindMapFilter,
@@ -971,6 +976,28 @@ export default function App() {
           next.slides.find((s) => s.y === slide.y && s.x === action.x) ??
           rowPage(next, slide.y) ??
           next.slides[0];
+      } else if (action.kind === "delete-page-shift") {
+        const target = current.slides.find((s) => s.id === action.id);
+        next = removePageShiftLeft(current, action.id);
+        chosen =
+          (target &&
+            next.slides.find(
+              (s) =>
+                (s.sheetId ?? "main") === (target.sheetId ?? "main") &&
+                s.y === target.y &&
+                s.x === target.x,
+            )) ??
+          next.slides.find((s) => s.id === slide.id) ??
+          (target ? rowPage(next, target.y, target.x) : undefined) ??
+          next.slides[0];
+      } else if (action.kind === "delete-empty-shift") {
+        next = removeEmptyCellShiftLeft(
+          current,
+          activeSheet(current).id,
+          action.x,
+          action.y,
+        );
+        chosen = next.slides.find((s) => s.id === slide.id) ?? next.slides[0];
       } else {
         next =
           action.kind === "delete-page"
@@ -989,7 +1016,11 @@ export default function App() {
       notify(
         action.kind.startsWith("duplicate")
           ? "複製しました。「もとに戻す」で戻せます。"
-          : cloud.isHost
+          : action.kind === "delete-page-shift"
+            ? "削除して、右のページを左に詰めました。「もとに戻す」で戻せます。"
+            : action.kind === "delete-empty-shift"
+              ? "空のページを削除して、右のページを左に詰めました。「もとに戻す」で戻せます。"
+              : cloud.isHost
             ? "削除しました。「もとに戻す」で戻せます。"
             : "削除しました。削除済みの画像・付箋を戻す場合はホストに依頼してください。",
       );

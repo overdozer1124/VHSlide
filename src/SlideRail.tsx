@@ -833,7 +833,9 @@ export function SlideRail({
                               cancelTimers();
                               onOpenMenu(
                                 event,
-                                cell ? { pageId: cell.id } : { column: x },
+                                cell
+                                  ? { pageId: cell.id }
+                                  : { column: x, cell: { x, y: openRow } },
                               );
                             }}
                             aria-label={
@@ -914,7 +916,9 @@ export function SlideRail({
                                 cancelTimers();
                                 onOpenMenu(
                                   event,
-                                  cell ? { pageId: cell.id } : { column: x },
+                                  cell
+                                  ? { pageId: cell.id }
+                                  : { column: x, cell: { x, y: openRow } },
                                 );
                               }}
                             >
