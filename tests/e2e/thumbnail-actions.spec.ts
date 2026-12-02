@@ -356,3 +356,30 @@ test("page deletion can pull its row left, and an empty cell can be closed the s
     )
     .toBe(1);
 });
+
+test("the map trash button opens a menu that can delete with a left shift", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const before = await data(page);
+  const second = before.slides.find((s: any) => s.x === 1 && s.y === 0);
+  await page
+    .getByRole("button", { name: "わたしたちのまちを削除", exact: true })
+    .click();
+  const menu = page.getByRole("menu", { name: "ページの操作", exact: true });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem")).toHaveCount(2);
+  await menu
+    .getByRole("menuitem", { name: "このページを削除（左に詰める）", exact: true })
+    .click();
+  await expect
+    .poll(
+      async () =>
+        (await data(page)).slides.find((s: any) => s.id === second.id)?.x,
+    )
+    .toBe(0);
+  expect((await data(page)).slides).toHaveLength(before.slides.length - 1);
+  await page.getByRole("button", { name: "もとに戻す", exact: true }).click();
+  await expect.poll(async () => (await data(page)).slides.length).toBe(before.slides.length);
+  expect(await data(page)).toEqual(before);
+});

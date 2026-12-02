@@ -61,7 +61,7 @@ test("host registers own apps (URL and HTML upload) and places an upload", async
     await page
       .getByRole("button", { name: "フォーム", exact: true })
       .click();
-    const dialog = page.getByRole("dialog", { name: "アンケート", exact: true });
+    const dialog = page.getByRole("dialog", { name: "ワークシート", exact: true });
     await dialog.getByRole("tab", { name: "アプリ" }).click();
     const appDialog = page.getByRole("dialog", { name: "アプリ", exact: true });
     await expect(appDialog).toContainText("自分のアプリ");

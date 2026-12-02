@@ -59,6 +59,7 @@ test("host creates both question types, guests answer privately and results beco
     await expect(page.locator(".slide-card")).toHaveCount(5);
     await expect(guest.locator(".slide-card")).toHaveCount(5);
     await launch(page).click();
+    await page.getByRole("tab", { name: "アンケート", exact: true }).click();
     await dialog(page)
       .getByRole("button", { name: "新しいアンケート" })
       .click();
@@ -76,6 +77,7 @@ test("host creates both question types, guests answer privately and results beco
     await page.getByRole("button", { name: "受付を開始", exact: true }).click();
     await expect(dialog(page)).toContainText("受付状態を更新しました");
     await launch(guest).click();
+    await guest.getByRole("tab", { name: "アンケート", exact: true }).click();
     await dialog(guest)
       .getByRole("button", { name: /好きな季節は？/ })
       .click();
@@ -109,6 +111,7 @@ test("host creates both question types, guests answer privately and results beco
     ).toContainText("夏");
     await page.getByRole("button", { name: "コンソールを閉じる" }).click();
     await launch(page).click();
+    await page.getByRole("tab", { name: "アンケート", exact: true }).click();
     await page.getByRole("button", { name: "質問・選択肢を編集" }).click();
     await page.getByRole("textbox", { name: "アンケートの質問" }).fill("好きな季節はどれ？");
     await page.getByRole("button", { name: "選択肢を追加" }).click();
@@ -158,6 +161,7 @@ test("host creates both question types, guests answer privately and results beco
       page.locator('.chart-graphic[data-survey-result="live"] > title'),
     ).toContainText("夏 0");
     await launch(page).click();
+    await page.getByRole("tab", { name: "アンケート", exact: true }).click();
     await page.getByRole("button", { name: "新しいアンケート" }).click();
     await page
       .getByRole("textbox", { name: "アンケートの質問" })
@@ -199,6 +203,7 @@ test("host creates both question types, guests answer privately and results beco
 
     await page.getByRole("button", { name: "コンソールを閉じる" }).click();
     await launch(page).click();
+    await page.getByRole("tab", { name: "アンケート", exact: true }).click();
     await page.getByRole("button", { name: "受付を終了", exact: true }).click();
     await expect(
       guest.getByRole("textbox", { name: "アンケートの回答", exact: true }),
@@ -311,6 +316,7 @@ test("embedded surveys accept private answers in viewer, presentation and host-f
     await guest.goto(`/?room=${id}`);
     await expect(page.locator(".slide-card")).toHaveCount(5);
     await launch(page).click();
+    await page.getByRole("tab", { name: "アンケート", exact: true }).click();
     await dialog(page)
       .getByRole("button", { name: /好きな季節/ })
       .click();
@@ -409,6 +415,7 @@ test("embedded surveys accept private answers in viewer, presentation and host-f
       .getByRole("button", { name: "自然がいっぱいを編集", exact: true })
       .click();
     await launch(page).click();
+    await page.getByRole("tab", { name: "アンケート", exact: true }).click();
     await dialog(page)
       .getByRole("button", { name: /今日の気づき/ })
       .click();
@@ -443,6 +450,7 @@ test("embedded surveys accept private answers in viewer, presentation and host-f
     await expect(presentCard).not.toContainText("回答は保存済みです。");
     await guest.mouse.move(10, 10);
     await launch(guest).click();
+    await guest.getByRole("tab", { name: "アンケート", exact: true }).click();
     await expect(dialog(guest)).toBeVisible();
     await guest
       .getByRole("button", { name: "アンケートを閉じる", exact: true })
@@ -470,6 +478,7 @@ test("embedded surveys accept private answers in viewer, presentation and host-f
       (await list()).find((s: any) => s.id === ids.text).results.texts,
     ).toEqual(["集合中も記述して回答🌸"]);
     await launch(guest).click();
+    await guest.getByRole("tab", { name: "アンケート", exact: true }).click();
     await expect(dialog(guest)).toBeVisible();
     await expect(guest.getByRole("dialog")).toHaveCount(1);
     await dialog(guest).focus();
@@ -589,6 +598,7 @@ test("existing result graphs link without new slides and refresh for guests whil
       1,
     );
     await launch(page).click();
+    await page.getByRole("tab", { name: "アンケート", exact: true }).click();
     // Linking now starts from the console's survey results (trial #5
     // D1=B); the form tab only carries the guide link.
     await dialog(page)
@@ -732,6 +742,7 @@ test("host edits a survey from the right sidebar", async ({ page }) => {
   ).toBe(200);
   await page.goto(`/?room=${id}`);
   await launch(page).click();
+    await page.getByRole("tab", { name: "アンケート", exact: true }).click();
   await dialog(page)
     .getByRole("button", { name: /好きな給食は/ })
     .click();

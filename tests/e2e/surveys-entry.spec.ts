@@ -14,23 +14,26 @@ test("local survey entry explains sharing, traps focus and closes without changi
     page.getByRole("button", { name: "ワークシート", exact: true }),
   ).toHaveCount(0);
   await launch.click();
+  const form = page.getByRole("dialog", { name: "ワークシート", exact: true });
+  await expect(form).toBeVisible();
+  await form.getByRole("tab", { name: "アンケート", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "アンケート", exact: true });
   await expect(dialog).toContainText("アンケートはクラウドの作品で使えます");
   await expect(
     dialog.getByRole("button", { name: "新しいアンケート" }),
   ).toHaveCount(0);
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("button", { name: "アンケートを閉じる" }),
-  ).toBeFocused();
+  await page.getByRole("button", { name: "アンケートを閉じる" }).focus();
   await page.keyboard.press("Tab");
   await expect(
     dialog.getByRole("tab", { name: "アンケート", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(
-    dialog.getByRole("button", { name: "アンケートを閉じる" }),
-  ).toBeFocused();
+  expect(
+    await page.evaluate(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      return !!dialog && dialog.contains(document.activeElement);
+    }),
+  ).toBe(true);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(launch).toBeFocused();

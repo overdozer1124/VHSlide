@@ -686,22 +686,21 @@ export function worksheetCommand(
     );
     const next = parseWorksheet(value.definition);
     check(
-      next.fields.length >= current.fields.length &&
-        current.fields.every((f) => {
-          const updated = next.fields.find((field) => field.id === f.id);
-          return (
-            !!updated &&
-            f.kind === updated.kind &&
-            (!f.reason || !!updated.reason) &&
-            f.options.length <= updated.options.length &&
-            (f.kind !== "radar" ||
-              (f.radar!.axes.length === updated.radar!.axes.length &&
-                f.radar!.series.length === updated.radar!.series.length &&
-                f.radar!.min === updated.radar!.min &&
-                f.radar!.max === updated.radar!.max))
-          );
-        }),
-      "既存の回答を保つため、既存の項目・選択肢の削除や回答形式の変更はできません。",
+      current.fields.every((f) => {
+        const updated = next.fields.find((field) => field.id === f.id);
+        if (!updated) return true; // 項目の削除は下で回答ごと消す
+        return (
+          f.kind === updated.kind &&
+          (!f.reason || !!updated.reason) &&
+          f.options.length <= updated.options.length &&
+          (f.kind !== "radar" ||
+            (f.radar!.axes.length === updated.radar!.axes.length &&
+              f.radar!.series.length === updated.radar!.series.length &&
+              f.radar!.min === updated.radar!.min &&
+              f.radar!.max === updated.radar!.max))
+        );
+      }),
+      "既存の回答を保つため、残す項目の選択肢の削除や回答形式の変更はできません。",
     );
     sql(
       "UPDATE worksheets SET definition=? WHERE id=? AND deck=?",
@@ -709,6 +708,31 @@ export function worksheetCommand(
       row.id,
       deck,
     );
+    const removedIds = current.fields
+      .filter((f) => !next.fields.some((field) => field.id === f.id))
+      .map((f) => f.id);
+    if (removedIds.length) {
+      const keys = removedIds.flatMap((id) => [id, worksheetReasonKey(id)]);
+      for (const answer of sql(
+        "SELECT author,value FROM worksheet_answers WHERE worksheet=?",
+        row.id,
+      )) {
+        let values: Record<string, unknown>;
+        try {
+          values = JSON.parse(answer.value) as Record<string, unknown>;
+        } catch {
+          continue;
+        }
+        if (!keys.some((key) => key in values)) continue;
+        for (const key of keys) delete values[key];
+        sql(
+          "UPDATE worksheet_answers SET value=? WHERE worksheet=? AND author=?",
+          JSON.stringify(values),
+          row.id,
+          answer.author,
+        );
+      }
+    }
   } else if (action === "field") {
     const definition = JSON.parse(row.definition) as WorksheetDefinition;
     let field = (value as { field: WorksheetField }).field;

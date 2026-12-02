@@ -100,7 +100,7 @@ test("host embeds a web app, its thumbnail is captured once, guests just view", 
     await page
       .getByRole("button", { name: "フォーム", exact: true })
       .click();
-    const dialog = page.getByRole("dialog", { name: "アンケート", exact: true });
+    const dialog = page.getByRole("dialog", { name: "ワークシート", exact: true });
     await dialog.getByRole("tab", { name: "アプリ" }).click();
     const appDialog = page.getByRole("dialog", { name: "アプリ", exact: true });
     // The own-app preset fills the URL field.
@@ -230,7 +230,7 @@ test("host sets an app thumbnail from an image when the app sends none", async (
 
   await page.goto(`/?room=${id}`);
   await page.getByRole("button", { name: "フォーム", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "アンケート", exact: true });
+  const dialog = page.getByRole("dialog", { name: "ワークシート", exact: true });
   await dialog.getByRole("tab", { name: "アプリ" }).click();
   const appDialog = page.getByRole("dialog", { name: "アプリ", exact: true });
   await appDialog
@@ -300,7 +300,7 @@ test("uploaded own app gets its thumbnail captured automatically", async ({
 
   await page.goto(`/?room=${id}`);
   await page.getByRole("button", { name: "フォーム", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "アンケート", exact: true });
+  const dialog = page.getByRole("dialog", { name: "ワークシート", exact: true });
   await dialog.getByRole("tab", { name: "アプリ" }).click();
   const appDialog = page.getByRole("dialog", { name: "アプリ", exact: true });
   const row = appDialog.locator(".embed-myapp-row", {

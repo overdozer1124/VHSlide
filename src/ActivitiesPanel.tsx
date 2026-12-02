@@ -12,7 +12,7 @@ import { useWorksheets } from "./WorksheetContext";
 type Kind = "survey" | "worksheet" | "gallery" | "fields" | "apps" | "thinking" | "prevanswer" | "editslide";
 const Context = createContext({
   open: false,
-  active: "survey" as Kind,
+  active: "worksheet" as Kind,
   close: (_completed = false) => {},
   launch: (_kind: Kind, _element: HTMLElement) => {},
   busy: false,
@@ -22,7 +22,7 @@ const Context = createContext({
 export const useActivityPanel = () => useContext(Context);
 export function ActivityPanelProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false),
-    [active, setActive] = useState<Kind>("survey"),
+    [active, setActive] = useState<Kind>("worksheet"),
     [busy, setBusy] = useState(false);
   const trigger = useRef<HTMLElement | null>(null);
   function launch(kind: Kind, element: HTMLElement) {

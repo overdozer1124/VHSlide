@@ -175,6 +175,7 @@ test("answer-status matrix: cells show coverage and open the slide", async ({
   // Place the survey on a slide from the host's form panel.
   await page.goto(`/?room=${id}`);
   await page.getByRole("button", { name: "フォーム", exact: true }).click();
+  await page.getByRole("tab", { name: "アンケート", exact: true }).click();
   await page
     .getByRole("dialog", { name: "アンケート", exact: true })
     .getByRole("button", { name: /好きな季節/ })

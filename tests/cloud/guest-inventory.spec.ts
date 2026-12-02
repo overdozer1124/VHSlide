@@ -232,16 +232,19 @@ for (const role of ["assigned", "commenter", "viewer"] as const) {
           .click({ force: true });
         await expect(guest.locator(".slide-card")).toHaveCount(9);
         await expect(
-          guest.locator(".toast").filter({ hasText: "ページを削除しました。" }),
+          guest.locator(".toast").filter({ hasText: "削除しました。" }),
         ).toHaveCount(0);
         expect(
           (await (await page.request.get(`/api/decks/${id}/backup`)).json())
             .deck,
         ).toEqual(before);
         await page.locator(".slide-card .delete").first().click();
+        await page
+          .getByRole("menuitem", { name: "このページを削除", exact: true })
+          .click();
         await expect(page.locator(".slide-card")).toHaveCount(8);
         await expect(page.locator(".toast")).toContainText(
-          "ページを削除しました。",
+          "削除しました。",
         );
         await page
           .getByRole("button", { name: "もとに戻す", exact: true })

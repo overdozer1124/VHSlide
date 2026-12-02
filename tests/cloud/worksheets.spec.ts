@@ -1861,3 +1861,84 @@ test("host edits worksheet items from the right sidebar", async ({ page }) => {
     .toBe("サイドバーで直した項目名");
   await expect(card).toContainText("サイドバーで直した項目名");
 });
+
+test("host deletes a saved field together with its answers after a warning", async ({
+  page,
+  browser,
+}, info) => {
+  const context = await browser.newContext(info.project.use),
+    guest = await context.newPage();
+  try {
+    await signIn(page, "field-delete-host");
+    await signIn(guest, "field-delete-guest");
+    const headers = { Origin: "http://127.0.0.1:3187" };
+    const { id } = await (
+      await page.request.post("/api/decks", { headers, data: sample() })
+    ).json();
+    const invite = await (
+      await page.request.post(`/api/decks/${id}/invite`, { headers })
+    ).json();
+    const token = new URL(invite.url).searchParams.get("join");
+    const accepted = await (
+      await guest.request.post(`/api/invites/${token}/accept`, { headers })
+    ).json();
+    if (accepted.status === "pending")
+      await page.request.post(`/api/decks/${id}/join-requests/approve`, {
+        headers,
+        data: { requestIds: [accepted.requestId] },
+      });
+    const sheet = (
+      await (
+        await page.request.post(`/api/decks/${id}/worksheets`, {
+          headers,
+          data: worksheetTemplate("reason"),
+        })
+      ).json()
+    ).worksheets[0];
+    const [first, second, third] = sheet.fields;
+    await page.request.post(`/api/decks/${id}/worksheets/${sheet.id}/status`, {
+      headers,
+      data: { status: "open" },
+    });
+    await page.goto(`/?room=${id}`);
+    await guest.goto(`/?room=${id}`);
+    await expect(page.locator(".slide-card")).toHaveCount(5);
+    await openWorksheets(guest);
+    await guest
+      .getByRole("textbox", { name: "選んだ理由", exact: true })
+      .fill("消えるはずの回答");
+    await guest
+      .getByRole("textbox", { name: "考えた工夫", exact: true })
+      .fill("残るはずの回答");
+    await guest
+      .getByRole("textbox", { name: "考えた工夫", exact: true })
+      .blur();
+    await expect(modal(guest)).toContainText("入力は保存済みです。");
+    await openWorksheets(page);
+    await page.getByRole("button", { name: "設定・内容の確認" }).click();
+    await page.getByRole("button", { name: "項目を編集・追加" }).click();
+    const firstEditor = page.locator(".worksheet-field-editor").first();
+    await firstEditor
+      .getByRole("button", { name: "項目を削除", exact: true })
+      .click();
+    const confirm = page.locator(".worksheet-field-delete-confirm");
+    await expect(confirm).toContainText("回答データもすべて削除され");
+    await confirm
+      .getByRole("button", { name: "項目と回答データを削除" })
+      .click();
+    await page.getByRole("button", { name: "変更を保存" }).click();
+    await expect(modal(page)).toContainText("保存しました。");
+    const after = (
+      await (
+        await page.request.get(`/api/decks/${id}/worksheets`, { headers })
+      ).json()
+    ).worksheets[0];
+    expect(after.fields.map((f: any) => f.id)).toEqual([second.id, third.id]);
+    const values = after.results.responses[0].values;
+    expect(values[first.id]).toBeUndefined();
+    expect(values[`${first.id}:reason`]).toBeUndefined();
+    expect(values[second.id]).toBe("残るはずの回答");
+  } finally {
+    await context.close();
+  }
+});
