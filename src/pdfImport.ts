@@ -39,7 +39,8 @@ const MAX_PDF_PAGES = 100;
  * converted), as agreed for this import path.
  */
 export async function importPdf(file: File): Promise<Slide[]> {
-  if (file.size > MAX_FILE_BYTES) throw new Error("ファイルは25MBまでです。");
+  if (file.size > MAX_FILE_BYTES)
+    throw new Error(`ファイルは${MAX_FILE_BYTES / 1_000_000}MBまでです。`);
   const pdfjs = await import("pdfjs-dist");
   // The worker is bundled as a script chunk (?worker) rather than
   // referenced by URL: some asset servers answer .mjs files with a

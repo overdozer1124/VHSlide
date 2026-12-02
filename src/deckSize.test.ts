@@ -39,6 +39,6 @@ describe("measureDeckSize", () => {
     expect(size.otherBytes).toBe(
       size.totalBytes - size.imageBytes - size.posterBytes,
     );
-    expect(size.limitBytes).toBe(25_000_000);
+    expect(size.limitBytes).toBe(50_000_000);
   });
 });
