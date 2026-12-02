@@ -8,6 +8,16 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "0.175.1",
+    date: "2026-12-02",
+    title: "出力した段のJSONを追加できないことがある不具合を直しました",
+    retrospective: false,
+    changes: [
+      "段を入れ替えたことのある作品で「この段をJSONで出力」を使うと、出力されたJSONを「JSONから追加」で読み込めないことがありました。直しました",
+      "段の入れ替え情報（行の識別情報）は、追加のときに作品側のものが使われるため、出力ファイルには含めないようにしました",
+    ],
+  },
+  {
     version: "0.175.0",
     date: "2026-12-02",
     title: "指定した段だけをJSONで出力できるようにしました",

@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "fs";
 import { sample, serializeDeck } from "../../src/model";
 import { saveJSON } from "../support/file-save";
-import { scopeFixture } from "../support/scopeCloud";
+import { changeScopeBook, scopeFixture } from "../support/scopeCloud";
 
 const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=";
@@ -117,4 +117,43 @@ test("host exports only the chosen row as JSON from the row menu", async ({
   expect(exported.slides.map((s) => s.x).sort()).toEqual([0, 1, 2]);
   expect(exported.sheets).toHaveLength(1);
   expect(exported.sheets[0].rowLabels).toEqual({ "0": "B班" });
+});
+
+test("host imports an exported row back, even after rows were reordered", async ({
+  page,
+}, info) => {
+  const id = await scopeFixture(page, `${info.project.name}-row-roundtrip`);
+  // Row identities left behind by a reorder made the exported file fail
+  // validation on the way back in (a lone remapped identity collides with
+  // the default row identities when the file is parsed).
+  await changeScopeBook(page, id, (book) => ({
+    ...book,
+    sheets: book.sheets!.map((s) => ({
+      ...s,
+      rowIds: { "0": "1", "1": "2", "2": "0" },
+    })),
+  }));
+  await page.reload();
+  await page.locator('[data-page-id="p00"] .thumbnail').click();
+  await expect(page.locator(".editor-workspace")).toBeVisible();
+  const downloadPromise = page.waitForEvent("download", { timeout: 30000 });
+  await page
+    .getByRole("button", { name: "2段目の横のページをひらく" })
+    .click({ button: "right" });
+  await page
+    .locator(".thumbnail-menu")
+    .getByRole("menuitem", { name: "この段をJSONで出力" })
+    .click();
+  const download = await downloadPromise;
+  const buffer = readFileSync((await download.path())!);
+  await page.getByRole("button", { name: "全体マップへ", exact: true }).click();
+  await expect(page.locator(".slide-card")).toHaveCount(9);
+  await page
+    .locator('input[type="file"][accept=".json,application/json"]')
+    .setInputFiles({ name: "row.json", mimeType: "application/json", buffer });
+  await expect(page.locator(".toast")).toContainText(
+    "JSONの3ページを現在のシートの下に追加しました",
+    { timeout: 30000 },
+  );
+  await expect(page.locator(".slide-card")).toHaveCount(12);
 });
