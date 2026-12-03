@@ -34,6 +34,7 @@ import { textMineTexts } from "./textMine";
 import { TextMinePanel } from "./TextMinePanel";
 import { worksheetCsv } from "./worksheetCsv";
 import { ResponseGalleryCard } from "./ResponseGalleryPanel";
+import { LearningRecord } from "./LearningRecord";
 import type { ResponseGallery } from "./responseGallery";
 import {
   consoleDefaultSheet,
@@ -45,7 +46,7 @@ import {
   fieldAnswered,
 } from "./teacherConsole";
 
-type ConsoleMode = "list" | "fields" | "slides" | "groups" | "thinking" | "surveys";
+type ConsoleMode = "list" | "fields" | "slides" | "groups" | "thinking" | "surveys" | "record";
 
 /**
  * Host-only monitoring view for use in a separate tab while another tab
@@ -69,10 +70,17 @@ export function TeacherConsole({
   onSurveyMutated,
   onEmbedWorksheetResult,
   initialSlideId,
+  initialMode,
+  onOpenRecordSlide,
 }: {
   workbook: Deck;
   cloud: CloudWorkspace;
   onClose: () => void;
+  /** Open the console on a specific tab (e.g. the header's
+   * 「学びの記録」 shortcut opens the record tab). */
+  initialMode?: ConsoleMode;
+  /** A learning-record entry asked to open its slide in the editor. */
+  onOpenRecordSlide?: (slideId: string) => void;
   /** The slide the editor had open when the console was opened: the
    * console starts there (unless a follow is live). */
   initialSlideId?: string;
@@ -117,7 +125,7 @@ export function TeacherConsole({
   const { deckId } = useWorksheets();
   const webbingCtx = useWebbing();
   const visible = usePageVisible();
-  const [mode, setMode] = useState<ConsoleMode>("slides");
+  const [mode, setMode] = useState<ConsoleMode>(initialMode ?? "slides");
   const [onlyRelevant, setOnlyRelevant] = useState(false);
   const [answerCounts, setAnswerCounts] = useState<Record<string, number>>({});
   // Per-slide answer counts (same aggregation as the gallery preview),
@@ -440,6 +448,7 @@ export function TeacherConsole({
           onSurveyLink={onSurveyLink}
           onSurveyMutated={onSurveyMutated}
           onEmbedWorksheetResult={onEmbedWorksheetResult}
+          onOpenRecordSlide={onOpenRecordSlide}
         />
       </div>
     </section>
@@ -463,12 +472,14 @@ function ConsoleMain({
   onSurveyLink,
   onSurveyMutated,
   onEmbedWorksheetResult,
+  onOpenRecordSlide,
 }: {
   cloud: CloudWorkspace;
   workbook: Deck;
   focus?: Slide;
   mode: ConsoleMode;
   setMode: (mode: ConsoleMode) => void;
+  onOpenRecordSlide?: (slideId: string) => void;
   onOpenGallery?: () => void;
   groupShow?: FollowTarget;
   onGroupShow?: (target?: FollowTarget) => void;
@@ -646,6 +657,7 @@ function ConsoleMain({
     ...(surveys.length
       ? [{ key: "surveys" as ConsoleMode, label: "アンケート" }]
       : []),
+    { key: "record" as ConsoleMode, label: "学びの記録" },
   ];
   const showHead =
     (mode === "list" || mode === "fields") && ctx.enabled && !!sheet;
@@ -756,6 +768,20 @@ function ConsoleMain({
             <p className="console-note">アンケートはまだありません。</p>
           )}
         </div>
+      ) : mode === "record" ? (
+        surveyDeckId ? (
+          <LearningRecord
+            deckId={surveyDeckId}
+            isHost
+            embedded
+            onClose={() => {}}
+            onOpenSlide={onOpenRecordSlide}
+          />
+        ) : (
+          <p className="console-note">
+            クラウドの作品を開くと、学びの記録がここに表示されます。
+          </p>
+        )
       ) : !ctx.enabled ? (
         <p className="console-note">
           クラウドの作品を開くと、ワークシートの回答がここに表示されます。

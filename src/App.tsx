@@ -339,6 +339,12 @@ export default function App() {
   const [view, setView] = useState<
     "map" | "editor" | "present" | "console" | "record"
   >("map");
+  // The header's 「学びの記録」 shortcut opens the console on its
+  // record tab; every other console entry leaves this unset so the
+  // console starts on the student-slides tab as before.
+  const [consoleInitialMode, setConsoleInitialMode] = useState<
+    "record" | undefined
+  >(undefined);
   const [mapToolbarHost, setMapToolbarHost] = useState<HTMLDivElement | null>(
     null,
   );
@@ -3146,7 +3152,10 @@ export default function App() {
         <button
           className="button outline"
           aria-pressed={view === "console"}
-          onClick={() => setView(view === "console" ? "map" : "console")}
+          onClick={() => {
+            setConsoleInitialMode(undefined);
+            setView(view === "console" ? "map" : "console");
+          }}
         >
           {view === "console" ? "コンソールを閉じる" : "授業コンソール"}
         </button>
@@ -3155,7 +3164,15 @@ export default function App() {
         <button
           className="button outline"
           aria-pressed={view === "record"}
-          onClick={() => setView(view === "record" ? "map" : "record")}
+          onClick={() => {
+            if (cloud.isHost) {
+              // The host's learning record lives in the console now.
+              setConsoleInitialMode("record");
+              setView("console");
+            } else {
+              setView(view === "record" ? "map" : "record");
+            }
+          }}
         >
           {view === "record" ? "記録を閉じる" : "学びの記録"}
         </button>
@@ -3920,7 +3937,14 @@ export default function App() {
             workbook={workbook}
             cloud={cloud}
             initialSlideId={slide.id}
-            onClose={() => setView("map")}
+            initialMode={consoleInitialMode}
+            onOpenRecordSlide={(slideId) =>
+              switchWorkspace("editor", slideId)
+            }
+            onClose={() => {
+              setConsoleInitialMode(undefined);
+              setView("map");
+            }}
             onOpenGallery={() => setResponseGalleryOpen(true)}
             groupShow={groupShow}
             onGroupShow={handleGroupShow}
@@ -4531,7 +4555,10 @@ export default function App() {
         />
       )}
       <ActivitiesPanel
-        onOpenConsole={() => setView("console")}
+        onOpenConsole={() => {
+          setConsoleInitialMode(undefined);
+          setView("console");
+        }}
         apps={
           <EmbedPanel
             signedIn={!!cloud.user}
