@@ -19,7 +19,17 @@ export function anchorPoint(target: Element, side: AnchorSide) {
     y = side === "top" ? 0 : side === "bottom" ? 1 : 0.5;
   if (target.flipX) x = 1 - x;
   if (target.flipY) y = 1 - y;
-  for (let i = 0; i < (target.rotation ?? 0) / 90; i++) [x, y] = [1 - y, x];
+  // Rotate the anchor around the centre by the element's actual angle
+  // (the visual transform flips first, then rotates clockwise).
+  const rad = (((target.rotation ?? 0) % 360) * Math.PI) / 180;
+  if (rad) {
+    const cx = x - 0.5,
+      cy = y - 0.5,
+      cos = Math.cos(rad),
+      sin = Math.sin(rad);
+    x = cx * cos - cy * sin + 0.5;
+    y = cx * sin + cy * cos + 0.5;
+  }
   return { x: target.x + x * target.w, y: target.y + y * target.h };
 }
 export function endpoint(e: Element, which: "start" | "end") {

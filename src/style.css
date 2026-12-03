@@ -8534,3 +8534,104 @@ button.console-now:hover {border-color:#b9cf9f;background:#f2f7ec;}
 .thinking-confirm-note { font-size:12px;color:#8a5a00; }
 .worksheet-field-delete-confirm { margin-top:10px;padding:12px;border:1px solid #e4c9bc;border-radius:8px;background:#fdf3ee;display:flex;flex-wrap:wrap;gap:8px;align-items:center; }
 .worksheet-field-delete-confirm p { flex-basis:100%;margin:0;color:#8b432c; }
+
+/* K1: while editing text, a round move handle sits on the frame's top-left
+   (top-right for vertical writing) so the box can be dragged mid-edit. */
+/* K3: a round rotate handle straddles the top-centre of the selection. */
+.editable .edit-drag-handle,
+.editable .rotate-handle {
+  position: absolute;
+  z-index: 6;
+  width: calc(22px / var(--canvas-zoom, 1));
+  height: calc(22px / var(--canvas-zoom, 1));
+  padding: 0;
+  border: calc(1px / var(--canvas-zoom, 1)) solid #4387c9;
+  border-radius: 50%;
+  background: white;
+  color: #2f6db3;
+  display: grid;
+  place-items: center;
+  cursor: move;
+  touch-action: none;
+}
+.editable .edit-drag-handle svg,
+.editable .rotate-handle svg {
+  width: calc(13px / var(--canvas-zoom, 1));
+  height: calc(13px / var(--canvas-zoom, 1));
+}
+.editable .edit-drag-handle {
+  top: 0;
+  left: calc(18px / var(--canvas-zoom, 1));
+  transform: translate(-50%, -50%);
+}
+.editable .edit-drag-handle.vertical {
+  left: auto;
+  right: calc(18px / var(--canvas-zoom, 1));
+  transform: translate(50%, -50%);
+}
+.editable .rotate-handle {
+  top: calc(-30px / var(--canvas-zoom, 1));
+  left: 50%;
+  transform: translate(-50%, -50%);
+  cursor: grab;
+}
+.editable .rotate-handle::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: calc(1px / var(--canvas-zoom, 1));
+  height: calc(19px / var(--canvas-zoom, 1));
+  background: #4387c9;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.editable .edit-drag-handle:hover,
+.editable .rotate-handle:hover {
+  background: #cde1f5;
+}
+@media (pointer: coarse) {
+  .editable .edit-drag-handle,
+  .editable .rotate-handle {
+    width: calc(28px / var(--canvas-zoom, 1));
+    height: calc(28px / var(--canvas-zoom, 1));
+  }
+}
+
+/* K7: canvas zoom controls in the editor's title row. */
+.canvas-zoom-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.canvas-zoom-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 5px;
+  border: 1px solid #cbd8cc;
+  border-radius: 6px;
+  background: white;
+  color: #365d50;
+  font-size: 12px;
+  cursor: pointer;
+}
+.canvas-zoom-controls button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.canvas-zoom-value {
+  min-width: 38px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+/* Zoomed past the fit size, the workspace scrolls instead of clipping;
+   "safe center" keeps the slide centred while it fits and reachable
+   from the start edge once it overflows. */
+.editor-workspace.zoomed {
+  overflow: auto;
+  justify-content: safe center;
+  align-items: safe center;
+}

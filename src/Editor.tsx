@@ -63,6 +63,8 @@ import {
   Type,
   Users,
   EyeOff,
+  Minus,
+  Plus,
 } from "lucide-react";
 import type { Deck, Element, Shape, Slide } from "./model";
 import { Canvas } from "./Canvas";
@@ -76,6 +78,7 @@ import type { RailPageAddition } from "./SlideRail";
 import { SlideRail } from "./SlideRail";
 import type { RailDragSource } from "./RailDrag";
 import type { OpenThumbnailMenu } from "./ThumbnailMenu";
+const ZOOM_RUNGS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5, 3];
 const colors = [
   "#ffffff",
   "#e5f0dc",
@@ -420,11 +423,15 @@ export function Editor({
   const [gestureEpoch, setGestureEpoch] = useState(0);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const focused = railCollapsed && inspectorCollapsed;
-  const zoom = useFitCanvas(
+  const fitZoom = useFitCanvas(
     workspaceRef,
     (focused ? 48 : 85) + (notesOpen ? 190 : 0),
     focused ? 16 : 48,
   );
+  // K7: the teacher can magnify the canvas on top of the fit size; the
+  // fit keeps tracking the workspace underneath the chosen factor.
+  const [zoomFactor, setZoomFactor] = useState(1);
+  const zoom = fitZoom * zoomFactor;
   const assignees = thumbnailAccountNames(
     slide,
     cloud?.accountLabels,
@@ -912,7 +919,7 @@ export function Editor({
           />
         )}
         <div
-          className="editor-workspace"
+          className={`editor-workspace ${zoomFactor !== 1 ? "zoomed" : ""}`}
           ref={workspaceRef}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
@@ -964,6 +971,49 @@ export function Editor({
                 {slide.hidden ? "生徒に非表示中" : "この段は生徒に非表示中"}
               </span>
             )}
+            <span className="canvas-zoom-controls">
+              <button
+                type="button"
+                aria-label="縮小"
+                title="縮小"
+                disabled={zoomFactor <= ZOOM_RUNGS[0]}
+                onClick={() =>
+                  setZoomFactor(
+                    (f) =>
+                      [...ZOOM_RUNGS].reverse().find((r) => r < f - 0.001) ??
+                      ZOOM_RUNGS[0],
+                  )
+                }
+              >
+                <Minus size={14} aria-hidden="true" />
+              </button>
+              <span className="canvas-zoom-value">
+                {Math.round(zoomFactor * 100)}%
+              </span>
+              <button
+                type="button"
+                aria-label="拡大"
+                title="拡大"
+                disabled={zoomFactor >= ZOOM_RUNGS[ZOOM_RUNGS.length - 1]}
+                onClick={() =>
+                  setZoomFactor(
+                    (f) =>
+                      ZOOM_RUNGS.find((r) => r > f + 0.001) ??
+                      ZOOM_RUNGS[ZOOM_RUNGS.length - 1],
+                  )
+                }
+              >
+                <Plus size={14} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="canvas-zoom-reset"
+                disabled={zoomFactor === 1}
+                onClick={() => setZoomFactor(1)}
+              >
+                全体に戻る
+              </button>
+            </span>
             <span className="canvas-page-position">
               {slide.y + 1}.{slide.x + 1} / 16:9
             </span>

@@ -267,9 +267,9 @@ export function EditSlideStudio({
             {state === "saving"
               ? "保存中…"
               : state === "dirty"
-                ? "未保存"
+                ? "まだ届いていません。画面を閉じないでください"
                 : state === "error"
-                  ? "保存できませんでした"
+                  ? "保存できませんでした。画面を閉じないで、先生に知らせてください"
                   : "保存しました"}
           </span>
           <button

@@ -3,7 +3,7 @@ import { describeSaveState } from "./saveState";
 import type { CloudWorkspace } from "./cloud";
 export function SaveState({
   cloud,
-  local = "この端末に保存済み",
+  local = "この端末に保存済み（自動保存）",
 }: {
   cloud: CloudWorkspace;
   local?: string;
