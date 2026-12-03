@@ -274,11 +274,16 @@ export function LearningRecord({
   isHost,
   onClose,
   onOpenSlide,
+  embedded,
 }: {
   deckId: string;
   isHost: boolean;
   onClose: () => void;
   onOpenSlide?: (slideId: string) => void;
+  /** Inside the teacher console: the console's tab names the view
+   * and the console has its own close, so the record drops its own
+   * title and close button. */
+  embedded?: boolean;
 }) {
   const [students, setStudents] = useState<StudentRecord[] | null>(null);
   const [matrix, setMatrix] = useState<RecordMatrix | null>(null);
@@ -399,9 +404,9 @@ export function LearningRecord({
   };
 
   return (
-    <div className="learning-record">
+    <div className={embedded ? "learning-record embedded" : "learning-record"}>
       <div className="learning-record-head">
-        <h2>学びの記録</h2>
+        {!embedded && <h2>学びの記録</h2>}
         <div className="learning-record-actions">
           <button type="button" onClick={load}>
             最新にする
@@ -416,9 +421,11 @@ export function LearningRecord({
           >
             印刷・PDF
           </button>
-          <button type="button" onClick={onClose}>
-            閉じる
-          </button>
+          {!embedded && (
+            <button type="button" onClick={onClose}>
+              閉じる
+            </button>
+          )}
         </div>
       </div>
       {error && (
