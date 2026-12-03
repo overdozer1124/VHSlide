@@ -285,20 +285,24 @@ export function ResponseGalleryPanel({
               aria-label="共有中のスライド"
             >
               {publishedList.map((item) => (
-                <div key={item.slide.id}>
-                  <span>
-                    {item.slide.title || "無題"}（{item.cards.length}人・
-                    {item.names ? "氏名あり" : "匿名"}・
-                    {item.live ? "自動更新" : "共有時点の回答"}）
+                <span
+                  key={item.slide.id}
+                  className="published-chip"
+                  title={`${item.slide.title || "無題"}（${item.cards.length}人・${item.names ? "氏名あり" : "匿名"}・${item.live ? "自動更新" : "共有時点の回答"}）`}
+                >
+                  <span className="published-chip-label">
+                    {item.slide.title || "無題"}（{item.cards.length}人）
                   </span>
                   <button
-                    className="button outline"
+                    type="button"
+                    className="published-chip-stop"
                     disabled={busy}
+                    aria-label={`「${item.slide.title || "無題"}」の共有を停止`}
                     onClick={() => void action("stop", item.slide)}
                   >
-                    このスライドの共有を停止
+                    停止
                   </button>
-                </div>
+                </span>
               ))}
             </div>
           )}
