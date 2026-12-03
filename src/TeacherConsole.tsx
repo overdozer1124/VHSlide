@@ -1624,21 +1624,24 @@ function ConsoleStudentSlides({
             {publishedList.length > 0 && (
               <div className="console-published-list" aria-label="共有中のスライド">
                 {publishedList.map((item) => (
-                  <div key={item.slide.id} className="console-share-row">
-                    <span>
-                      {item.slide.title || "無題"}（{item.cards.length}人・
-                      {item.names ? "氏名あり" : "匿名"}・
-                      {item.live ? "自動更新" : "共有時点の回答"}）
+                  <span
+                    key={item.slide.id}
+                    className="published-chip"
+                    title={`${item.slide.title || "無題"}（${item.cards.length}人・${item.names ? "氏名あり" : "匿名"}・${item.live ? "自動更新" : "共有時点の回答"}）`}
+                  >
+                    <span className="published-chip-label">
+                      {item.slide.title || "無題"}（{item.cards.length}人）
                     </span>
                     <button
                       type="button"
-                      className="button outline"
+                      className="published-chip-stop"
                       disabled={shareBusy}
+                      aria-label={`「${item.slide.title || "無題"}」の共有を停止`}
                       onClick={() => void share("stop", item.slide.id)}
                     >
-                      このスライドの共有を停止
+                      停止
                     </button>
-                  </div>
+                  </span>
                 ))}
               </div>
             )}
