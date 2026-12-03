@@ -70,15 +70,11 @@ export function TeacherConsole({
   onSurveyMutated,
   onEmbedWorksheetResult,
   initialSlideId,
-  initialMode,
   onOpenRecordSlide,
 }: {
   workbook: Deck;
   cloud: CloudWorkspace;
   onClose: () => void;
-  /** Open the console on a specific tab (e.g. the header's
-   * 「学びの記録」 shortcut opens the record tab). */
-  initialMode?: ConsoleMode;
   /** A learning-record entry asked to open its slide in the editor. */
   onOpenRecordSlide?: (slideId: string) => void;
   /** The slide the editor had open when the console was opened: the
@@ -125,7 +121,7 @@ export function TeacherConsole({
   const { deckId } = useWorksheets();
   const webbingCtx = useWebbing();
   const visible = usePageVisible();
-  const [mode, setMode] = useState<ConsoleMode>(initialMode ?? "slides");
+  const [mode, setMode] = useState<ConsoleMode>("slides");
   const [onlyRelevant, setOnlyRelevant] = useState(false);
   const [answerCounts, setAnswerCounts] = useState<Record<string, number>>({});
   // Per-slide answer counts (same aggregation as the gallery preview),
