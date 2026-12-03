@@ -72,6 +72,7 @@ export function ActivitiesPanel({
   thinking,
   prevanswer,
   editslide,
+  onOpenConsole,
 }: {
   survey: ReactNode;
   worksheet: ReactNode;
@@ -81,6 +82,7 @@ export function ActivitiesPanel({
   thinking: ReactNode;
   prevanswer: ReactNode;
   editslide: ReactNode;
+  onOpenConsole?: () => void;
 }) {
   const ctx = useWorksheets();
   const { open, active, close, busy, select } = useActivityPanel();
@@ -209,6 +211,23 @@ export function ActivitiesPanel({
               </button>
             ))}
             </div>
+            {ctx.host &&
+              onOpenConsole &&
+              ["worksheet", "survey", "thinking", "editslide"].includes(
+                active,
+              ) && (
+                <button
+                  type="button"
+                  className="button outline activity-console-button"
+                  disabled={busy}
+                  onClick={() => {
+                    close();
+                    onOpenConsole();
+                  }}
+                >
+                  授業コンソールを開く
+                </button>
+              )}
             <button
               className="button outline activity-close"
               aria-label={`${title}を閉じる`}

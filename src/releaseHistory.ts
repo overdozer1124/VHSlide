@@ -8,6 +8,15 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "0.178.1",
+    date: "2026-12-03",
+    title: "「授業コンソールを開く」ボタンを上のタブの行へ移しました",
+    retrospective: false,
+    changes: [
+      "ユーザーフォームで「授業コンソールを開く」ボタンを、タブと同じ上の行に移しました。これまでボタンと一緒に表示されていた案内の文は無くし、Chromebookの画面でもワークシートやアンケートの内容が広く見えるようにしました",
+    ],
+  },
+  {
     version: "0.178.0",
     date: "2026-12-03",
     title: "ユーザーフォームの「アプリ」タブを見やすくしました",

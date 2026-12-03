@@ -1,5 +1,4 @@
 import { useActivityPanel } from "./ActivitiesPanel";
-import { ConsoleGuide } from "./ConsoleGuide";
 import { ActivityStatusChip } from "./ActivityStatusChip";
 import { useEffect, useRef, useState } from "react";
 import { useWorksheets } from "./WorksheetContext";
@@ -30,12 +29,10 @@ export function WorksheetPanel({
   host,
   onEmbed,
   onFormSaved,
-  onOpenConsole,
 }: {
   host: boolean;
   onEmbed: (sheet: WorksheetView) => void;
   onFormSaved: (draft: FormDraft) => boolean;
-  onOpenConsole?: () => void;
 }) {
   const ctx = useWorksheets();
   const activity = useActivityPanel();
@@ -340,7 +337,6 @@ export function WorksheetPanel({
           )}
         </div>
       )}
-      {host && <ConsoleGuide onOpenConsole={onOpenConsole} />}
       {!ctx.enabled ? (
         <p>
           クラウドの共有作品で利用できます。作品を共有して開くと、ホストがワークシートを作成し、参加者が自分のアカウントで入力できます。

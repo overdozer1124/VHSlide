@@ -4439,6 +4439,7 @@ export default function App() {
         />
       )}
       <ActivitiesPanel
+        onOpenConsole={() => setView("console")}
         apps={
           <EmbedPanel
             signedIn={!!cloud.user}
@@ -4511,7 +4512,6 @@ export default function App() {
             slideExists={(id) =>
               latestWorkbook.current.slides.some((s) => s.id === id)
             }
-            onOpenConsole={() => setView("console")}
           />
         }
         prevanswer={
@@ -4542,7 +4542,6 @@ export default function App() {
             host={cloud.isHost}
             onEmbed={worksheetProps.onEmbed}
             onFormSaved={syncSavedForm}
-            onOpenConsole={() => setView("console")}
           />
         }
         thinking={
@@ -4663,7 +4662,6 @@ export default function App() {
                 "ウェビングマップをスライドに配置しました。全員が同じマップに書き込めます。",
               );
             }}
-            onOpenConsole={() => setView("console")}
           />
         }
         survey={
@@ -4742,7 +4740,6 @@ export default function App() {
             }}
             host={cloud.isHost}
             blocked={cloud.viewingRevoked || cloud.recoveryOnly}
-            onOpenConsole={() => setView("console")}
           />
         }
       />
