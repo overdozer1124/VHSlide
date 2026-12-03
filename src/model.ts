@@ -72,7 +72,8 @@ export interface Element {
   }[];
   writingMode?: "horizontal-tb" | "vertical-rl";
   chart?: ChartData;
-  rotation?: 0 | 90 | 180 | 270;
+  /** Clockwise degrees, normalized to [0, 360). Lines keep 0. */
+  rotation?: number;
   flipX?: boolean;
   flipY?: boolean;
   aspectLocked?: boolean;
@@ -835,10 +836,11 @@ export function parseDeck(input: string): Deck {
             fail();
           base.survey = parseSurveyBinding(e.survey);
         }
-        if (e.rotation !== undefined)
-          base.rotation = [0, 90, 180, 270].includes(e.rotation)
-            ? e.rotation
-            : fail();
+        if (e.rotation !== undefined) {
+          if (typeof e.rotation !== "number" || !Number.isFinite(e.rotation))
+            fail();
+          base.rotation = ((e.rotation % 360) + 360) % 360;
+        }
         for (const key of ["flipX", "flipY", "aspectLocked"] as const)
           if (e[key] !== undefined) base[key] = bool(e[key]);
         if (e.opacity !== undefined) base.opacity = num(e.opacity, 0, 1);

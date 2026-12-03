@@ -1509,7 +1509,7 @@ export class CloudWorkspace {
         ? "再接続中・端末に一時保存"
         : this.pending.size || this.buffer.length
           ? "クラウドに保存中"
-          : "クラウドに保存済み";
+          : "クラウドに保存済み（自動保存）";
     this.emit();
   }
   async upload(file: File, roomId: string) {

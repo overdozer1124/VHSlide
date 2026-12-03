@@ -32,7 +32,7 @@ test("failed notes remain retryable after leaving the editor; header and ZIP nev
     .fill("未送信の付箋を保持する");
   await expect(page.locator(".sticky-error")).toBeVisible();
   await expect(page.locator(".cloud-presence .save-state")).toContainText(
-    "本文は保存済み・付箋1件を再試行",
+    "本文は保存済み（自動保存）・付箋1件を再試行",
   );
   await page.screenshot({ path: info.outputPath("note-save-error.png") });
   await button(page, "全体マップへ").click();

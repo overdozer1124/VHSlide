@@ -68,8 +68,9 @@ export function EditorInspector({
     const old = previous.current;
     const inserted = element && !old.ids.has(element.id);
     if (old.pageKey !== pageKey || inserted) {
+      // Keep the previously chosen tab across page switches and newly
+      // added elements; only the scroll memory starts over.
       scroll.current.clear();
-      setTab("appearance");
       if (body.current) body.current.scrollTop = 0;
     }
     previous.current = { pageKey, ids: new Set(pageElements.map((e) => e.id)) };

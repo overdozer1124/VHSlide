@@ -7,7 +7,7 @@ const base: CloudSaveSnapshot = {
   notesDirty: 0,
 };
 it("only reports saved when both document and notes are saved", () => {
-  expect(describeSaveState(base).label).toBe("クラウドに保存済み");
+  expect(describeSaveState(base).label).toBe("クラウドに保存済み（自動保存）");
   expect(describeSaveState({ ...base, notesDirty: 1 }).severity).toBe(
     "pending",
   );
@@ -17,7 +17,7 @@ it("only reports saved when both document and notes are saved", () => {
 });
 it("keeps document saved separate from note failure and prioritizes recovery and stopped state", () => {
   expect(describeSaveState({ ...base, notesFailed: 1 }).label).toBe(
-    "本文は保存済み・付箋1件を再試行",
+    "本文は保存済み（自動保存）・付箋1件を再試行",
   );
   for (const document of ["stopped", "recovery"] as const) {
     const value = describeSaveState({ ...base, document, notesFailed: 2 });

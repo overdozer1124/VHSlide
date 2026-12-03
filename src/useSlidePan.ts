@@ -41,7 +41,7 @@ function isEditSurface(
   if (!(target instanceof Element)) return false;
   return (
     !!target.closest(
-      "[data-slide-survey], .ink-editing, .element-drag-border, .resize-handle, .line-endpoint, .slide-table[data-cell-range=true], .sticky-note, .slide-canvas[data-selection-mode=true]",
+      "[data-slide-survey], .ink-editing, .element-drag-border, .resize-handle, .rotate-handle, .edit-drag-handle, .line-endpoint, .slide-table[data-cell-range=true], .sticky-note, .slide-canvas[data-selection-mode=true]",
     ) ||
     (!!target.closest(".editable .slide-table") && !target.closest("textarea"))
   );
@@ -346,6 +346,15 @@ export function useSlidePan(options: {
         const g = gesture.current;
         if (!g || g.source !== "touch" || g.pointerId !== event.pointerId)
           return;
+        if (
+          !g.axis &&
+          event.currentTarget.querySelector(".slide-canvas[data-dragging]")
+        ) {
+          // Canvas claimed this pointer for an element drag first; the
+          // swipe must not turn into a page turn underneath it.
+          gesture.current = null;
+          return;
+        }
         if (!g.axis && g.text && performance.now() - g.startTime > 400) {
           gesture.current = null; // A long press in text keeps native text selection.
           return;

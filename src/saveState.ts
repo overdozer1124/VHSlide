@@ -11,7 +11,7 @@ export function describeSaveState(s: CloudSaveSnapshot) {
       ? "付箋を保存中"
       : "";
   const base = {
-    saved: "クラウドに保存済み",
+    saved: "クラウドに保存済み（自動保存）",
     saving: "クラウドに保存中",
     reconnecting: "再接続中・端末に一時保存",
     stopped: "共有停止・復旧を確認",
@@ -20,7 +20,7 @@ export function describeSaveState(s: CloudSaveSnapshot) {
   return {
     label:
       s.document === "saved" && notes
-        ? `本文は保存済み・${notes}`
+        ? `本文は保存済み（自動保存）・${notes}`
         : notes
           ? `${base}・${notes}`
           : base,

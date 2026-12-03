@@ -1469,7 +1469,7 @@ export default function App() {
         cloud.active ? `vhslide-cloud-deck:${cloud.active.id}` : KEY,
         JSON.stringify(workbook),
       );
-      setSaveStatus("この端末に保存済み");
+      setSaveStatus("この端末に保存済み（自動保存）");
     } catch {
       setSaveStatus("端末の保存容量が不足");
       setNotice(
@@ -1949,8 +1949,8 @@ export default function App() {
             src: e.src,
             crop: coverCrop(
               img.naturalWidth / img.naturalHeight,
-              ((prior.rotation ?? 0) % 180 ? prior.h : prior.w) /
-                ((prior.rotation ?? 0) % 180 ? prior.w : prior.h),
+              (((prior.rotation ?? 0) % 180) === 90 ? prior.h : prior.w) /
+                (((prior.rotation ?? 0) % 180) === 90 ? prior.w : prior.h),
             ),
           }
         : undefined;
