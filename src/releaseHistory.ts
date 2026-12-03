@@ -8,6 +8,15 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "0.181.0",
+    date: "2026-12-04",
+    title: "「ゲストの設定」を授業コンソールへ移しました",
+    retrospective: false,
+    changes: [
+      "全体マップの上部にあった「ゲストの設定」ボタンを外し、ゲストの表示範囲とページの追加方法は授業コンソールの上段で切り替えるようにしました。共有のボタンと見間違えにくくなります",
+    ],
+  },
+  {
     version: "0.180.1",
     date: "2026-12-03",
     title: "画面上部の「学びの記録」ボタンを先生側から外しました",

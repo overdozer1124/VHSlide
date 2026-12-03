@@ -71,12 +71,19 @@ export function TeacherConsole({
   onEmbedWorksheetResult,
   initialSlideId,
   onOpenRecordSlide,
+  onGuestPolicy,
 }: {
   workbook: Deck;
   cloud: CloudWorkspace;
   onClose: () => void;
   /** A learning-record entry asked to open its slide in the editor. */
   onOpenRecordSlide?: (slideId: string) => void;
+  /** Guest display policy (moved here from the header at the
+   * user's direction, 0.181.0). */
+  onGuestPolicy?: (patch: {
+    restrictGuests?: boolean;
+    guestPageCreation?: "none" | "append" | "insert";
+  }) => void;
   /** The slide the editor had open when the console was opened: the
    * console starts there (unless a follow is live). */
   initialSlideId?: string;
@@ -445,6 +452,7 @@ export function TeacherConsole({
           onSurveyMutated={onSurveyMutated}
           onEmbedWorksheetResult={onEmbedWorksheetResult}
           onOpenRecordSlide={onOpenRecordSlide}
+          onGuestPolicy={onGuestPolicy}
         />
       </div>
     </section>
@@ -469,6 +477,7 @@ function ConsoleMain({
   onSurveyMutated,
   onEmbedWorksheetResult,
   onOpenRecordSlide,
+  onGuestPolicy,
 }: {
   cloud: CloudWorkspace;
   workbook: Deck;
@@ -476,6 +485,10 @@ function ConsoleMain({
   mode: ConsoleMode;
   setMode: (mode: ConsoleMode) => void;
   onOpenRecordSlide?: (slideId: string) => void;
+  onGuestPolicy?: (patch: {
+    restrictGuests?: boolean;
+    guestPageCreation?: "none" | "append" | "insert";
+  }) => void;
   onOpenGallery?: () => void;
   groupShow?: FollowTarget;
   onGroupShow?: (target?: FollowTarget) => void;
@@ -674,6 +687,49 @@ function ConsoleMain({
             </button>
           ))}
         </div>
+        {onGuestPolicy && (
+          <div className="console-guest-settings">
+            <label className="guest-display-policy">
+              ゲストの表示
+              <select
+                aria-label="ゲストの表示範囲"
+                value={workbook.restrictGuests ? "assigned" : "all"}
+                onChange={(event) =>
+                  onGuestPolicy({
+                    restrictGuests: event.target.value === "assigned",
+                  })
+                }
+              >
+                <option value="all">全員のスライド</option>
+                <option value="assigned">自分の担当のみ</option>
+              </select>
+            </label>
+            {workbook.restrictGuests && (
+              <label
+                className="guest-display-policy guest-add-policy"
+                title="担当のみ表示中の追加方法。途中挿入はその担当行だけを右へずらします。"
+              >
+                追加方法
+                <select
+                  aria-label="ゲストのページ追加"
+                  value={workbook.guestPageCreation ?? "append"}
+                  onChange={(event) =>
+                    onGuestPolicy({
+                      guestPageCreation: event.target.value as
+                        | "none"
+                        | "append"
+                        | "insert",
+                    })
+                  }
+                >
+                  <option value="append">末尾のみ</option>
+                  <option value="insert">途中挿入可</option>
+                  <option value="none">追加不可</option>
+                </select>
+              </label>
+            )}
+          </div>
+        )}
         {showHead && (
           <div className="console-answer-head">
             {ctx.sheets.length > 1 && (
