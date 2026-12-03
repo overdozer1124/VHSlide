@@ -107,9 +107,14 @@ test("learning record: host sees each student, students see only their own", asy
   expect(filtered.students).toHaveLength(1);
   expect(filtered.students[0].name).toBe(guest2Name);
 
-  // Host screen: pick a student, see only that student's answers.
+  // Host screen: the record lives in the console now, and the
+  // header no longer carries a record button for the host.
   await page.goto(`/?room=${id}`);
-  await page.getByRole("button", { name: "学びの記録" }).click();
+  await expect(
+    page.getByRole("button", { name: "学びの記録" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "授業コンソール" }).click();
+  await page.getByRole("tab", { name: "学びの記録", exact: true }).click();
   const screen = page.locator(".learning-record");
   await expect(screen.locator(".record-students button")).toHaveCount(2, {
     timeout: 15_000,
@@ -245,7 +250,8 @@ test("answer-status matrix: cells show coverage and open the slide", async ({
   // Host screen: the matrix view marks the two students apart, and
   // a cell click opens that slide in the editor.
   await page.goto(`/?room=${id}`);
-  await page.getByRole("button", { name: "学びの記録" }).click();
+  await page.getByRole("button", { name: "授業コンソール" }).click();
+  await page.getByRole("tab", { name: "学びの記録", exact: true }).click();
   const screen = page.locator(".learning-record");
   await screen.getByRole("tab", { name: "回答状況" }).click();
   const matrix = screen.locator(".record-matrix");
@@ -383,7 +389,8 @@ test("answer-status matrix: group work is marked, not counted as one's own", asy
 
   // Screen: the silent student's cell carries the 班 mark.
   await page.goto(`/?room=${id}`);
-  await page.getByRole("button", { name: "学びの記録" }).click();
+  await page.getByRole("button", { name: "授業コンソール" }).click();
+  await page.getByRole("tab", { name: "学びの記録", exact: true }).click();
   const screen = page.locator(".learning-record");
   await screen.getByRole("tab", { name: "回答状況" }).click();
   const matrix = screen.locator(".record-matrix");
