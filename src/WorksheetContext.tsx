@@ -23,12 +23,21 @@ export const WorksheetContext = createContext<WorksheetContextValue>({
   update: () => {},
 });
 export const useWorksheets = () => useContext(WorksheetContext);
+/** Imperative bridge for code that lives outside the provider tree (the
+ * app shell duplicates answer fields and must register the new fields
+ * with the same worksheet state the panels see). */
+export type WorksheetHandle = {
+  update: (sheets: WorksheetView[]) => void;
+  refresh: () => Promise<WorksheetView[]>;
+  sheets: () => WorksheetView[];
+};
 export function WorksheetProvider({
   deckId,
   userId,
   host,
   blocked,
   pollActive = false,
+  handleRef,
   children,
 }: {
   deckId?: string;
@@ -36,13 +45,14 @@ export function WorksheetProvider({
   host: boolean;
   blocked: boolean;
   pollActive?: boolean;
+  handleRef?: { current: WorksheetHandle | null };
   children?: ReactNode;
 }) {
   const scope = `${deckId}:${userId}:${host}:${blocked}`;
   return (
     <WorksheetSession
       key={scope}
-      {...{ deckId, userId, host, blocked, pollActive }}
+      {...{ deckId, userId, host, blocked, pollActive, handleRef }}
     >
       {children}
     </WorksheetSession>
@@ -54,6 +64,7 @@ function WorksheetSession({
   host,
   blocked,
   pollActive,
+  handleRef,
   children,
 }: {
   deckId?: string;
@@ -61,6 +72,7 @@ function WorksheetSession({
   host: boolean;
   blocked: boolean;
   pollActive: boolean;
+  handleRef?: { current: WorksheetHandle | null };
   children?: ReactNode;
 }) {
   const [sheets, setSheets] = useState<WorksheetView[]>([]);
@@ -142,6 +154,20 @@ function WorksheetSession({
   useEffect(() => {
     poller?.setWant("worksheets", pollActive ? 5000 : 30000);
   }, [poller, pollActive]);
+  useEffect(() => {
+    if (handleRef)
+      handleRef.current = {
+        update,
+        refresh,
+        sheets: () => sheetsRef.current,
+      };
+  });
+  useEffect(
+    () => () => {
+      if (handleRef) handleRef.current = null;
+    },
+    [handleRef],
+  );
   return (
     <WorksheetContext.Provider
       value={{ deckId, userId, host, enabled, error, sheets, refresh, update }}
