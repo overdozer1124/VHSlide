@@ -854,6 +854,8 @@ def build_deck(spec, layout=None, theme=None, mascot=None, flat=False, no_fonts=
             fx = X0 + sw + 16
             fw = X1 - fx
         gap = 14
+        if not fields:  # a question page without an answer field (same as the Node builder)
+            return els
         share = s.get("share") or [1 / len(fields)] * len(fields)
         if s.get("stack"):
             free = h - gap * (len(fields) - 1)
