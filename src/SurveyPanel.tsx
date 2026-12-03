@@ -1,5 +1,4 @@
 import { useAnswers } from "./AnswerStore";
-import { ConsoleGuide } from "./ConsoleGuide";
 import { ActivityStatusChip } from "./ActivityStatusChip";
 import { SurveyAnswerForm } from "./SurveyAnswerForm";
 import { useActivityPanel } from "./ActivitiesPanel";
@@ -15,7 +14,6 @@ type Props = {
   userId?: string;
   host: boolean;
   onEmbed?: (survey: SurveyView) => void;
-  onOpenConsole?: () => void;
   onData?: (data: SurveySlideData) => void;
   refreshToken?: number;
   pollActive?: boolean;
@@ -27,7 +25,6 @@ export function SurveyPanel({
   userId,
   host,
   onEmbed,
-  onOpenConsole,
   onData,
   refreshToken,
   pollActive,
@@ -220,7 +217,6 @@ export function SurveyPanel({
           ? "管理用の回答一覧・CSVはホスト専用です。連動グラフやホストが共有した回答スライドは参加者にも表示します。メールアドレスは共有しません。"
           : "回答者名・メールアドレスと回答内容はホストが確認します。ホストが共有した回答・氏名は他の参加者にも表示されます。メールアドレスは共有されません。"}
       </p>
-      {host && <ConsoleGuide onOpenConsole={onOpenConsole} />}
       {!deckId ? (
         <p>
           アンケートはクラウドの作品で使えます。「クラウド」から作品を作成または開いて、参加者を招待してください。

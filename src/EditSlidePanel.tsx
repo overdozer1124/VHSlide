@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ActivityStatusChip } from "./ActivityStatusChip";
 import { editSlideApi, useEditSlides } from "./EditSlideContext";
-import { ConsoleGuide } from "./ConsoleGuide";
 import type { Slide } from "./model";
 
 /** Host management for free-edit slides, as one tab of the form
@@ -11,11 +10,9 @@ import type { Slide } from "./model";
 export function EditSlidePanel({
   currentSlide,
   slideExists,
-  onOpenConsole,
 }: {
   currentSlide: () => Slide | undefined;
   slideExists: (slideId: string) => boolean;
-  onOpenConsole?: () => void;
 }) {
   const ctx = useEditSlides();
   const [error, setError] = useState("");
@@ -41,7 +38,6 @@ export function EditSlidePanel({
     return <p>生徒の編集用はホストが用意します。</p>;
   return (
     <div className="edit-slide-panel">
-      <ConsoleGuide onOpenConsole={onOpenConsole} />
       <p>
         いま開いているスライドを土台にして、生徒が自分のスライドを作れるようにします。元のスライドは変わりません。結果は授業コンソールの「生徒のスライド」で見られます。
       </p>
