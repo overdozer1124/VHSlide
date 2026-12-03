@@ -104,6 +104,9 @@ export function ActivitiesPanel({
     editslide: "生徒の編集用",
   };
   const title = labels[active];
+  const guide = ctx.host
+    ? "生徒に書いてもらうもの・考えてもらうものを、作ってスライドに置く入口です。"
+    : "先生から共有された回答スライドなどを見る入口です。";
   useEffect(() => {
     if (open) modal.current?.focus();
   }, [open]);
@@ -155,27 +158,17 @@ export function ActivitiesPanel({
           role="dialog"
           aria-modal="true"
           aria-label={title}
+          aria-describedby={`${id}-guide`}
           id={id}
           tabIndex={-1}
           ref={modal}
         >
+          <span className="visually-hidden" id={`${id}-guide`}>
+            {guide}
+          </span>
           <header>
-            <h2>ユーザーフォーム</h2>
-            <button
-              className="button outline"
-              aria-label={`${title}を閉じる`}
-              disabled={busy}
-              onClick={() => close()}
-            >
-              <X size={18} />
-            </button>
-          </header>
-          <p className="activity-guide">
-            {ctx.host
-              ? "生徒に書いてもらうもの・考えてもらうものを、作ってスライドに置く入口です。"
-              : "先生から共有された回答スライドなどを見る入口です。"}
-          </p>
-          <div
+            <h2 title={guide}>ユーザーフォーム</h2>
+            <div
             className="activity-tabs"
             role="tablist"
             aria-label={`フォームの切替：${kinds.map((k) => labels[k]).join("・")}`}
@@ -215,7 +208,16 @@ export function ActivitiesPanel({
                 {kind === "fields" ? "回答欄を追加" : labels[kind]}
               </button>
             ))}
-          </div>
+            </div>
+            <button
+              className="button outline activity-close"
+              aria-label={`${title}を閉じる`}
+              disabled={busy}
+              onClick={() => close()}
+            >
+              <X size={18} />
+            </button>
+          </header>
           <div
             className="activity-content"
             role="tabpanel"

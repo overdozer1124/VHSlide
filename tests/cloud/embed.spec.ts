@@ -103,19 +103,32 @@ test("host embeds a web app, its thumbnail is captured once, guests just view", 
     const dialog = page.getByRole("dialog", { name: "ワークシート", exact: true });
     await dialog.getByRole("tab", { name: "アプリ" }).click();
     const appDialog = page.getByRole("dialog", { name: "アプリ", exact: true });
-    // The own-app preset fills the URL field.
-    await appDialog
-      .getByRole("button", { name: /テキストマイニング/ })
-      .click();
+    // The preset is a card with its own place button (direct placement).
+    const presetCard = appDialog.locator(".embed-card", {
+      hasText: "テキストマイニング",
+    });
     await expect(
-      appDialog.getByLabel("埋め込むアプリのURL"),
-    ).toHaveValue("https://vhslide-textmine.overdozer1124.workers.dev/");
+      presetCard.getByRole("button", { name: "配置", exact: true }),
+    ).toBeVisible();
+    // Place an arbitrary URL without saving it: add view, URL mode.
     await appDialog
-      .getByLabel("埋め込むアプリのURL")
+      .getByRole("button", { name: "アプリを追加", exact: true })
+      .click();
+    await appDialog
+      .locator(".embed-mode", { hasText: "Web上のアプリを埋め込む" })
+      .click();
+    await appDialog
+      .getByLabel("アプリのURL", { exact: true })
+      .fill("https://vhslide-textmine.overdozer1124.workers.dev/");
+    await expect(appDialog).toContainText(
+      "埋め込み先：vhslide-textmine.overdozer1124.workers.dev",
+    );
+    await appDialog
+      .getByLabel("アプリのURL", { exact: true })
       .fill("https://example.com/app");
     await expect(appDialog).toContainText("埋め込み先：example.com");
     await appDialog
-      .getByRole("button", { name: "このアプリをスライドに配置" })
+      .getByRole("button", { name: "一覧に保存せず配置" })
       .click();
     await expect(page.locator(".activity-panel")).toBeHidden();
 
@@ -234,10 +247,16 @@ test("host sets an app thumbnail from an image when the app sends none", async (
   await dialog.getByRole("tab", { name: "アプリ" }).click();
   const appDialog = page.getByRole("dialog", { name: "アプリ", exact: true });
   await appDialog
-    .getByLabel("埋め込むアプリのURL")
+    .getByRole("button", { name: "アプリを追加", exact: true })
+    .click();
+  await appDialog
+    .locator(".embed-mode", { hasText: "Web上のアプリを埋め込む" })
+    .click();
+  await appDialog
+    .getByLabel("アプリのURL", { exact: true })
     .fill("https://example.com/plain");
   await appDialog
-    .getByRole("button", { name: "このアプリをスライドに配置" })
+    .getByRole("button", { name: "一覧に保存せず配置" })
     .click();
   await expect(page.locator(".activity-panel")).toBeHidden();
   await expect(page.locator(".slide-embed").first()).toBeVisible();
@@ -303,7 +322,7 @@ test("uploaded own app gets its thumbnail captured automatically", async ({
   const dialog = page.getByRole("dialog", { name: "ワークシート", exact: true });
   await dialog.getByRole("tab", { name: "アプリ" }).click();
   const appDialog = page.getByRole("dialog", { name: "アプリ", exact: true });
-  const row = appDialog.locator(".embed-myapp-row", {
+  const row = appDialog.locator(".embed-card", {
     hasText: "自動撮影ツール",
   });
   await expect(row).toBeVisible();
