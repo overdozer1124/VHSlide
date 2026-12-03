@@ -901,12 +901,104 @@ export default function App() {
     });
     setMoving(undefined);
   };
+  // Page and row duplication go through the same field separation as
+  // element duplication (0.177.0): the copies' worksheet answer fields
+  // are registered as new fields and rebound, so their answers do not
+  // merge with the originals'. Host-only, for the same reason (field
+  // registration needs the host); other editors keep the plain copy.
+  async function duplicatePageOrRow(
+    action: Extract<
+      ThumbnailAction,
+      { kind: "duplicate-page" | "duplicate-row" }
+    >,
+  ) {
+    const deckId = cloud.active?.id;
+    const before = latestDeck.current;
+    let next: Deck;
+    try {
+      if (action.kind === "duplicate-page")
+        next = duplicateSlide(before, action.id);
+      else next = duplicateRowGroup(before, action.y, action.count ?? 1);
+    } catch (error) {
+      notify((error as Error).message);
+      return;
+    }
+    const beforeIds = new Set(before.slides.map((s) => s.id));
+    const newElements = next.slides
+      .filter((s) => !beforeIds.has(s.id))
+      .flatMap((s) => s.elements);
+    separatingFields.current = true;
+    let rebound: Element[];
+    try {
+      rebound = await separateDuplicatedFields(
+        newElements,
+        new Set(newElements.map((e) => e.id)),
+      );
+    } catch {
+      return notify(
+        "回答欄を複製できませんでした。元のワークシートを確認してください。",
+      );
+    } finally {
+      separatingFields.current = false;
+    }
+    // The deck moved on while the new fields were being registered
+    // (another edit landed): dropping the copy is safer than
+    // overwriting the newer state with this stale derivation.
+    if (cloud.active?.id !== deckId || latestDeck.current !== before)
+      return notify("作品が変更されたため、複製を取り消しました。");
+    const byId = new Map(rebound.map((e) => [e.id, e]));
+    next = {
+      ...next,
+      slides: next.slides.map((s) => ({
+        ...s,
+        elements: s.elements.map((e) => byId.get(e.id) ?? e),
+      })),
+    };
+    const chosen =
+      action.kind === "duplicate-page"
+        ? next.slides.at(-1)
+        : (rowPage(next, action.y + 1, slide.x) ??
+          rowPage(next, action.y + 1));
+    if (chosen) next = rememberRowPage(next, chosen.id);
+    if (!commit(next, before)) return;
+    if (chosen) setActiveId(chosen.id);
+    setSelected(undefined);
+    editorNavigationActive.current = true;
+    notify("複製しました。「もとに戻す」で戻せます。");
+  }
   function thumbnailAction(action: ThumbnailAction) {
     try {
       const current = latestDeck.current;
       if (action.kind === "export-row-json") {
         void downloadRowJson(action.y);
         return;
+      }
+      if (
+        (action.kind === "duplicate-page" ||
+          action.kind === "duplicate-row") &&
+        cloud.active &&
+        cloud.isHost
+      ) {
+        const deckId = cloud.active.id;
+        const sources =
+          action.kind === "duplicate-page"
+            ? current.slides.filter((s) => s.id === action.id)
+            : current.slides.filter((s) => s.y === action.y);
+        const hasFields = sources.some((s) =>
+          s.elements.some(
+            (e) =>
+              e.responseField?.source === "worksheet" &&
+              e.responseField.deckId === deckId,
+          ),
+        );
+        if (hasFields) {
+          if (separatingFields.current)
+            return notify(
+              "別の複製を処理中です。終わってからもう一度お試しください。",
+            );
+          void duplicatePageOrRow(action);
+          return;
+        }
       }
       if (
         action.kind === "toggle-page-hidden" ||

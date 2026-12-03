@@ -196,3 +196,129 @@ test("duplicating a placed worksheet field creates an independent field", async 
     await context.close();
   }
 });
+
+test("duplicating a page or a row also separates worksheet fields", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await signIn(page, "dup-two-host");
+  const created = await page.request.post("/api/decks", {
+    headers,
+    data: { version: 1, title: "ページ複製と回答欄", slides: [blank(0, 0)] },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = await created.json();
+  expect(
+    (
+      await page.request.post(`/api/decks/${id}/worksheets`, {
+        headers,
+        data: {
+          title: "振り返り",
+          description: "",
+          fields: [
+            {
+              id: "q1",
+              label: "感想",
+              kind: "text",
+              options: [],
+              placeholder: "",
+              section: "",
+              wide: true,
+            },
+          ],
+        },
+      })
+    ).status(),
+  ).toBe(200);
+  const sheets = async () =>
+    (await (await page.request.get(`/api/decks/${id}/worksheets`)).json())
+      .worksheets;
+  const sheet = (await sheets())[0];
+  expect(
+    (
+      await page.request.post(`/api/decks/${id}/worksheets/${sheet.id}/status`, {
+        headers,
+        data: { status: "open" },
+      })
+    ).status(),
+  ).toBe(200);
+
+  await page.goto(`/?room=${id}`);
+  await page.locator(".thumbnail").first().click();
+  await page.getByRole("button", { name: "フォーム", exact: true }).click();
+  await page.getByRole("tab", { name: "回答欄を追加", exact: true }).click();
+  const tools = page.getByRole("region", { name: "回答欄の追加", exact: true });
+  await tools
+    .getByRole("button", { name: "作成済みの項目を使う", exact: true })
+    .click();
+  await page.getByLabel("配置するワークシート").selectOption(sheet.id);
+  await page.getByLabel("配置する入力項目").selectOption("q1");
+  await tools
+    .getByRole("button", { name: "スライドに追加", exact: true })
+    .click();
+  await expect(
+    page.locator(".editor-page-current [data-response-field]"),
+  ).toHaveCount(1);
+
+  const deckFieldIds = async () => {
+    const response = await (await page.request.get(`/api/decks/${id}`)).json();
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, fromBase64(response.state));
+    const book = readSharedDeck(doc);
+    doc.destroy();
+    return book.slides
+      .flatMap((s) => s.elements)
+      .filter((e) => e.responseField?.source === "worksheet")
+      .map(
+        (e) =>
+          (e.responseField as { source: "worksheet"; field: { id: string } })
+            .field.id,
+      );
+  };
+  await expect.poll(deckFieldIds).toEqual(["q1"]);
+
+  // Row duplication: the copied row's field becomes a new field too.
+  await page
+    .getByRole("button", { name: "1段目の横のページをひらく" })
+    .click({ button: "right" });
+  const rowMenu = page.getByRole("menu", { name: "1段目の操作", exact: true });
+  await expect(rowMenu).toBeVisible();
+  await rowMenu
+    .getByRole("menuitem", { name: "この段をまとめて複製", exact: true })
+    .click();
+  await expect
+    .poll(async () => (await sheets())[0].fields.length, { timeout: 15000 })
+    .toBe(2);
+  await expect
+    .poll(async () => (await deckFieldIds()).length, { timeout: 15000 })
+    .toBe(2);
+  const afterRow = await deckFieldIds();
+  expect(new Set(afterRow).size).toBe(2);
+  expect(afterRow).toContain("q1");
+  const rowCopyField = (await sheets())[0].fields.find(
+    (f: { id: string }) => f.id !== "q1",
+  );
+  expect(rowCopyField.label).toBe("感想（コピー）");
+
+  // Page duplication (of the row copy): open the copied row first so
+  // its page buttons exist, then duplicate its page — a third field.
+  await page
+    .getByRole("button", { name: "2段目の横のページをひらく" })
+    .click();
+  await page.locator(".row-page").first().click({ button: "right" });
+  const pageMenu = page.getByRole("menu", {
+    name: "ページの操作",
+    exact: true,
+  });
+  await expect(pageMenu).toBeVisible();
+  await pageMenu
+    .getByRole("menuitem", { name: "このページを複製", exact: true })
+    .click();
+  await expect
+    .poll(async () => (await sheets())[0].fields.length, { timeout: 15000 })
+    .toBe(3);
+  await expect
+    .poll(async () => (await deckFieldIds()).length, { timeout: 15000 })
+    .toBe(3);
+  expect(new Set(await deckFieldIds()).size).toBe(3);
+});
