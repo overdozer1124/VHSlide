@@ -6612,7 +6612,7 @@ h1 span {
 .header-actions .host-follow-controls [role=status] {font-size:10px;line-height:11px;}
 .header-actions .host-follow-controls:has([role=status]) .button {padding-block:3px;min-height:28px;}
 .guest-settings {position:relative;}
-.guest-settings-panel {position:absolute;right:0;top:calc(100% + 8px);width:320px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 70px);overflow:auto;z-index:180;background:#fff;border:1px solid #dce3df;border-radius:12px;padding:18px;box-shadow:0 12px 35px #193d3626;}
+.guest-settings-panel {position:fixed;width:320px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 70px);overflow:auto;z-index:180;background:#fff;border:1px solid #dce3df;border-radius:12px;padding:18px;box-shadow:0 12px 35px #193d3626;}
 .guest-settings-panel h2 {font-size:16px;margin:0 0 16px;}
 .guest-settings-panel .guest-display-policy {display:flex;justify-content:space-between;gap:12px;margin-block:12px;}
 .guest-settings-panel select {font-size:14px;max-width:180px;}
@@ -6634,7 +6634,6 @@ h1 span {
  .workspace-mode .app-header {overflow:visible;}
  .workspace-mode .header-document {min-width:80px;}
  .workspace-mode .header-actions {flex-wrap:wrap;justify-content:flex-end;}
- .guest-settings-panel {position:fixed;left:8px;right:8px;top:56px;width:auto;}
 }
 /* Restricted guests keep their policy notice inside the same header height. */
 .workspace-mode .header-document .deck-title {line-height:16px;}
