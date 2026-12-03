@@ -1,4 +1,4 @@
-// Bundled from VHSlide 0.169.4 (9f10840): parseDeck and worksheet adoption.
+// Bundled from VHSlide 0.176.0 (a9e3f74): parseDeck and worksheet adoption.
 // Regenerate with: node scripts/update-vendor.mjs <vhslide checkout>
 // src/featureVersions.ts
 var featureVersionSchema = `
@@ -1178,12 +1178,14 @@ function parseTable(value) {
 
 // src/model.ts
 var MAX_SLIDES = 1e3;
-var MAX_FILE_BYTES = 25e6;
+var MAX_FILE_BYTES = 5e7;
 var W = 960;
 var H = 540;
 function parseDeck(input) {
   if (input.length > MAX_FILE_BYTES)
-    throw new Error("\u30D5\u30A1\u30A4\u30EB\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF0825MB\u307E\u3067\uFF09\u3002");
+    throw new Error(
+      `\u30D5\u30A1\u30A4\u30EB\u304C\u5927\u304D\u3059\u304E\u307E\u3059\uFF08${MAX_FILE_BYTES / 1e6}MB\u307E\u3067\uFF09\u3002`
+    );
   const d = JSON.parse(input);
   const fail = () => {
     throw new Error("\u5BFE\u5FDC\u3059\u308BVHSlide\u30D5\u30A1\u30A4\u30EB\u3067\u306F\u3042\u308A\u307E\u305B\u3093\u3002");
@@ -1341,8 +1343,11 @@ function parseDeck(input) {
             fail();
           base.survey = parseSurveyBinding(e.survey);
         }
-        if (e.rotation !== void 0)
-          base.rotation = [0, 90, 180, 270].includes(e.rotation) ? e.rotation : fail();
+        if (e.rotation !== void 0) {
+          if (typeof e.rotation !== "number" || !Number.isFinite(e.rotation))
+            fail();
+          base.rotation = (e.rotation % 360 + 360) % 360;
+        }
         for (const key of ["flipX", "flipY", "aspectLocked"])
           if (e[key] !== void 0) base[key] = bool(e[key]);
         if (e.opacity !== void 0) base.opacity = num(e.opacity, 0, 1);
