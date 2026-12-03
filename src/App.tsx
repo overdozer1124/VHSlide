@@ -1,7 +1,11 @@
 import { DragGhost } from "./Canvas";
 import { syncFormDefinitions } from "./syncFormDefinitions";
 import { separateWorksheet } from "./worksheetLayout";
-import type { WorksheetDefinition } from "./worksheets";
+import type {
+  WorksheetDefinition,
+  WorksheetField,
+  WorksheetView,
+} from "./worksheets";
 import type { FormDraft } from "./formEditing";
 import { ToolbarScroller } from "./ToolbarScroller";
 import { ResponseGalleryPanel } from "./ResponseGalleryPanel";
@@ -20,6 +24,7 @@ import {
 import { PrevAnswerCreator } from "./PrevAnswerTools";
 import { WorksheetPanel } from "./WorksheetPanel";
 import { WorksheetProvider } from "./WorksheetContext";
+import type { WorksheetHandle } from "./WorksheetContext";
 import { EditSlideProvider } from "./EditSlideContext";
 import { EditSlidePanel } from "./EditSlidePanel";
 import { SlideEditSlide } from "./SlideEditSlide";
@@ -166,7 +171,7 @@ import type {
   ThumbnailMenuState,
   OpenThumbnailMenu,
 } from "./ThumbnailMenu";
-import { CloudWorkspace, portableDeck } from "./cloud";
+import { CloudWorkspace, api, portableDeck } from "./cloud";
 import { thumbnailLabel } from "./ThumbnailFooter";
 import { CloudPanel } from "./CloudPanel";
 import { CloudDocument } from "./CloudContext";
@@ -447,6 +452,8 @@ export default function App() {
   }>();
   const clipboardRef = useRef(objectClipboard);
   clipboardRef.current = objectClipboard;
+  const worksheetHandle = useRef<WorksheetHandle | null>(null);
+  const separatingFields = useRef(false);
   function setSelected(id?: string) {
     setPrimarySelected(id);
     setSelectionIds(id ? [id] : []);
@@ -1131,11 +1138,93 @@ export default function App() {
     updateSlide({ elements: result.elements });
     if (result.moved) notify("スライド内に収まるよう、位置を調整しました。");
   }
-  function duplicateSelection() {
+  // Duplicating a worksheet answer field must not clone its identity:
+  // answers are keyed by field id, so a verbatim copy would merge the
+  // two fields' answers. Register a fresh field (same definition, new
+  // id, label + （コピー）) in the same worksheet for every duplicated
+  // element and rebind the copy to it — the same separation the
+  // sidebar's 「別の回答項目として複製」 performs by hand. Host-only,
+  // like that tool; other editors keep the previous behaviour.
+  async function separateDuplicatedFields(
+    elements: Element[],
+    onlyIds: Set<string>,
+  ): Promise<Element[]> {
+    const deckId = cloud.active?.id;
+    if (!deckId || !cloud.isHost) return elements;
+    const targets = elements.filter(
+      (e) =>
+        onlyIds.has(e.id) &&
+        e.responseField?.source === "worksheet" &&
+        e.responseField.deckId === deckId,
+    );
+    if (!targets.length) return elements;
+    const sheets = worksheetHandle.current?.sheets() ?? [];
+    const rebound = new Map<string, Element>();
+    let latest: WorksheetView[] | undefined;
+    for (const e of targets) {
+      const b = e.responseField;
+      if (!b || b.source !== "worksheet") continue;
+      const current =
+        sheets
+          .find((s) => s.id === b.worksheetId)
+          ?.fields.find((f) => f.id === b.field.id) ?? b.field;
+      const field: WorksheetField = {
+        ...current,
+        id: crypto.randomUUID(),
+        label: (current.label + "（コピー）").slice(0, 200),
+      };
+      const data = await api<{ worksheets: WorksheetView[] }>(
+        `/api/decks/${deckId}/worksheets/${b.worksheetId}/field`,
+        { method: "POST", body: JSON.stringify({ field }) },
+      );
+      latest = data.worksheets;
+      rebound.set(e.id, { ...e, responseField: { ...b, field } });
+    }
+    if (latest) worksheetHandle.current?.update(latest);
+    return elements.map((e) => rebound.get(e.id) ?? e);
+  }
+  async function duplicateSelection() {
+    if (separatingFields.current) return;
     const result = duplicateObjects(slide.elements, selectionIds);
     if (result.elements.length > 200)
       return notify("1ページの要素は200個までです。");
-    updateSlide({ elements: result.elements });
+    const slideId = slide.id,
+      deckId = cloud.active?.id;
+    separatingFields.current = true;
+    let elements = result.elements;
+    try {
+      elements = await separateDuplicatedFields(
+        result.elements,
+        new Set(result.ids),
+      );
+    } catch {
+      return notify(
+        "回答欄を複製できませんでした。元のワークシートを確認してください。",
+      );
+    } finally {
+      separatingFields.current = false;
+    }
+    if (latestSlideId.current !== slideId || cloud.active?.id !== deckId)
+      return notify("ページが切り替わったため、複製を取り消しました。");
+    const current = latestWorkbook.current;
+    const page = current.slides.find((s) => s.id === slideId);
+    if (!page) return;
+    const copies = elements.filter((e) => result.ids.includes(e.id));
+    if (page.elements.length + copies.length > 200)
+      return notify("1ページの要素は200個までです。");
+    const next = {
+      ...current,
+      slides: current.slides.map((s) =>
+        s.id === slideId
+          ? {
+              ...s,
+              elements: resolveConnections([...page.elements, ...copies]),
+            }
+          : s,
+      ),
+    };
+    if (!commitWorkbook(next, current))
+      return notify("複製できませんでした。");
     setSelectionIds(result.ids);
     setPrimarySelected(result.ids.at(-1));
   }
@@ -1274,7 +1363,8 @@ export default function App() {
         notify("コピーしました。貼り付け先で「貼り付け」を押してください。"),
     );
   }
-  function pasteObjectSelection() {
+  async function pasteObjectSelection() {
+    if (separatingFields.current) return;
     const copied = clipboardRef.current;
     if (
       !copied ||
@@ -1296,11 +1386,46 @@ export default function App() {
       200,
       20 * (copied.pastes + (copied.sourceSlideId === slide.id ? 1 : 0)),
     );
-    const added = offset ? translateElements(copies, offset, offset) : copies;
+    const placed = offset ? translateElements(copies, offset, offset) : copies;
     const next = { ...copied, pastes: copied.pastes + 1 };
     clipboardRef.current = next;
     setObjectClipboard(next);
-    updateSlide({ elements: [...slide.elements, ...added] });
+    const slideId = slide.id,
+      deckId = cloud.active?.id;
+    separatingFields.current = true;
+    let added = placed;
+    try {
+      added = await separateDuplicatedFields(
+        placed,
+        new Set(placed.map((e) => e.id)),
+      );
+    } catch {
+      return notify(
+        "回答欄を複製できませんでした。元のワークシートを確認してください。",
+      );
+    } finally {
+      separatingFields.current = false;
+    }
+    if (latestSlideId.current !== slideId || cloud.active?.id !== deckId)
+      return notify("ページが切り替わったため、貼り付けを取り消しました。");
+    const current = latestWorkbook.current;
+    const page = current.slides.find((s) => s.id === slideId);
+    if (!page) return;
+    if (page.elements.length + added.length > 200)
+      return notify("1ページの要素は200個までです。");
+    const nextBook = {
+      ...current,
+      slides: current.slides.map((s) =>
+        s.id === slideId
+          ? {
+              ...s,
+              elements: resolveConnections([...page.elements, ...added]),
+            }
+          : s,
+      ),
+    };
+    if (!commitWorkbook(nextBook, current))
+      return notify("貼り付けできませんでした。");
     setSelectionIds(added.map((e) => e.id));
     setPrimarySelected(added.at(-1)?.id);
     editorNavigationActive.current = false;
@@ -3065,6 +3190,7 @@ export default function App() {
       : slide;
   const worksheetProps = {
     deckId: cloud.active?.id,
+    handleRef: worksheetHandle,
     userId: cloud.user?.id,
     host: cloud.isHost,
     blocked: cloud.viewingRevoked || cloud.recoveryOnly,
