@@ -41,6 +41,22 @@ test("host enforces assigned slides and later restores all slides", async ({
       await page
         .getByRole("button", { name: "ゲストの設定", exact: true })
         .click();
+    // The panel must be truly visible: the header's horizontal
+    // scroll area used to clip it away entirely, which Playwright's
+    // own visibility checks cannot see. Hit-test the select's centre.
+    const panelHit = await page.evaluate(() => {
+      const sel = document.querySelector(
+        'select[aria-label="ゲストの表示範囲"]',
+      );
+      if (!sel) return false;
+      const r = sel.getBoundingClientRect();
+      const hit = document.elementFromPoint(
+        r.left + r.width / 2,
+        r.top + r.height / 2,
+      );
+      return !!hit && (hit === sel || sel.contains(hit));
+    });
+    expect(panelHit).toBe(true);
     await page.getByLabel("ゲストの表示範囲").selectOption("assigned");
     await expect(other.locator(".slide-card")).toHaveCount(3);
     await expect(
