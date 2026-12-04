@@ -1,5 +1,11 @@
 import { directory, failure } from "./common.ts";
 import type { Env } from "./common.ts";
+import { embedDoc, embedDocHeaders } from "../src/embedDocs.ts";
+import {
+  EMBED_BRIDGE_PATH,
+  EMBED_BRIDGE_SCRIPT,
+  embedBridgeHeaders,
+} from "../src/embedBridgeScript.ts";
 export { Directory } from "./directory.ts";
 export { SlideRoom } from "./room.ts";
 
@@ -27,9 +33,23 @@ export default {
       const response =
         url.pathname === "/healthz"
           ? Response.json({ ok: true })
-          : url.pathname.startsWith("/api/")
-            ? await directory(env).fetch(request)
-            : await env.ASSETS.fetch(request);
+          : url.pathname === EMBED_BRIDGE_PATH &&
+              (request.method === "GET" || request.method === "HEAD")
+            ? new Response(
+                request.method === "HEAD" ? null : EMBED_BRIDGE_SCRIPT,
+                { headers: embedBridgeHeaders },
+              )
+            : (request.method === "GET" || request.method === "HEAD") &&
+                embedDoc(url.pathname, origin) !== undefined
+              ? new Response(
+                  request.method === "HEAD"
+                    ? null
+                    : embedDoc(url.pathname, origin)!,
+                  { headers: embedDocHeaders },
+                )
+              : url.pathname.startsWith("/api/")
+                ? await directory(env).fetch(request)
+                : await env.ASSETS.fetch(request);
       if (response.status === 101) return response;
       const result = new Response(response.body, response);
       result.headers.set("X-Content-Type-Options", "nosniff");

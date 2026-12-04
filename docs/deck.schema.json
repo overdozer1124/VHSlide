@@ -222,6 +222,85 @@
             }
           },
           "description": "同一作品のページIDのみ。削除済みの参照は安全に欠損として扱う。"
+        },
+        "embed": {
+          "type": "object",
+          "required": ["url"],
+          "description": "スライドに埋め込んだWebアプリ（type が shape の要素だけ）。outputs・declared・keepState は docs/embed-apps.md の約束のための任意キー。形の不正な結びつけ・宣言は読み込み時に外され、作品全体はエラーにならない。",
+          "properties": {
+            "url": {
+              "type": "string",
+              "maxLength": 2048,
+              "description": "http/https のURL"
+            },
+            "poster": {
+              "type": "string",
+              "pattern": "^data:image/jpeg;base64,",
+              "maxLength": 540000,
+              "description": "サムネイル（JPEGのdata URL）"
+            },
+            "outputs": {
+              "type": "array",
+              "maxItems": 20,
+              "description": "アプリの出力と保存先の回答欄の結びつけ。同じ欄への結びつけは1件だけ。結びつけ先の欄が無いものは保存しないだけ。",
+              "items": {
+                "type": "object",
+                "required": ["key", "deckId", "worksheetId", "fieldId"],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                  },
+                  "deckId": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9-]{36}$"
+                  },
+                  "worksheetId": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9-]{36}$"
+                  },
+                  "fieldId": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_-]{1,60}$"
+                  }
+                }
+              }
+            },
+            "declared": {
+              "type": "array",
+              "maxItems": 10,
+              "description": "編集画面でアプリが宣言した出力の控え",
+              "items": {
+                "type": "object",
+                "required": ["key", "label", "type"],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "type": {
+                    "enum": [
+                      "text",
+                      "image",
+                      "choice",
+                      "choices",
+                      "check",
+                      "order",
+                      "numbers"
+                    ]
+                  }
+                }
+              }
+            },
+            "keepState": {
+              "type": "boolean",
+              "description": "生徒ごとのアプリの途中状態を保存するか（第2段階。既定 false）"
+            }
+          }
         }
       }
     },

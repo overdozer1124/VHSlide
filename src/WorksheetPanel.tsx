@@ -1,3 +1,7 @@
+import {
+  mergedFieldMap,
+  type WorksheetMergeInfo,
+} from "./worksheetMerge";
 import { useActivityPanel } from "./ActivitiesPanel";
 import { ActivityStatusChip } from "./ActivityStatusChip";
 import { useEffect, useRef, useState } from "react";
@@ -29,10 +33,13 @@ export function WorksheetPanel({
   host,
   onEmbed,
   onFormSaved,
+  onWorksheetMerged,
 }: {
   host: boolean;
   onEmbed: (sheet: WorksheetView) => void;
   onFormSaved: (draft: FormDraft) => boolean;
+  /** 統合元を指していたスライド上の結びつけを、統合先へ付け替える。 */
+  onWorksheetMerged?: (info: WorksheetMergeInfo) => void;
 }) {
   const ctx = useWorksheets();
   const activity = useActivityPanel();
@@ -171,7 +178,12 @@ export function WorksheetPanel({
     set: (v: string[]) => void,
     key: string,
   ) => set(list.includes(key) ? list.filter((x) => x !== key) : [...list, key]);
-  async function command(path: string, value?: unknown, method = "POST") {
+  async function command(
+    path: string,
+    value?: unknown,
+    method = "POST",
+  ): Promise<{ worksheets: WorksheetView[] } | undefined> {
+    let result: { worksheets: WorksheetView[] } | undefined;
     if (busy || !ctx.enabled) return;
     setBusy(true);
     setError("");
@@ -225,6 +237,7 @@ export function WorksheetPanel({
         setSelectedId(data.worksheets[0]?.id ?? "");
       }
       if (method === "DELETE") setSelectedId("");
+      result = data;
       setMessage(
         path === ""
           ? "下書きを作成しました。クラウドに保存しました。「受付を開始」で公開できます。"
@@ -242,6 +255,7 @@ export function WorksheetPanel({
     } finally {
       if (alive.current) setBusy(false);
     }
+    return result;
   }
   function editField(id: string, patch: Partial<WorksheetField>) {
     setDefinition((d) => ({
@@ -1638,8 +1652,26 @@ export function WorksheetPanel({
                                   (s) => s.id === mergeSourceId,
                                 );
                                 if (source) {
+                                  const target = selected;
+                                  const deckId = ctx.deckId;
                                   void command(`/${selected.id}/merge`, {
                                     sourceId: source.id,
+                                  }).then((data) => {
+                                    const after = data?.worksheets.find(
+                                      (s) => s.id === target.id,
+                                    );
+                                    if (!after || !deckId) return;
+                                    onWorksheetMerged?.({
+                                      deckId,
+                                      sourceId: source.id,
+                                      targetId: target.id,
+                                      fieldMap: mergedFieldMap(
+                                        target,
+                                        source,
+                                        after,
+                                      ),
+                                      fields: after.fields,
+                                    });
                                   });
                                   setMergeSourceId("");
                                 }

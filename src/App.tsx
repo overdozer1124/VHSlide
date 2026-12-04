@@ -14,6 +14,10 @@ import {
   SharedGalleryLaunchButton,
 } from "./ResponseGalleryView";
 import { AnswerProvider } from "./AnswerStore";
+import {
+  rebindMergedWorksheet,
+  type WorksheetMergeInfo,
+} from "./worksheetMerge";
 import { linkSurveyResult, snapshotSurveyResults } from "./surveyResults";
 import { chartColors } from "./chartData";
 import { ActivitiesPanel, ActivityPanelProvider } from "./ActivitiesPanel";
@@ -2752,6 +2756,12 @@ export default function App() {
         )}
       </div>
     ) : null;
+  function rebindMergedSheet(info: WorksheetMergeInfo) {
+    if (cloud.active?.id !== info.deckId || !cloud.isHost) return;
+    const current = latestWorkbook.current;
+    const next = rebindMergedWorksheet(current, info);
+    if (next !== current) commitWorkbook(next, current, true);
+  }
   function syncSavedForm(draft: FormDraft) {
     if (cloud.active?.id !== draft.deckId || !cloud.isHost) return false;
     const current = latestWorkbook.current;
@@ -3293,6 +3303,7 @@ export default function App() {
       (e) =>
         e.worksheet ||
         e.worksheetResult ||
+        !!e.embed?.outputs?.length ||
         e.responseField?.source === "worksheet",
     ),
     presenting: view === "present" || (!cloud.isHost && cloud.follow.active),
@@ -4595,6 +4606,7 @@ export default function App() {
             host={cloud.isHost}
             onEmbed={worksheetProps.onEmbed}
             onFormSaved={syncSavedForm}
+            onWorksheetMerged={rebindMergedSheet}
           />
         }
         thinking={

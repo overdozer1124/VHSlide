@@ -265,6 +265,11 @@ test("host sets an app thumbnail from an image when the app sends none", async (
   // Pick an image in the sidebar editor: it becomes the thumbnail.
   const sidebar = page.locator(".embed-sidebar-editor");
   await expect(sidebar).toBeVisible();
+  // A page that never declares outputs keeps working as before; the
+  // sidebar says it cannot save into answer fields.
+  await expect(sidebar).toContainText(
+    "このアプリは回答欄への保存に対応していません",
+  );
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
     "base64",

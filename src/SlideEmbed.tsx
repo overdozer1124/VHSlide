@@ -6,7 +6,12 @@ import {
 } from "react";
 import { AppWindow, MousePointer2, Move } from "lucide-react";
 import type { Element } from "./model";
-import { embedHostName, isEmbedPoster } from "./embedBinding";
+import {
+  embedHostName,
+  isEmbedPoster,
+  type EmbedOutputDecl,
+} from "./embedBinding";
+import { useEmbedAnswerBridge } from "./useEmbedAnswerBridge";
 
 /**
  * スライドに埋め込んだWebアプリ。
@@ -18,17 +23,22 @@ import { embedHostName, isEmbedPoster } from "./embedBinding";
  *   その画像をサムネイルにする
  * - 撮影画像がまだ無い場合、編集画面で読み込んだタイミングで
  *   アプリ側へ撮影を求める（届いた画像は onPoster で保存される）
+ * - アプリが出力を宣言（hello）すると、先生が結びつけた回答欄へ
+ *   アプリの結果を保存する（useEmbedAnswerBridge、docs/embed-apps.md）。
+ *   編集画面では宣言を onDeclared で要素に控える
  */
 export function SlideEmbed({
   element,
   interactive = false,
   onMoveStart,
   onPoster,
+  onDeclared,
 }: {
   element: Element;
   interactive?: boolean;
   onMoveStart?: (event: PointerEvent<HTMLElement>) => void;
   onPoster?: (image: string) => void;
+  onDeclared?: (declared: EmbedOutputDecl[]) => void;
 }) {
   const [operating, setOperating] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -55,6 +65,16 @@ export function SlideEmbed({
       return false;
     }
   })();
+
+  const bridge = useEmbedAnswerBridge({
+    iframeRef,
+    url,
+    uploaded,
+    embed: element.embed,
+    interactive,
+    editing: !!onMoveStart,
+    onDeclared,
+  });
 
   useEffect(() => {
     if (!interactive || !onPoster || poster || !loaded) return;
@@ -136,6 +156,11 @@ export function SlideEmbed({
         loading="lazy"
         onLoad={() => setLoaded(true)}
       />
+      {bridge.saved && (
+        <span className="slide-embed-saved" role="status">
+          アプリの結果を回答欄に保存しました
+        </span>
+      )}
       {editing && !operating && (
         <>
           <div

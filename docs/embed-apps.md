@@ -1,0 +1,190 @@
+# VHSlide 埋め込みアプリの約束（第1版）
+
+VHSlide のスライドに埋め込んだ Web アプリ（自作の HTML アプリなど）が、生徒の操作の結果を**ワークシートの回答欄**に保存するための約束です。どのアプリ・教科でも同じ約束で使えます。
+
+- 先生は、配置したアプリの「出力」ごとに、保存先の回答欄をサイドバーで選びます。選ばなければ何も保存しません。
+- 生徒はアプリを操作するだけです。結果は結びつけた回答欄に自動で保存され、ふつうの回答と同じように、授業コンソールの回答一覧・集計・CSV・回答スライドの共有・学びの記録に出ます。
+- アプリにできるのは「結びつけられた欄に、操作している生徒本人の値を書く」「本人の保存済みの値を読む」ことだけです。他の欄・他の生徒・他の作品には書けず、読めません。
+
+AI にアプリを作らせるときは、[embed-apps-prompt.md](embed-apps-prompt.md) をそのまま渡せます。
+
+## 1. 橋渡しスクリプトを読み込む
+
+```html
+<script src="https://（VHSlide のアドレス）/v1/embed-bridge.js"></script>
+```
+
+- `VHSlideEmbed` を使うアプリ自身のスクリプトより**前に**読み込みます。
+- 「（VHSlide のアドレス）」は、いつも使っている VHSlide のアドレスです（例：`https://vhslide.example.org`）。VHSlide の「アプリを追加」画面に、そのまま貼れる1行が表示されます。
+- VHSlide の「アプリを追加」から**アップロードした HTML には、自動で入ります**（`<head>` の先頭に入るので、アプリのスクリプトからそのまま使えます。書いてあっても二重には働きません）。
+- 単独で開いたとき（埋め込まれていないとき）も `VHSlideEmbed` は使えますが、何も送りません。アプリはそのまま動きます。
+- 以前の住所 `https://vhslide-textmine.overdozer1124.workers.dev/v1/embed-bridge.js` はサムネイル（画面の撮影）だけに対応した版です。回答欄への保存には、上の VHSlide の住所を使ってください。
+
+スクリプトを読み込んだアプリは、VHSlide に置いたとき自分の画面を撮影して、全体マップのサムネイルにします（以前からの機能）。
+
+## 2. 最小の例
+
+```html
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>ふりかえり</title>
+  </head>
+  <body>
+    <textarea id="memo" rows="4" cols="40"></textarea>
+    <script src="https://（VHSlide のアドレス）/v1/embed-bridge.js"></script>
+    <script>
+      // 1) 出力を宣言する
+      VHSlideEmbed.declare({
+        app: { name: "ふりかえり" },
+        outputs: [{ key: "memo", label: "ふりかえりの文章", type: "text" }],
+      });
+      // 2) 保存済みの値を受け取って画面に戻す
+      VHSlideEmbed.onReady(function (info) {
+        var o = info.outputs.memo;
+        if (o && o.linked && typeof o.value === "string" && !memo.value)
+          memo.value = o.value;
+      });
+      // 3) 入力が変わるたびに送る（1秒ほどまとめて送られる）
+      memo.addEventListener("input", function () {
+        VHSlideEmbed.send("memo", memo.value);
+      });
+    </script>
+  </body>
+</html>
+```
+
+## 3. 値の種類と、結びつけられる回答欄
+
+| 種類 `type` | 送る値                                                      | 結びつけられる欄       | 決まり                                                                                    |
+| ----------- | ----------------------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------- |
+| `text`      | 文字列                                                      | 記述                   | 2000字まで                                                                                |
+| `image`     | `data:image/png;base64,…` または `data:image/jpeg;base64,…` | 画像・手描き、自由入力 | 200万字まで。VHSlide が 16:9 の JPEG に縮小・変換して保存する。空文字 `""` で未回答に戻す |
+| `choice`    | 文字列（欄の選択肢の文言の1つ）                             | 選択（1つ）            | 選択肢に無い文言は保存しない。`null` または `""` で未回答                                 |
+| `choices`   | 文字列の配列                                                | 選択（複数）           | 選択肢に無い文言・重複は保存しない。10個まで                                              |
+| `check`     | `true` / `false`                                            | チェック               |                                                                                           |
+| `order`     | 文字列の配列（欄の選択肢すべてを並べ替えたもの）            | 並べ替え               | 欄の選択肢と同じ集合。`[]` で未回答                                                       |
+| `numbers`   | 整数（または `null`）の配列                                 | レーダーチャート       | 個数は「軸の数×系列の数」、値は欄の最小〜最大の整数。`[]` で未回答                        |
+
+- 種類が合わない欄は、先生のサイドバーの選択肢に出ません。
+- 長すぎる・形の違う値は、**切り詰めずに保存しません**（`error` で知らせます）。
+- 選択肢は文言で送ります。先生が欄の選択肢の文言を変えると、古い文言は保存できなくなります。アプリの選択肢と欄の選択肢の文言をそろえてください。
+- 理由欄（「理由も書く」）には、アプリからは書けません。
+
+## 4. メッセージ
+
+すべてのメッセージは `{ type: "vhslide-embed:…", version: 1, … }` の形で、`window.parent.postMessage` で送られます。橋渡しスクリプトの便利関数（5章）を使えば、直接書く必要はありません。知らない `type` や、新しい `version` のメッセージは無視してください（VHSlide も無視します）。
+
+### 4.1 アプリ → VHSlide
+
+```js
+// 出力の宣言。読み込み後に送る。何度送ってもよい（そのたびに ready が返る）。
+{ type: "vhslide-embed:hello", version: 1,
+  app: { name: "アプリの名前" },                 // 任意。60字まで
+  outputs: [ { key: "summary", label: "まとめ（文章）", type: "text" },
+             { key: "chart",   label: "グラフの画像",   type: "image" } ],
+  wantsState: false }                             // 途中状態の保存（第2段階）を使いたいか
+
+// 結果の送信。入力が変わるたびに送ってよい（同じ key は約1秒まとめて最後の値を保存）。
+{ type: "vhslide-embed:output", version: 1, key: "summary", value: "…" }
+
+// 途中状態の保存（第2段階。いまの版では受け付けない。ready.stateSupported を見る）
+{ type: "vhslide-embed:state-save", version: 1, state: "<文字列。64KBまで>" }
+```
+
+- `key`：英数字・`_`・`-` で 1〜40字。アプリが自由に決めます。1つのアプリで10個まで。
+- `label`：先生のサイドバーに出る名前（60字まで。無ければ `key`）。
+- 宣言の全体は 20,000字まで。形の合わない出力の宣言は外されます。
+
+### 4.2 VHSlide → アプリ
+
+```js
+// hello への返事。結びつけ・受付状態・立場が変わったときにも送られる。
+{ type: "vhslide-embed:ready", version: 1,
+  role: "respondent",          // respondent=回答する生徒 / host=先生の編集・発表 / viewer=それ以外 / reviewer=（第2段階）先生が生徒の状態を見ている
+  readonly: false,             // true のときは入力できない表示にする（第2段階の reviewer で true）
+  // subject: { name: "…" },   // （第2段階）reviewer のときだけ。見ている生徒の表示名
+  writable: true,              // いま保存できるか
+  accepts: ["text","image","choice","choices","check","order","numbers"], // この VHSlide が受け付ける値の種類
+  outputs: {
+    summary: { linked: true, writable: true, fieldKind: "text", value: "…本人の保存済みの値…" },
+    chart:   { linked: false }
+  },
+  stateSupported: false }      // 途中状態の保存が使えるか（第2段階で true になる）
+
+// 保存の結果
+{ type: "vhslide-embed:saved", version: 1, key: "summary" }
+{ type: "vhslide-embed:error", version: 1, key: "summary",
+  reason: "too-long" | "type-mismatch" | "not-writable" | "not-linked" | "rate-limited" | "invalid" }
+```
+
+- `state`（第2段階）：`stateSupported` が `true` で、本人の途中状態が保存されているときだけ入ります（`saveState` で送った文字列）。
+- `outputs[key].value` は、**回答している生徒本人の**保存済みの値です（送るときと同じ形）。先生の画面や未ログインの人には値は入りません。
+- `saved` は「回答欄への保存を受け付けた」という知らせです。サーバーへの送信は、ふつうの回答と同じ自動保存で行われます（通信が切れても、つながったときに送られます）。
+- `hello` を送らないアプリには、VHSlide は何も送りません（今までどおり動きます）。
+
+### 4.3 error の理由
+
+| `reason`        | 意味                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------ |
+| `not-linked`    | その出力に保存先の回答欄が結びつけられていない（宣言していない key、欄が消えた・種類が合わない場合も） |
+| `not-writable`  | いまは保存できない（先生の画面、未ログイン、ワークシートの受付が閉じている など）                      |
+| `type-mismatch` | 値の型が宣言した種類と違う（`text` に数値を送った など）                                               |
+| `invalid`       | 選択肢に無い文言、範囲外の数値、形の違う画像 など                                                      |
+| `too-long`      | 長すぎる・大きすぎる（記述は2000字、画像は変換後に既存の上限に収まらない）                             |
+| `rate-limited`  | 送信が多すぎる（下の上限）                                                                             |
+
+## 5. 橋渡しスクリプトの便利関数
+
+```js
+VHSlideEmbed.declare({ outputs: [...], wantsState: false, app: { name: "…" } });
+VHSlideEmbed.onReady(function (info) { /* info は ready の中身 */ });
+VHSlideEmbed.send("summary", "…");   // 1秒ほどまとめて送る。保存できない・結びつけの無い出力は送らない
+VHSlideEmbed.onSaved(function (msg) { /* msg.key */ });
+VHSlideEmbed.onError(function (msg) { /* msg.key, msg.reason */ });
+VHSlideEmbed.saveState(JSON.stringify(state)); // 第2段階。info.stateSupported が true のときだけ送られる
+VHSlideEmbed.flush();                // まとめている値をすぐ送る
+VHSlideEmbed.info();                 // 最後の ready（まだなら null）
+VHSlideEmbed.embedded;               // 埋め込まれているか
+```
+
+- `declare` は、`ready` が届くまで数回 `hello` を送り直します。
+- `send` は、`ready` が届く前に呼んでもかまいません（届いたあとで送られます）。
+- 生の `postMessage` だけでも同じことができます（4章）。
+
+## 6. 上限と安全
+
+- 同じアプリ・同じ `key` の送信は、約1秒まとめて最後の値だけを保存します。保存は1つのアプリにつき1分あたり40回まで、受け取るメッセージは1分あたり600件までです。
+- VHSlide は、送り主がそのアプリの枠であること（`event.source`）と、送り元の origin（アップロードしたアプリは `"null"`、URL のアプリはその URL の origin）を確かめます。
+- 保存するのは、ログインしている生徒が、いま開いている作品の、受付中のワークシートに回答できるときだけです。先生の編集・発表・プレビュー、サムネイル、回答の共有表示、未ログインの人、受付の閉じたワークシートでは保存しません。
+- 保存は、ふつうの回答と同じ経路で行われ、サーバー（Node・Cloudflare）でも欄の定義に従って検証されます。
+- VHSlide にアップロードしたアプリは、独立した origin（`null`）で動き、VHSlide の画面やログイン情報には触れられません。ブラウザの保存領域（localStorage など）も使えません。
+
+## 7. よくある質問
+
+**保存されません。**
+
+- 先生のサイドバーの「回答欄への保存」で、その出力の保存先を選んでいますか。`ready.outputs[key].linked` が `true` か確かめてください。
+- ワークシートの受付を開始していますか（下書き・受付終了では保存しません）。
+- 選択肢の文言が、欄の選択肢と完全に同じですか。
+- `VHSlideEmbed.onError` で理由を確かめてください。
+
+**先生の画面で操作しても保存されません。**
+先生（作品の持ち主）の編集・発表の画面では保存しません（`role: "host"`）。生徒としてログインした別のブラウザで確かめてください。
+
+**サイドバーに出力が出ません。**
+編集画面でアプリが読み込まれ、`hello` が届くと出ます。アプリを一度表示してください。`hello` を送らないアプリには「このアプリは回答欄への保存に対応していません」と出ます。
+
+**ページを移って戻ったら、入力が消えました。**
+アップロードしたアプリはページを移ると最初から読み込み直されます。`onReady` で `outputs[key].value` を受け取り、画面に戻してください（2章の例）。入力の途中の状態をそのまま残す仕組み（途中状態の保存）は、次の版（第2段階）で追加します。それまでは、ファイルへの保存・読み込みなどの手段も残しておくと安心です。
+
+**途中状態（`saveState`）は使えますか。**
+いまの版では使えません（`ready.stateSupported` が `false`）。次の版で、先生が要素ごとに有効にしたときだけ使えるようになります。その版では、先生が授業コンソールで生徒ごとの途中状態を「見るだけ」で開けるようになり、そのときアプリには `role: "reviewer"`・`readonly: true` が届きます。今から作るアプリは、`readonly` が `true` のとき入力できない表示にしておくと、そのまま使えます。
+
+## 8. 互換のための決まり
+
+- アプリは `ready.accepts` を見て、受け付けられない種類の出力を送らないでください。
+- 新しい値の種類は、3章の表に行を足す形で増やします（`version` は 1 のまま。`accepts` で判断できます）。
+- 新しい機能は新しい `type` で足します。既存の `type` の意味は変えません。
+- 知らない `type`・知らないキー・新しい `version` は無視してください。
