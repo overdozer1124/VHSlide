@@ -107,17 +107,59 @@ export function imageSize(buf) {
 }
 
 const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
-/** Load a figure file (png/jpg/webp/gif, or svg which is rendered) as a data URL with its size. */
+// Slide pictures are illustrations: a slide is 960 px wide, so larger pictures only fill the deck
+// (VHSlide auto-saves the open deck to about 5MB of browser storage). Figures drawn as SVG keep a little
+// more width so their small labels stay sharp on a projector.
+export const IMAGE_LIMITS = { photoMaxWidth: 960, photoQuality: 75, photoMaxBytes: 120 * 1024, svgMaxWidth: 1200, svgQuality: 82 };
+
+/** Re-encode a raster picture as WebP no wider than maxW (keeps transparency). Returns the original if it cannot. */
+async function shrinkRaster(buf, mime, maxW, quality) {
+  const b = await getBrowser();
+  if (b) {
+    const page = await b.newPage();
+    try {
+      const url = await page.evaluate(async ([b64, m, mw, q]) => {
+        const im = new Image(); im.src = `data:${m};base64,${b64}`; await im.decode();
+        const k = Math.min(1, mw / im.naturalWidth);
+        const c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+        const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, c.width, c.height);
+        return c.toDataURL("image/webp", q / 100);
+      }, [buf.toString("base64"), mime, maxW, quality]);
+      return url.startsWith("data:image/webp") ? Buffer.from(url.split(",")[1], "base64") : buf;
+    } finally { await page.close(); }
+  }
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "img-"));
+  const src = path.join(tmp, "in"), out = path.join(tmp, "out.webp");
+  fs.writeFileSync(src, buf);
+  try {
+    execSync(`"${svgPython()}" -c "import sys; from PIL import Image; im=Image.open(sys.argv[1]); mw=int(sys.argv[3]); k=min(1, mw/im.width); im=im.convert('RGBA') if im.mode in ('RGBA','LA','P') else im.convert('RGB'); im=im.resize((max(1,round(im.width*k)), max(1,round(im.height*k))), Image.LANCZOS); im.save(sys.argv[2], 'WEBP', quality=int(sys.argv[4]))" "${src}" "${out}" "${maxW}" "${quality}"`, { stdio: "ignore" });
+    return fs.readFileSync(out);
+  } catch { return buf; } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
+/** Load a figure file (png/jpg/webp/gif, or svg which is rendered) as a data URL with its size.
+ *  Pictures are made light automatically: SVG → WebP at most svgMaxWidth px wide; a raster picture wider than
+ *  photoMaxWidth or heavier than photoMaxBytes → WebP at most photoMaxWidth px wide. GIFs are left as they are. */
 export async function loadImage(path) {
   const ext = path.split(".").pop().toLowerCase();
+  const L = IMAGE_LIMITS;
   if (ext === "svg") {
     const svg = fs.readFileSync(path, "utf8");
-    const png = await svgToPng(svg);
-    const size = imageSize(png);
-    return { src: `data:image/png;base64,${png.toString("base64")}`, w: size.w, h: size.h };
+    const w = Number(/\bwidth=["'](\d+(?:\.\d+)?)/.exec(svg.slice(0, svg.indexOf(">") + 1))?.[1]) || 960;
+    const scale = Math.min(2, L.svgMaxWidth / w);
+    const pic = await svgToPng(svg, { scale, type: "webp", quality: L.svgQuality });
+    // Report the size at scale 2, as before: layout uses it only for the aspect ratio, and rounding a smaller
+    // picture's pixel size would move the figure by a fraction of a pixel (and break parity with build_deck.py).
+    const h = Number(/\bheight=["'](\d+(?:\.\d+)?)/.exec(svg.slice(0, svg.indexOf(">") + 1))?.[1]) || 540;
+    return { src: `data:image/webp;base64,${pic.toString("base64")}`, w: Math.round(w * 2), h: Math.round(h * 2) };
   }
   if (!MIME[ext]) throw Error(`使えない画像形式です: ${path}`);
-  const buf = fs.readFileSync(path);
-  const size = imageSize(buf) ?? { w: 16, h: 9 };
-  return { src: `data:${MIME[ext]};base64,${buf.toString("base64")}`, w: size.w, h: size.h };
+  let buf = fs.readFileSync(path), mime = MIME[ext];
+  const size0 = imageSize(buf) ?? { w: 16, h: 9 };
+  if (ext !== "gif" && (size0.w > L.photoMaxWidth || buf.length > L.photoMaxBytes)) {
+    const small = await shrinkRaster(buf, mime, L.photoMaxWidth, L.photoQuality);
+    if (small.length < buf.length) { buf = small; mime = "image/webp"; }
+  }
+  // The original size gives the aspect ratio (a resized picture's rounded pixel size would shift the layout slightly).
+  return { src: `data:${mime};base64,${buf.toString("base64")}`, w: size0.w, h: size0.h };
 }
