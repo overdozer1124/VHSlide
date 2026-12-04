@@ -291,9 +291,54 @@ def day():
     return svg(W, H, b, "#ffffff")
 
 
+def balance_guide():
+    """食事バランスガイド（教科書p.51の資料の数値をもとに、こまの形を簡単な図で描き直したもの）"""
+    W, H = 960, 520
+    rows = [("主食", "ごはん・パン・めん", "5〜7", "#f2a541"),
+            ("副菜", "野菜・きのこ・いも・海藻料理", "5〜6", "#6db24e"),
+            ("主菜", "肉・魚・卵・大豆料理", "3〜5", "#e2604a")]
+    b = ""
+    # spinning top: three bands + bottom split into milk / fruit
+    top, band = 92, 78
+    cx, half = 260, 200
+    def xw(y):
+        return half * (1 - (y - top) / 380.0)
+    y = top
+    for i, (name, _, n, col) in enumerate(rows):
+        y2 = y + band
+        b += f'<path d="M{cx - xw(y)} {y} L{cx + xw(y)} {y} L{cx + xw(y2)} {y2} L{cx - xw(y2)} {y2} Z" fill="{col}" stroke="#ffffff" stroke-width="4"/>'
+        b += t(cx, y + band / 2 + 10, name, 28, "#ffffff")
+        y = y2
+    y2 = y + band
+    yb = y2 + 34
+    b += f'<path d="M{cx - xw(y)} {y} L{cx} {y} L{cx} {yb} L{cx - xw(y2)} {y2} Z" fill="#8e6bb8" stroke="#ffffff" stroke-width="4"/>'
+    b += f'<path d="M{cx} {y} L{cx + xw(y)} {y} L{cx + xw(y2)} {y2} L{cx} {yb} Z" fill="#3aa3a0" stroke="#ffffff" stroke-width="4"/>'
+    b += t(cx - xw(y) - 6, y + 52, "牛乳・乳製品", 20, "#6a4a98", "end")
+    b += t(cx + xw(y) + 6, y + 52, "果物", 20, "#2a7f7c", "start")
+    # axle (water / tea) and rope (exercise)
+    b += f'<rect x="{cx - 16}" y="30" width="32" height="62" rx="6" fill="#bfe3f2" stroke="#6aa9c9" stroke-width="3"/>'
+    b += t(cx + 30, 56, "水・お茶（こまの軸）", 18, "#3d7fa3", "start")
+    b += f'<path d="M{cx - 150} 74 Q{cx - 60} 40 {cx - 22} 66" fill="none" stroke="#8a6a4a" stroke-width="4" stroke-dasharray="8 6"/>'
+    b += t(cx - 150, 52, "運動（ひも）", 18, "#8a6a4a", "middle")
+    # table on the right
+    x0 = 500
+    b += t(x0, 60, "1日分のめやす", 22, INK, "start")
+    b += t(x0 + 400, 60, "単位：つ（SV）", 16, "#8a6a4a", "end", False)
+    items = rows + [("牛乳・乳製品", "", "2", "#8e6bb8"), ("果物", "", "2", "#3aa3a0")]
+    for i, (name, ex, n, col) in enumerate(items):
+        yy = 82 + i * 80
+        b += f'<rect x="{x0}" y="{yy}" width="400" height="68" rx="12" fill="#fffaf0" stroke="{col}" stroke-width="3"/>'
+        b += f'<rect x="{x0}" y="{yy}" width="96" height="68" rx="12" fill="{col}"/>'
+        b += t(x0 + 48, yy + 46, n, 30 if len(n) < 3 else 26, "#ffffff")
+        b += t(x0 + 112, yy + (30 if ex else 44), name, 22, INK, "start")
+        if ex:
+            b += t(x0 + 112, yy + 56, ex, 16, "#7a5a3a", "start", False)
+    return svg(W, H, b, "#ffffff")
+
+
 if __name__ == "__main__":
     out = {
-        "mat.svg": mat(False), "ichiju.svg": mat(True), "steps.svg": steps(), "day.svg": day(),
+        "mat.svg": mat(False), "ichiju.svg": mat(True), "steps.svg": steps(), "day.svg": day(), "guide.svg": balance_guide(),
         "shusai.svg": gallery(["とんかつ", "さけのムニエル", "ハンバーグ", "スクランブルエッグ", "からあげ", "麻婆豆腐"], "主菜（1群）", RED, 3),
         "shushoku.svg": gallery(["米飯", "ロールパン", "トースト", "ラーメン", "うどん"], "主食（5群）", ORA, 3),
         "issho.svg": gallery(["スパゲッティ\nミートソース", "親子丼", "カレーライス"], "主菜と主食がいっしょの料理", "#b8462a", 3, 200, 180),
