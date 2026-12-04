@@ -17,8 +17,13 @@ import {
   embedHostName,
   normalizeEmbedUrl,
   parseEmbedBinding,
+  type EmbedOutputDecl,
   type EmbedOutputLink,
 } from "./embedBinding";
+import {
+  embedDeclNeedsSetup,
+  fieldForEmbedOutput,
+} from "./embedFieldCreate";
 import { embedTypeFitsField, embedTypeLabel } from "./embedProtocol";
 import { fileToEmbedPoster } from "./embedPoster";
 import {
@@ -876,12 +881,9 @@ export function SurveySidebarEditor({
  */
 export function EmbedSidebarEditor({
   element,
-  otherLinks = [],
   onChange,
 }: {
   element: Element;
-  /** 同じ作品のほかのアプリが使っている結びつけ（1つの欄には1つの出力だけ）。 */
-  otherLinks?: EmbedOutputLink[];
   onChange: (patch: Partial<Element>) => void;
 }) {
   const current = element.embed?.url ?? "";
@@ -1036,26 +1038,22 @@ export function EmbedSidebarEditor({
       <p className="embed-panel-note">
         埋め込みを禁止しているサイトは表示されません。
       </p>
-      <EmbedOutputsEditor
-        element={element}
-        otherLinks={otherLinks}
-        onChange={onChange}
-      />
+      <EmbedOutputsEditor element={element} onChange={onChange} />
     </section>
   );
 }
 
 /**
- * 「回答欄への保存」：アプリが宣言した出力ごとに、保存先の回答欄を選ぶ。
- * 値の種類が合う欄だけを選択肢に出す。選ばなければ何も保存しない。
+ * 「回答欄への保存」：アプリが宣言した出力ごとに、その出力専用の回答欄を
+ * ワークシートへ新規に追加して結びつける。既存の欄から選ぶ方式は、設問の
+ * 回答と混ざって分かりにくいため採らない（ODN 指示 2026-12-04）。
+ * 追加しなければ何も保存しない。作った欄は通常の回答欄として扱われる。
  */
 function EmbedOutputsEditor({
   element,
-  otherLinks,
   onChange,
 }: {
   element: Element;
-  otherLinks: EmbedOutputLink[];
   onChange: (patch: Partial<Element>) => void;
 }) {
   const worksheets = useWorksheets();
@@ -1063,44 +1061,115 @@ function EmbedOutputsEditor({
   const declared = embed.declared ?? [];
   const links = embed.outputs ?? [];
   const deckId = worksheets.deckId;
-  const fieldKey = (l: { worksheetId: string; fieldId: string }) =>
-    `${l.worksheetId}:${l.fieldId}`;
-  const usedElsewhere = new Set(
-    otherLinks.filter((l) => l.deckId === deckId).map(fieldKey),
-  );
+  const [targetId, setTargetId] = useState("");
+  const [busyKey, setBusyKey] = useState("");
+  const [error, setError] = useState("");
+  const target =
+    worksheets.sheets.find((s) => s.id === targetId) ?? worksheets.sheets[0];
   const keys = [
     ...declared.map((d) => d.key),
     ...links.map((l) => l.key).filter((k) => !declared.some((d) => d.key === k)),
   ];
-  function setLink(key: string, choice: string) {
-    const rest = links.filter((l) => l.key !== key);
-    const [worksheetId, fieldId] = choice.split(":");
-    const outputs =
-      choice && deckId
-        ? [...rest, { key, deckId, worksheetId, fieldId }]
-        : rest;
+  const unlinked = declared.filter(
+    (d) => !links.some((l) => l.key === d.key),
+  );
+  function applyLinks(next: EmbedOutputLink[]) {
     const { outputs: _old, ...base } = embed;
-    onChange({ embed: outputs.length ? { ...base, outputs } : base });
+    onChange({ embed: next.length ? { ...base, outputs: next } : base });
+  }
+  function unlink(key: string) {
+    applyLinks(links.filter((l) => l.key !== key));
+  }
+  async function createField(
+    decl: EmbedOutputDecl,
+    base: EmbedOutputLink[],
+  ): Promise<EmbedOutputLink[]> {
+    if (!deckId || !target) return base;
+    const field = fieldForEmbedOutput(decl, target);
+    const data = await api<{ worksheets: WorksheetView[] }>(
+      `/api/decks/${deckId}/worksheets/${target.id}/field`,
+      { method: "POST", body: JSON.stringify({ field }) },
+    );
+    worksheets.update(data.worksheets);
+    return [
+      ...base.filter((l) => l.key !== decl.key),
+      { key: decl.key, deckId, worksheetId: target.id, fieldId: field.id },
+    ];
+  }
+  async function createAndLink(decls: EmbedOutputDecl[]) {
+    if (busyKey || !deckId || !target) return;
+    setBusyKey(decls.length === 1 ? decls[0].key : "all");
+    setError("");
+    try {
+      let next = links;
+      for (const decl of decls) next = await createField(decl, next);
+      applyLinks(next);
+    } catch (e) {
+      setError(
+        e instanceof Error && e.message
+          ? e.message
+          : "回答欄を追加できませんでした。通信状態を確認して、もう一度お試しください。",
+      );
+    } finally {
+      setBusyKey("");
+    }
   }
   return (
     <div className="embed-outputs" aria-label="回答欄への保存">
       <h4>回答欄への保存</h4>
       {!keys.length ? (
         <p className="embed-panel-note">
-          このアプリは回答欄への保存に対応していません。対応したアプリは、スライドで開くと出力（保存できる結果）を知らせてきて、ここで保存先の回答欄を選べるようになります。
+          このアプリは回答欄への保存に対応していません。対応したアプリは、スライドで開くと出力（保存できる結果）を知らせてきて、ここで出力専用の回答欄を追加できるようになります。
           <a href="/v1/embed-apps.md" target="_blank" rel="noreferrer">
             対応アプリの作り方（作者向けの説明）
           </a>
         </p>
       ) : !worksheets.enabled || !deckId ? (
         <p className="embed-panel-note">
-          保存先の回答欄は、クラウドに保存した作品のワークシートから選べます。
+          回答欄の追加は、クラウドに保存した作品で行えます。
         </p>
       ) : (
         <>
           <p className="embed-panel-note">
-            出力ごとに保存先の回答欄を選ぶと、生徒がアプリを操作した結果がその欄に自動で保存されます。選ばなければ保存しません。先生の画面では保存されません。
+            出力ごとに「回答欄を追加して結びつける」を押すと、その出力専用の回答欄がワークシートに新しく作られ、生徒がアプリを操作した結果が自動で保存されます。追加しなければ保存しません。先生の画面では保存されません。
           </p>
+          {unlinked.length > 0 &&
+            (worksheets.sheets.length === 0 ? (
+              <p className="embed-panel-note">
+                ワークシートがまだありません。先にワークシートを作ると、ここから回答欄を追加できます。
+              </p>
+            ) : worksheets.sheets.length > 1 ? (
+              <label className="embed-output-row">
+                <span>追加先のワークシート</span>
+                <select
+                  aria-label="追加先のワークシート"
+                  value={target?.id ?? ""}
+                  onChange={(event) => setTargetId(event.target.value)}
+                >
+                  {worksheets.sheets.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p className="embed-panel-note">
+                追加先のワークシート：{worksheets.sheets[0].title}
+              </p>
+            ))}
+          {unlinked.length >= 2 && target && (
+            <button
+              type="button"
+              className="button outline"
+              disabled={!!busyKey}
+              onClick={() => void createAndLink(unlinked)}
+            >
+              {busyKey === "all"
+                ? "追加しています…"
+                : "未結びつけの出力をすべて追加"}
+            </button>
+          )}
           {keys.map((key) => {
             const decl = declared.find((d) => d.key === key);
             const link = links.find((l) => l.key === key);
@@ -1110,67 +1179,72 @@ function EmbedOutputsEditor({
                 : undefined;
             const field = sheet?.fields.find((f) => f.id === link?.fieldId);
             const missing =
-              !!link && (!decl || !field || !embedTypeFitsField(decl.type, field));
-            const takenHere = new Set(
-              links.filter((l) => l.key !== key).map(fieldKey),
-            );
-            const choices = decl
-              ? worksheets.sheets.flatMap((s) =>
-                  s.fields
-                    .filter(
-                      (f) =>
-                        embedTypeFitsField(decl.type, f) &&
-                        !usedElsewhere.has(`${s.id}:${f.id}`) &&
-                        !takenHere.has(`${s.id}:${f.id}`),
-                    )
-                    .map((f) => ({
-                      value: `${s.id}:${f.id}`,
-                      label: `${s.title}：${f.section ? `${f.section}／` : ""}${f.label}`,
-                    })),
-                )
-              : [];
-            const value = link && !missing ? fieldKey(link) : link ? "missing" : "";
+              !!link &&
+              (!decl || !field || !embedTypeFitsField(decl.type, field));
             const title = decl
               ? `${decl.label}（${embedTypeLabel(decl.type)}）`
               : key;
             return (
-              <label key={key} className="embed-output-row">
+              <div key={key} className="embed-output-row">
                 <span>{title}</span>
-                <select
-                  aria-label={`${title}の保存先`}
-                  value={value}
-                  onChange={(event) =>
-                    setLink(
-                      key,
-                      event.target.value === "missing"
-                        ? ""
-                        : event.target.value,
-                    )
-                  }
-                >
-                  <option value="">保存しない</option>
-                  {value === "missing" && (
-                    <option value="missing">（回答欄が見つかりません）</option>
-                  )}
-                  {choices.map((c) => (
-                    <option key={c.value} value={c.value}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-                {missing && (
-                  <span className="embed-output-missing" role="alert">
-                    回答欄が見つかりません。保存されません。保存先を選び直してください。
-                  </span>
-                )}
-                {decl && !choices.length && !link && (
-                  <span className="embed-panel-note">
-                    この種類に合う回答欄がありません。ワークシートに欄を追加すると選べます。
-                  </span>
-                )}
-              </label>
+                {link && !missing ? (
+                  <>
+                    <span className="embed-output-linked">
+                      保存先：{sheet?.title}／{field?.label}
+                    </span>
+                    <button
+                      type="button"
+                      className="button outline"
+                      onClick={() => unlink(key)}
+                    >
+                      結びつけを外す
+                    </button>
+                  </>
+                ) : link ? (
+                  <>
+                    <span className="embed-output-missing" role="alert">
+                      回答欄が見つかりません。保存されません。
+                    </span>
+                    <button
+                      type="button"
+                      className="button outline"
+                      onClick={() => unlink(key)}
+                    >
+                      結びつけを外す
+                    </button>
+                  </>
+                ) : decl ? (
+                  <>
+                    <button
+                      type="button"
+                      className="button outline"
+                      disabled={!!busyKey || !target}
+                      onClick={() => void createAndLink([decl])}
+                    >
+                      {busyKey === decl.key
+                        ? "追加しています…"
+                        : "回答欄を追加して結びつける"}
+                    </button>
+                    {embedDeclNeedsSetup(decl) && (
+                      <span className="embed-panel-note">
+                        選択肢や項目は仮のものが入ります。アプリが送る内容に合わせて、ワークシートで編集してください。
+                      </span>
+                    )}
+                  </>
+                ) : null}
+              </div>
             );
           })}
+          {links.length > 0 && (
+            <p className="embed-panel-note">
+              結びつけを外しても、作った回答欄はワークシートに残ります（削除はワークシートの編集から行えます）。
+            </p>
+          )}
+          {error && (
+            <p className="embed-output-missing" role="alert">
+              {error}
+            </p>
+          )}
         </>
       )}
       <label className="embed-keep-state">

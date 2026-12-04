@@ -8,7 +8,8 @@ import { blank } from "../../src/model";
 // Saving embedded apps' results into worksheet answers (docs/embed-apps.md),
 // end to end, with the two public sample apps and the first real app
 // (the 献立 calculator). The VHSlide side knows nothing about any of them:
-// each app declares its outputs, the teacher links them in the sidebar.
+// each app declares its outputs, the teacher adds a dedicated field
+// for each in the sidebar.
 
 const origin = "http://127.0.0.1:3187";
 const headers = { Origin: origin };
@@ -147,13 +148,32 @@ async function upload(page: Page, name: string, html: string) {
   expect(response.status()).toBe(201);
 }
 
-/** Link each declared output to a field through the sidebar. */
-async function link(page: Page, links: [string, string][]) {
+/** The worksheet's current fields, as the host sees them. */
+async function sheetFields(page: Page, id: string, sheetId: string) {
+  const data = await (
+    await page.request.get(`/api/decks/${id}/worksheets`)
+  ).json();
+  return (data.worksheets.find((s: { id: string }) => s.id === sheetId)
+    ?.fields ?? []) as {
+    id: string;
+    label: string;
+    kind: string;
+    options?: string[];
+    radar?: unknown;
+  }[];
+}
+
+/** Add a dedicated new field for each declared output via the sidebar. */
+async function createLinks(page: Page, titles: string[]) {
   const sidebar = page.locator(".embed-sidebar-editor");
-  for (const [output, choice] of links) {
-    const select = sidebar.getByLabel(`${output}の保存先`);
-    await expect(select).toBeVisible({ timeout: 20_000 });
-    await select.selectOption({ label: choice });
+  for (const title of titles) {
+    const row = sidebar.locator(".embed-output-row", { hasText: title });
+    const button = row.getByRole("button", {
+      name: "回答欄を追加して結びつける",
+    });
+    await expect(button).toBeVisible({ timeout: 20_000 });
+    await button.click();
+    await expect(row.getByText("保存先：")).toBeVisible({ timeout: 20_000 });
   }
 }
 
@@ -179,39 +199,7 @@ test("sample B (uploaded quiz): choice, choices, order, numbers and check reach 
     page,
     info,
     "quiz",
-    [
-      field({
-        id: "fav",
-        label: "季節",
-        kind: "single",
-        options: ["春", "夏", "秋", "冬"],
-      }),
-      field({
-        id: "fruit",
-        label: "果物",
-        kind: "multiple",
-        options: ["りんご", "みかん", "ぶどう"],
-      }),
-      field({
-        id: "steps",
-        label: "順番",
-        kind: "order",
-        options: ["調べる", "まとめる", "発表する"],
-      }),
-      field({
-        id: "rate",
-        label: "評価",
-        kind: "radar",
-        radar: {
-          axes: ["集中", "協力", "工夫"],
-          series: ["自分"],
-          min: 1,
-          max: 5,
-        },
-      }),
-      field({ id: "done", label: "できた", kind: "checkbox" }),
-      field({ id: "memo", label: "メモ", kind: "text" }),
-    ],
+    [field({ id: "memo", label: "メモ", kind: "text" })],
   );
   try {
     await upload(
@@ -222,26 +210,49 @@ test("sample B (uploaded quiz): choice, choices, order, numbers and check reach 
     await placeListedApp(page, id, "見本B");
 
     // The app declares itself: the declaration is kept with the element,
-    // and each output offers only the fields of a fitting kind.
+    // and each output can add its own dedicated field.
     await expect
       .poll(async () => (await savedEmbed(page, id))?.declared?.length ?? 0, {
         timeout: 30_000,
       })
       .toBe(5);
-    const sidebar = page.locator(".embed-sidebar-editor");
-    const choiceSelect =
-      sidebar.getByLabel("好きな季節（選択肢（1つ））の保存先");
-    await expect(choiceSelect.locator("option")).toHaveText([
-      "保存しない",
-      "アプリの記録：季節",
+    await createLinks(page, [
+      "好きな季節（選択肢（1つ））",
+      "好きな果物（選択肢（複数））",
+      "学習の順番（並べ替え）",
+      "自己評価（数値）",
+      "できた（チェック）",
     ]);
-    await link(page, [
-      ["好きな季節（選択肢（1つ））", "アプリの記録：季節"],
-      ["好きな果物（選択肢（複数））", "アプリの記録：果物"],
-      ["学習の順番（並べ替え）", "アプリの記録：順番"],
-      ["自己評価（数値）", "アプリの記録：評価"],
-      ["できた（チェック）", "アプリの記録：できた"],
-    ]);
+    // Each output got its own new field, shaped by the declaration.
+    const fields = await sheetFields(page, id, sheetId);
+    const byLabel = new Map(fields.map((f) => [f.label, f]));
+    expect(byLabel.get("好きな季節")).toMatchObject({
+      kind: "single",
+      options: ["春", "夏", "秋", "冬"],
+    });
+    expect(byLabel.get("好きな果物")).toMatchObject({
+      kind: "multiple",
+      options: ["りんご", "みかん", "ぶどう"],
+    });
+    expect(byLabel.get("学習の順番")).toMatchObject({
+      kind: "order",
+      options: ["調べる", "まとめる", "発表する"],
+    });
+    expect(byLabel.get("自己評価")).toMatchObject({
+      kind: "radar",
+      radar: {
+        axes: ["集中", "協力", "工夫"],
+        series: ["自分"],
+        min: 1,
+        max: 5,
+      },
+    });
+    expect(byLabel.get("できた")).toMatchObject({ kind: "checkbox" });
+    const fav = byLabel.get("好きな季節")!.id;
+    const fruit = byLabel.get("好きな果物")!.id;
+    const steps = byLabel.get("学習の順番")!.id;
+    const rate = byLabel.get("自己評価")!.id;
+    const done = byLabel.get("できた")!.id;
     await expect
       .poll(async () => (await savedEmbed(page, id))?.outputs?.length ?? 0)
       .toBe(5);
@@ -275,11 +286,11 @@ test("sample B (uploaded quiz): choice, choices, order, numbers and check reach 
         timeout: 30_000,
       })
       .toMatchObject({
-        fav: [1],
-        fruit: [1, 2],
-        steps: [0, 2, 1],
-        rate: [4, 2, 5],
-        done: true,
+        [fav]: [1],
+        [fruit]: [1, 2],
+        [steps]: [0, 2, 1],
+        [rate]: [4, 2, 5],
+        [done]: true,
       });
     // An unlinked text field stays untouched.
     expect((await ownValues(student, id, sheetId)).memo).toBe("");
@@ -289,7 +300,7 @@ test("sample B (uploaded quiz): choice, choices, order, numbers and check reach 
       await (await page.request.get(`/api/decks/${id}/worksheets`)).json()
     ).worksheets.find((s: { id: string }) => s.id === sheetId);
     expect(hostView.results.responses).toHaveLength(1);
-    expect(hostView.results.responses[0].values.fav).toEqual([1]);
+    expect(hostView.results.responses[0].values[fav]).toEqual([1]);
 
     // Reopening the page hands the student's own values back to the app.
     const again = await openAsStudent(student, id);
@@ -308,7 +319,7 @@ test("sample B (uploaded quiz): choice, choices, order, numbers and check reach 
     await expect(closed.locator("#status")).toHaveText("", { timeout: 20_000 });
     await closed.getByLabel("秋").check();
     await student.waitForTimeout(2500);
-    expect((await ownValues(student, id, sheetId)).fav).toEqual([1]);
+    expect((await ownValues(student, id, sheetId))[fav]).toEqual([1]);
   } finally {
     await context.close();
   }
@@ -325,10 +336,7 @@ test("sample A (web app): the summary text and the chart image are saved and the
     page,
     info,
     "chart",
-    [
-      field({ id: "sum", label: "まとめ", kind: "text" }),
-      field({ id: "pic", label: "グラフ", kind: "drawing" }),
-    ],
+    [field({ id: "memo", label: "メモ", kind: "text" })],
   );
   try {
     // Served as an app on another origin, with the bridge loaded from
@@ -366,17 +374,13 @@ test("sample A (web app): the summary text and the chart image are saved and the
       data: { kind: "url", name: "見本A", url: "http://example.com/sample-a" },
     });
     await placeListedApp(page, id, "見本A");
-    await link(page, [
-      ["まとめ（文章）（文章）", "アプリの記録：まとめ"],
-      ["グラフの画像（画像）", "アプリの記録：グラフ"],
-    ]);
-    // A text output is not offered an image field and vice versa.
-    await expect(
-      page
-        .locator(".embed-sidebar-editor")
-        .getByLabel("グラフの画像（画像）の保存先")
-        .locator("option"),
-    ).toHaveText(["保存しない", "アプリの記録：グラフ"]);
+    await createLinks(page, ["まとめ（文章）（文章）", "グラフの画像（画像）"]);
+    const fieldsA = await sheetFields(page, id, sheetId);
+    const byLabelA = new Map(fieldsA.map((f) => [f.label, f]));
+    expect(byLabelA.get("まとめ（文章）")).toMatchObject({ kind: "text" });
+    expect(byLabelA.get("グラフの画像")).toMatchObject({ kind: "free" });
+    const sum = byLabelA.get("まとめ（文章）")!.id;
+    const pic = byLabelA.get("グラフの画像")!.id;
     await expect
       .poll(async () => (await savedEmbed(page, id))?.outputs?.length ?? 0)
       .toBe(2);
@@ -388,12 +392,12 @@ test("sample A (web app): the summary text and the chart image are saved and the
     await app.getByLabel("月の数").fill("3");
     await app.getByLabel("水の数").fill("5");
     await expect
-      .poll(async () => (await ownValues(student, id, sheetId)).sum, {
+      .poll(async () => (await ownValues(student, id, sheetId))[sum], {
         timeout: 30_000,
       })
       .toBe("月：3、火：0、水：5、木：0、金：0（合計 8）");
     await expect
-      .poll(async () => String((await ownValues(student, id, sheetId)).pic), {
+      .poll(async () => String((await ownValues(student, id, sheetId))[pic]), {
         timeout: 30_000,
       })
       .toMatch(/^data:image\/jpeg;base64,\/9j\//);
@@ -419,11 +423,7 @@ test("the 献立 app, adapted from the public spec alone, saves its summary and 
     page,
     info,
     "kondate",
-    [
-      field({ id: "matome", label: "まとめ", kind: "text" }),
-      field({ id: "yuushoku", label: "夕食の献立", kind: "text" }),
-      field({ id: "zu", label: "表とグラフ", kind: "drawing" }),
-    ],
+    [field({ id: "memo", label: "メモ", kind: "text" })],
   );
   try {
     await upload(
@@ -432,11 +432,16 @@ test("the 献立 app, adapted from the public spec alone, saves its summary and 
       read("lessons/katei-kondate/app/kondate-keisan.html"),
     );
     await placeListedApp(page, id, "献立計算");
-    await link(page, [
-      ["まとめ（文章）（文章）", "アプリの記録：まとめ"],
-      ["夕食の献立（文章）", "アプリの記録：夕食の献立"],
-      ["まとめの表とグラフ（画像）（画像）", "アプリの記録：表とグラフ"],
+    await createLinks(page, [
+      "まとめ（文章）（文章）",
+      "夕食の献立（文章）",
+      "まとめの表とグラフ（画像）（画像）",
     ]);
+    const fieldsK = await sheetFields(page, id, sheetId);
+    const byLabelK = new Map(fieldsK.map((f) => [f.label, f]));
+    const matome = byLabelK.get("まとめ（文章）")!.id;
+    const yuushoku = byLabelK.get("夕食の献立")!.id;
+    const zu = byLabelK.get("まとめの表とグラフ（画像）")!.id;
     await expect
       .poll(async () => (await savedEmbed(page, id))?.outputs?.length ?? 0)
       .toBe(3);
@@ -446,19 +451,19 @@ test("the 献立 app, adapted from the public spec alone, saves its summary and 
     await app.getByRole("button", { name: "教科書の例" }).click();
     await expect
       .poll(
-        async () => String((await ownValues(student, id, sheetId)).matome),
+        async () => String((await ownValues(student, id, sheetId))[matome]),
         {
           timeout: 30_000,
         },
       )
       .toContain("【朝食】さけの塩焼き・米飯");
     await expect
-      .poll(async () => String((await ownValues(student, id, sheetId)).zu), {
+      .poll(async () => String((await ownValues(student, id, sheetId))[zu]), {
         timeout: 30_000,
       })
       .toMatch(/^data:image\/jpeg;base64,\/9j\//);
     // Nothing was entered for dinner: that field stays empty.
-    expect((await ownValues(student, id, sheetId)).yuushoku).toBe("");
+    expect((await ownValues(student, id, sheetId))[yuushoku]).toBe("");
   } finally {
     await context.close();
   }

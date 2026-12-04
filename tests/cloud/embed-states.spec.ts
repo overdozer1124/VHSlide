@@ -155,7 +155,7 @@ async function savedEmbed(page: Page, id: string) {
         id: string;
         embed: {
           keepState?: boolean;
-          outputs?: unknown[];
+          outputs?: { key: string; fieldId: string }[];
           declared?: unknown[];
         };
       }
@@ -209,9 +209,13 @@ test("a student's in-progress state comes back, the host views it read-only, and
   try {
     // The host links the summary and turns on keepState in the sidebar.
     const sidebar = page.locator(".embed-sidebar-editor");
-    const summary = sidebar.getByLabel("まとめ（文章）（文章）の保存先");
-    await expect(summary).toBeVisible({ timeout: 20_000 });
-    await summary.selectOption({ label: "アプリの記録：まとめ" });
+    const outputRow = sidebar.locator(".embed-output-row", {
+      hasText: "まとめ（文章）",
+    });
+    const add = outputRow.getByRole("button", { name: "回答欄を追加して結びつける" });
+    await expect(add).toBeVisible({ timeout: 20_000 });
+    await add.click();
+    await expect(outputRow.getByText("保存先：")).toBeVisible({ timeout: 20_000 });
     await sidebar.getByLabel("途中状態を保存する").check();
     await expect
       .poll(async () => (await savedEmbed(page, id))?.embed.keepState, {
@@ -219,6 +223,18 @@ test("a student's in-progress state comes back, the host views it read-only, and
       })
       .toBe(true);
     const element = (await savedEmbed(page, id))!.id;
+    await expect
+      .poll(
+        async () =>
+          (await savedEmbed(page, id))?.embed.outputs?.find(
+            (o) => o.key === "summary",
+          )?.fieldId ?? "",
+        { timeout: 20_000 },
+      )
+      .not.toBe("");
+    const summaryField = (await savedEmbed(page, id))!.embed.outputs!.find(
+      (o) => o.key === "summary",
+    )!.fieldId;
 
     // ① The student sees the notice, works, and the state is stored.
     const app = await openAsStudent(student, id);
@@ -232,7 +248,8 @@ test("a student's in-progress state comes back, the host views it read-only, and
       .toContain(LUNCH);
     await expect
       .poll(
-        async () => String((await ownValues(student, id, sheetId)).matome),
+        async () =>
+          String((await ownValues(student, id, sheetId))[summaryField]),
         {
           timeout: 30_000,
         },

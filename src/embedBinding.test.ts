@@ -211,6 +211,52 @@ describe("app answer links (outputs / declared / keepState)", () => {
       ).not.toThrow();
   });
 
+  it("keeps the declared options and radar shape for new-field creation", () => {
+    const parsed = parseEmbedBinding({
+      url: "https://example.com/app",
+      declared: [
+        {
+          key: "season",
+          label: "好きな季節",
+          type: "choice",
+          options: ["春", "夏", "秋", "冬", "夏", ""],
+        },
+        { key: "one", label: "1つだけ", type: "choices", options: ["甲"] },
+        {
+          key: "rate",
+          label: "自己評価",
+          type: "numbers",
+          axes: ["集中", "協力", "工夫"],
+          series: ["自分"],
+          min: 1,
+          max: 5,
+        },
+        { key: "bad", label: "範囲が逆", type: "numbers", min: 5, max: 5 },
+        { key: "note", label: "メモ", type: "text", options: ["甲", "乙"] },
+      ],
+    });
+    expect(parsed.declared).toEqual([
+      {
+        key: "season",
+        label: "好きな季節",
+        type: "choice",
+        options: ["春", "夏", "秋", "冬"],
+      },
+      { key: "one", label: "1つだけ", type: "choices" },
+      {
+        key: "rate",
+        label: "自己評価",
+        type: "numbers",
+        axes: ["集中", "協力", "工夫"],
+        series: ["自分"],
+        min: 1,
+        max: 5,
+      },
+      { key: "bad", label: "範囲が逆", type: "numbers" },
+      { key: "note", label: "メモ", type: "text" },
+    ]);
+  });
+
   it("caps the number of declarations and links", () => {
     const parsed = parseEmbedBinding({
       url: "https://example.com/app",
