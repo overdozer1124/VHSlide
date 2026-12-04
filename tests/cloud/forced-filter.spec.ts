@@ -33,31 +33,18 @@ test("host enforces assigned slides and later restores all slides", async ({
     await scopeLogin(other, guest);
     await other.goto(`/?room=${id}`);
     await expect(other.locator(".slide-card")).toHaveCount(9);
-    if (
-      !(await page
-        .getByRole("dialog", { name: "ゲストの表示設定" })
-        .isVisible())
-    )
-      await page
-        .getByRole("button", { name: "ゲストの設定", exact: true })
-        .click();
-    // The panel must be truly visible: the header's horizontal
-    // scroll area used to clip it away entirely, which Playwright's
-    // own visibility checks cannot see. Hit-test the select's centre.
-    const panelHit = await page.evaluate(() => {
-      const sel = document.querySelector(
-        'select[aria-label="ゲストの表示範囲"]',
-      );
-      if (!sel) return false;
-      const r = sel.getBoundingClientRect();
-      const hit = document.elementFromPoint(
-        r.left + r.width / 2,
-        r.top + r.height / 2,
-      );
-      return !!hit && (hit === sel || sel.contains(hit));
-    });
-    expect(panelHit).toBe(true);
+    // The guest display policy lives in the teacher console now:
+    // the header carries no guest-settings button.
+    await expect(
+      page.getByRole("button", { name: "ゲストの設定", exact: true }),
+    ).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "授業コンソール", exact: true })
+      .click();
     await page.getByLabel("ゲストの表示範囲").selectOption("assigned");
+    await page
+      .getByRole("button", { name: "閉じる", exact: true })
+      .click();
     await expect(other.locator(".slide-card")).toHaveCount(3);
     await expect(
       other.getByRole("button", { name: "マップをフィルタ", exact: true }),
@@ -77,30 +64,26 @@ test("host enforces assigned slides and later restores all slides", async ({
       })
       .click();
     await expect(page.locator(".slide-card")).toHaveCount(10);
-    if (
-      !(await page
-        .getByRole("dialog", { name: "ゲストの表示設定" })
-        .isVisible())
-    )
-      await page
-        .getByRole("button", { name: "ゲストの設定", exact: true })
-        .click();
+    await page
+      .getByRole("button", { name: "授業コンソール", exact: true })
+      .click();
     await page
       .getByLabel("ゲストのページ追加", { exact: true })
       .selectOption("none");
+    await page
+      .getByRole("button", { name: "閉じる", exact: true })
+      .click();
     await other.locator(".rail-trigger").first().click();
     await expect(other.locator(".row-insert-column").last()).toBeDisabled();
-    if (
-      !(await page
-        .getByRole("dialog", { name: "ゲストの表示設定" })
-        .isVisible())
-    )
-      await page
-        .getByRole("button", { name: "ゲストの設定", exact: true })
-        .click();
+    await page
+      .getByRole("button", { name: "授業コンソール", exact: true })
+      .click();
     await page
       .getByLabel("ゲストのページ追加", { exact: true })
       .selectOption("insert");
+    await page
+      .getByRole("button", { name: "閉じる", exact: true })
+      .click();
     await expect(other.locator(".row-insert-column")).toHaveCount(4);
     await expect(other.locator(".row-insert-column").first()).toBeEnabled();
     await other
@@ -110,17 +93,15 @@ test("host enforces assigned slides and later restores all slides", async ({
       })
       .click();
     await expect(page.locator(".slide-card")).toHaveCount(11);
-    if (
-      !(await page
-        .getByRole("dialog", { name: "ゲストの表示設定" })
-        .isVisible())
-    )
-      await page
-        .getByRole("button", { name: "ゲストの設定", exact: true })
-        .click();
+    await page
+      .getByRole("button", { name: "授業コンソール", exact: true })
+      .click();
     await page
       .getByLabel("ゲストのページ追加", { exact: true })
       .selectOption("append");
+    await page
+      .getByRole("button", { name: "閉じる", exact: true })
+      .click();
 
     await expect(other.locator(".cloud-presence")).toContainText(
       "クラウドに保存済み",
@@ -207,15 +188,13 @@ test("host enforces assigned slides and later restores all slides", async ({
     await expect(styled).toHaveAttribute("stroke-width", "8");
     await expect(styled).toHaveAttribute("stroke-dasharray", "32 24");
     await expect(styled).toHaveAttribute("fill", "#0000ff");
-    if (
-      !(await page
-        .getByRole("dialog", { name: "ゲストの表示設定" })
-        .isVisible())
-    )
-      await page
-        .getByRole("button", { name: "ゲストの設定", exact: true })
-        .click();
+    await page
+      .getByRole("button", { name: "授業コンソール", exact: true })
+      .click();
     await page.getByLabel("ゲストの表示範囲").selectOption("all");
+    await page
+      .getByRole("button", { name: "閉じる", exact: true })
+      .click();
     await other
       .getByRole("button", { name: "全体マップへ", exact: true })
       .click();

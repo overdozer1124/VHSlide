@@ -110,7 +110,6 @@ import { createTable } from "./tableData";
 import { SlideActionDialog } from "./SlideActionDialog";
 import type { SlideAction } from "./SlideActionDialog";
 import { ActionMenu } from "./ActionMenu";
-import { GuestSettings } from "./GuestSettings";
 import { assignedSlides, routeSlides } from "./learningTools";
 import { hostAccess, canEdit } from "./permissions";
 import {
@@ -3559,54 +3558,6 @@ export default function App() {
                       <span>クラウド</span>
                     </button>
                   )}
-                  {cloud.active && cloud.isHost && (
-                    <GuestSettings>
-                      {cloud.active && cloud.isHost && (
-                        <label className="guest-display-policy">
-                          ゲストの表示
-                          <select
-                            aria-label="ゲストの表示範囲"
-                            value={workbook.restrictGuests ? "assigned" : "all"}
-                            onChange={(event) =>
-                              commitWorkbook({
-                                ...latestWorkbook.current,
-                                restrictGuests:
-                                  event.target.value === "assigned",
-                              })
-                            }
-                          >
-                            <option value="all">全員のスライド</option>
-                            <option value="assigned">自分の担当のみ</option>
-                          </select>
-                        </label>
-                      )}
-                      {cloud.active &&
-                        cloud.isHost &&
-                        workbook.restrictGuests && (
-                          <label
-                            className="guest-display-policy guest-add-policy"
-                            title="担当のみ表示中の追加方法。途中挿入はその担当行だけを右へずらします。"
-                          >
-                            追加方法
-                            <select
-                              aria-label="ゲストのページ追加"
-                              value={workbook.guestPageCreation ?? "append"}
-                              onChange={(event) =>
-                                commitWorkbook({
-                                  ...latestWorkbook.current,
-                                  guestPageCreation: event.target.value as
-                                    "none" | "append" | "insert",
-                                })
-                              }
-                            >
-                              <option value="append">末尾のみ</option>
-                              <option value="insert">途中挿入可</option>
-                              <option value="none">追加不可</option>
-                            </select>
-                          </label>
-                        )}
-                    </GuestSettings>
-                  )}
                 </div>
                 <div className="header-pinned">
                   {followControls}
@@ -3926,6 +3877,9 @@ export default function App() {
             initialSlideId={slide.id}
             onOpenRecordSlide={(slideId) =>
               switchWorkspace("editor", slideId)
+            }
+            onGuestPolicy={(patch) =>
+              commitWorkbook({ ...latestWorkbook.current, ...patch })
             }
             onClose={() => setView("map")}
             onOpenGallery={() => setResponseGalleryOpen(true)}
