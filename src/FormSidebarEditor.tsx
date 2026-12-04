@@ -21,6 +21,10 @@ import {
 } from "./embedBinding";
 import { embedTypeFitsField, embedTypeLabel } from "./embedProtocol";
 import { fileToEmbedPoster } from "./embedPoster";
+import {
+  captureEmbedScreenPoster,
+  screenCaptureSupported,
+} from "./embedScreenCapture";
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
@@ -883,6 +887,7 @@ export function EmbedSidebarEditor({
   const current = element.embed?.url ?? "";
   const [url, setUrl] = useState(current);
   const [posterBusy, setPosterBusy] = useState(false);
+  const [captureBusy, setCaptureBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const savedRef = useRef(current);
@@ -958,7 +963,7 @@ export function EmbedSidebarEditor({
           accept="image/*"
           aria-label="サムネイルにする画像"
           hidden
-          disabled={posterBusy}
+          disabled={posterBusy || captureBusy}
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
@@ -975,6 +980,41 @@ export function EmbedSidebarEditor({
           }}
         />
       </label>
+      {screenCaptureSupported() && (
+        <>
+          <button
+            type="button"
+            className="button outline"
+            disabled={posterBusy || captureBusy}
+            onClick={() => {
+              const target = document.querySelector<HTMLElement>(
+                `[data-embed-element="${element.id}"]`,
+              );
+              if (!target) {
+                setError(
+                  "スライド上のアプリが見えていません。アプリのあるページを開いてください。",
+                );
+                return;
+              }
+              setCaptureBusy(true);
+              setError("");
+              setMessage("");
+              void captureEmbedScreenPoster(target)
+                .then((poster) => {
+                  onChange({ embed: { ...element.embed!, poster } });
+                  setMessage("サムネイルを設定しました。");
+                })
+                .catch((e: Error) => setError(e.message))
+                .finally(() => setCaptureBusy(false));
+            }}
+          >
+            {captureBusy ? "撮影しています…" : "現在の画面をサムネイルにする"}
+          </button>
+          <p className="embed-panel-note">
+            アプリを「操作する」状態にして見せたい画面を出してから押してください。画面の共有では「このタブ」を選びます。撮影の間だけ、選択の枠やボタンは隠れます。
+          </p>
+        </>
+      )}
       {element.embed?.poster ? (
         <button
           type="button"

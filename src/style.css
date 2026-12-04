@@ -7879,6 +7879,10 @@ button.console-now:hover {border-color:#b9cf9f;background:#f2f7ec;}
 .slide-embed-operate {position:absolute;right:8px;bottom:8px;display:inline-flex;align-items:center;gap:5px;background:#2f6a45;color:#fff;border:0;font-size:12.5px;padding:6px 10px;border-radius:8px;cursor:pointer;z-index:2;}
 .slide-embed-operate.is-operating {background:#8a5a18;}
 .slide-embed-saved {position:absolute;left:8px;bottom:8px;background:rgba(47,106,69,.94);color:#fff;font-size:12px;padding:4px 9px;border-radius:999px;z-index:2;pointer-events:none;}
+/* While the teacher captures the embed's screen as its thumbnail,
+   editor overlays must not end up in the picture. */
+html.embed-screen-capturing .slide-embed-shield, html.embed-screen-capturing .slide-embed-operate, html.embed-screen-capturing .slide-embed-saved, html.embed-screen-capturing .resize-handle, html.embed-screen-capturing .rotate-handle, html.embed-screen-capturing .edit-drag-handle, html.embed-screen-capturing .element-drag-border, html.embed-screen-capturing .group-selection-box {visibility:hidden;}
+html.embed-screen-capturing .selected-element {outline:none;}
 .embed-outputs {display:flex;flex-direction:column;gap:8px;margin-top:4px;}
 .embed-outputs h4 {margin:0;font-size:13px;}
 .embed-output-row {display:flex;flex-direction:column;gap:3px;font-size:12.5px;}

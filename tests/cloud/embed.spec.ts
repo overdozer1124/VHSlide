@@ -295,6 +295,95 @@ test("host sets an app thumbnail from an image when the app sends none", async (
 
 });
 
+test("host captures the app's current screen as its thumbnail", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  await signIn(page, "embed-capture-host");
+  const created = await page.request.post("/api/decks", {
+    headers,
+    data: { version: 1, title: "アプリの画面撮影", slides: [blank(0, 0)] },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = await created.json();
+
+  await page.route("https://example.com/plain", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: "<!doctype html><html><body><h1>ふつうのページ</h1></body></html>",
+    });
+  });
+
+  // Stand in for the tab-sharing picker: hand back a patterned
+  // canvas stream, so the capture path crops a known frame.
+  await page.addInitScript(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1280;
+    canvas.height = 720;
+    const ctx = canvas.getContext("2d")!;
+    const gradient = ctx.createLinearGradient(0, 0, 1280, 720);
+    gradient.addColorStop(0, "#2f6a45");
+    gradient.addColorStop(1, "#f6a8c6");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 1280, 720);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "64px sans-serif";
+    ctx.fillText("CAPTURE", 120, 200);
+    // Keep repainting so the stream keeps producing frames even
+    // where frame delivery follows paint activity.
+    setInterval(() => {
+      ctx.fillStyle = "#2f6a45";
+      ctx.fillRect(1150, 600, 8, 8);
+    }, 100);
+    Object.defineProperty(navigator.mediaDevices, "getDisplayMedia", {
+      configurable: true,
+      value: async () => canvas.captureStream(10),
+    });
+  });
+
+  await page.goto(`/?room=${id}`);
+  await page.getByRole("button", { name: "フォーム", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "ワークシート", exact: true });
+  await dialog.getByRole("tab", { name: "アプリ" }).click();
+  const appDialog = page.getByRole("dialog", { name: "アプリ", exact: true });
+  await appDialog
+    .getByRole("button", { name: "アプリを追加", exact: true })
+    .click();
+  await appDialog
+    .locator(".embed-mode", { hasText: "Web上のアプリを埋め込む" })
+    .click();
+  await appDialog
+    .getByLabel("アプリのURL", { exact: true })
+    .fill("https://example.com/plain");
+  await appDialog
+    .getByRole("button", { name: "一覧に保存せず配置" })
+    .click();
+  await expect(page.locator(".activity-panel")).toBeHidden();
+  await expect(page.locator(".slide-embed").first()).toBeVisible();
+  expect((await savedEmbed(page, id))?.poster).toBeUndefined();
+
+  const sidebar = page.locator(".embed-sidebar-editor");
+  await expect(sidebar).toBeVisible();
+  await sidebar
+    .getByRole("button", { name: "現在の画面をサムネイルにする", exact: true })
+    .click();
+  await expect
+    .poll(async () => (await savedEmbed(page, id))?.poster ?? "", {
+      timeout: 15_000,
+    })
+    .toMatch(/^data:image\/jpeg;base64,/);
+  await expect(sidebar.locator(".embed-sidebar-poster")).toBeVisible();
+  await expect(sidebar).toContainText("サムネイルを設定しました。");
+
+  // The captured crop becomes the map thumbnail.
+  await page.getByRole("button", { name: "全体マップへ", exact: true }).click();
+  const card = page.locator(".slide-card").first();
+  await expect(
+    card.locator(".slide-embed-placeholder.has-poster img"),
+  ).toBeVisible();
+});
+
 test("uploaded own app gets its thumbnail captured automatically", async ({
   page,
 }, info) => {
