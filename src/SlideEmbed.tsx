@@ -146,7 +146,11 @@ export function SlideEmbed({
   }
   const editing = !!onMoveStart;
   return (
-    <div className="slide-embed" data-slide-embed={interactive}>
+    <div
+      className="slide-embed"
+      data-slide-embed={interactive}
+      data-embed-element={element.id}
+    >
       <iframe
         ref={iframeRef}
         src={url}
