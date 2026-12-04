@@ -9,6 +9,7 @@ import type {
 } from "./learningRecord";
 import type { ThinkingView } from "./thinkingTools";
 import { valueText } from "./ThinkingResults";
+import { EmbedStatesForStudent, type EmbedStateApp } from "./EmbedStateReview";
 
 /** Stage 3a: the learning-record screen. The host picks a student
  * and sees every answer that student gave in this deck, ordered by
@@ -275,8 +276,11 @@ export function LearningRecord({
   onClose,
   onOpenSlide,
   embedded,
+  apps = [],
 }: {
   deckId: string;
+  /** 途中状態の保存を有効にした埋め込みアプリ（先生の画面だけ）。 */
+  apps?: EmbedStateApp[];
   isHost: boolean;
   onClose: () => void;
   onOpenSlide?: (slideId: string) => void;
@@ -489,7 +493,18 @@ export function LearningRecord({
           !error && <p className="record-none">読み込んでいます…</p>
         )
       ) : current ? (
-        <RecordTimeline record={current} />
+        <>
+          {isHost && apps.length > 0 && (
+            <EmbedStatesForStudent
+              key={current.userId}
+              deckId={deckId}
+              apps={apps}
+              respondentId={current.userId}
+              name={current.name}
+            />
+          )}
+          <RecordTimeline record={current} />
+        </>
       ) : (
         !error && <p className="record-none">読み込んでいます…</p>
       )}

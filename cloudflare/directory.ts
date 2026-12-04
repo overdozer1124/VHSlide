@@ -9,6 +9,11 @@ import {
   worksheetCommand,
 } from "../src/worksheets.ts";
 import {
+  EMBED_STATE_SAVES_PER_MINUTE,
+  embedStateCommand,
+  embedStateSchema,
+} from "../src/embedStates.ts";
+import {
   surveySchema,
   surveyList,
   surveyCommand,
@@ -221,6 +226,7 @@ export class Directory extends DurableObject<Env> {
     this.sql.exec(editSlideSchema);
     ensureEditSlideShape((query, ...args) => this.sql.exec(query, ...args));
     this.sql.exec(worksheetSchema);
+    this.sql.exec(embedStateSchema);
     this.sql.exec(webbingSchema);
     this.sql.exec(groupSchema);
     this.sql.exec(thinkingSchema);
@@ -568,6 +574,7 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("DELETE FROM grants WHERE deck=?", id);
       this.sql.exec("DELETE FROM members WHERE deck=?", id);
       this.sql.exec("DELETE FROM join_requests WHERE deck=?", id);
+      this.sql.exec("DELETE FROM embed_states WHERE deck=?", id);
       this.sql.exec("DELETE FROM work_trash WHERE deck=?", id);
       this.sql.exec("DELETE FROM decks WHERE id=?", id);
     });
@@ -2121,6 +2128,34 @@ export class Directory extends DurableObject<Env> {
             };
         }
         return json(out);
+      });
+    }
+    if (extra === "embed-states" || extra?.startsWith("embed-states/")) {
+      // 埋め込みアプリの途中状態（docs/embed-apps.md 第2段階）。Node と同じ規則。
+      const route = /^embed-states(?:\/([^/]+))?$/.exec(extra);
+      insist(route, 404, "見つかりません。");
+      insist(
+        method === "GET" || (method === "POST" && !!route[1]),
+        405,
+        "この操作には対応していません。",
+      );
+      const value = method === "POST" ? await input(request, 600000) : undefined;
+      const respondent = new URL(request.url).searchParams.get("respondent");
+      return this.ctx.storage.transactionSync(() => {
+        const current = this.access(id, user);
+        if (method === "POST")
+          this.rate(`embedstate:${user.id}`, EMBED_STATE_SAVES_PER_MINUTE);
+        return json(
+          embedStateCommand(
+            (query, ...args) => this.sql.exec(query, ...args),
+            id,
+            user.id,
+            current.owner === user.id,
+            method,
+            route[1],
+            { respondent, value },
+          ),
+        );
       });
     }
     if (extra === "worksheets" || extra?.startsWith("worksheets/")) {

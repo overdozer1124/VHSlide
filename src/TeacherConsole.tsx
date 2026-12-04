@@ -1,3 +1,4 @@
+import { keepStateApps } from "./EmbedStateReview";
 import {
   useEffect,
   useRef,
@@ -826,6 +827,7 @@ function ConsoleMain({
             deckId={surveyDeckId}
             isHost
             embedded
+            apps={keepStateApps(workbook)}
             onClose={() => {}}
             onOpenSlide={onOpenRecordSlide}
           />

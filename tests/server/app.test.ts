@@ -1,3 +1,4 @@
+import { exerciseEmbedStates } from "../support/embedStates.ts";
 import { exerciseEmbedAnswers } from "../support/embedAnswers.ts";
 import { exerciseWorksheets } from "../support/worksheets.ts";
 import { exerciseUserApps } from "../support/userApps.ts";
@@ -1737,6 +1738,40 @@ test("embedded apps save into answer fields only through the existing answer pat
     alice,
     bob,
     eve,
+  );
+});
+
+test("embedded apps' in-progress states are per respondent, readable only by them and the host", async () => {
+  const id = await create();
+  await invite(id, bob);
+  const classmate = await signIn("student-951");
+  await invite(id, classmate);
+  const other = await create();
+  await exerciseEmbedStates(request, id, other, alice, bob, classmate, eve);
+  // A permanent deletion removes the deck's states with it.
+  const { DatabaseSync } = await import("node:sqlite");
+  const count = () => {
+    const sql = new DatabaseSync(join(directory, "vhslide.sqlite"));
+    try {
+      return (
+        sql
+          .prepare("SELECT COUNT(*) AS n FROM embed_states WHERE deck=?")
+          .get(id) as { n: number }
+      ).n;
+    } finally {
+      sql.close();
+    }
+  };
+  assert.equal(count(), 1);
+  assert.equal(
+    (await request(`/api/decks/${id}`, "DELETE", undefined, alice)).status,
+    200,
+  );
+  assert.equal(count(), 0);
+  assert.equal(
+    (await request(`/api/decks/${id}/embed-states/app-1`, "GET", undefined, bob))
+      .status,
+    404,
   );
 });
 

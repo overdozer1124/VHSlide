@@ -11,7 +11,10 @@ import {
   isEmbedPoster,
   type EmbedOutputDecl,
 } from "./embedBinding";
-import { useEmbedAnswerBridge } from "./useEmbedAnswerBridge";
+import {
+  useEmbedAnswerBridge,
+  type EmbedReview,
+} from "./useEmbedAnswerBridge";
 
 /**
  * スライドに埋め込んだWebアプリ。
@@ -33,9 +36,12 @@ export function SlideEmbed({
   onMoveStart,
   onPoster,
   onDeclared,
+  review,
 }: {
   element: Element;
   interactive?: boolean;
+  /** 先生が生徒の状態を見るだけで開くとき（授業コンソール）。 */
+  review?: EmbedReview;
   onMoveStart?: (event: PointerEvent<HTMLElement>) => void;
   onPoster?: (image: string) => void;
   onDeclared?: (declared: EmbedOutputDecl[]) => void;
@@ -71,8 +77,10 @@ export function SlideEmbed({
     url,
     uploaded,
     embed: element.embed,
+    elementId: element.id,
     interactive,
     editing: !!onMoveStart,
+    review,
     onDeclared,
   });
 
@@ -160,6 +168,11 @@ export function SlideEmbed({
         loading="lazy"
         onLoad={() => setLoaded(true)}
       />
+      {bridge.keepsState && (
+        <span className="slide-embed-state-note">
+          このアプリの入力は保存され、先生も見ることができます
+        </span>
+      )}
       {bridge.saved && (
         <span className="slide-embed-saved" role="status">
           アプリの結果を回答欄に保存しました

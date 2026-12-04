@@ -41,8 +41,12 @@ export const EMBED_COALESCE_MS = 1000;
 export const EMBED_MESSAGES_PER_MINUTE = 600;
 /** 要素ごとの1分あたりの保存回数の上限（まとめた後の数）。 */
 export const EMBED_SAVES_PER_MINUTE = 40;
-/** 途中状態の上限（第2段階で使う）。 */
+/** 途中状態の上限（UTF-8 のバイト数。サーバーの EMBED_STATE_MAX_BYTES と同じ）。 */
 export const EMBED_STATE_MAX = 65_536;
+/** 途中状態の送信をまとめる時間（最後の値だけをサーバーへ送る）。 */
+export const EMBED_STATE_COALESCE_MS = 2000;
+/** 要素ごとの1分あたりの途中状態の保存回数の上限（まとめた後の数）。 */
+export const EMBED_STATE_SAVES_PER_MINUTE_CLIENT = 30;
 
 export type EmbedRole = "respondent" | "host" | "reviewer" | "viewer";
 export type EmbedErrorReason =
