@@ -17,7 +17,9 @@ import {
   embedHostName,
   normalizeEmbedUrl,
   parseEmbedBinding,
+  type EmbedOutputLink,
 } from "./embedBinding";
+import { embedTypeFitsField, embedTypeLabel } from "./embedProtocol";
 import { fileToEmbedPoster } from "./embedPoster";
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -870,9 +872,12 @@ export function SurveySidebarEditor({
  */
 export function EmbedSidebarEditor({
   element,
+  otherLinks = [],
   onChange,
 }: {
   element: Element;
+  /** 同じ作品のほかのアプリが使っている結びつけ（1つの欄には1つの出力だけ）。 */
+  otherLinks?: EmbedOutputLink[];
   onChange: (patch: Partial<Element>) => void;
 }) {
   const current = element.embed?.url ?? "";
@@ -962,7 +967,7 @@ export function EmbedSidebarEditor({
             setError("");
             void fileToEmbedPoster(file)
               .then((poster) => {
-                onChange({ embed: { url: current, poster } });
+                onChange({ embed: { ...element.embed!, poster } });
                 setMessage("サムネイルを設定しました。");
               })
               .catch((e: Error) => setError(e.message))
@@ -976,7 +981,8 @@ export function EmbedSidebarEditor({
           className="button outline"
           onClick={() => {
             savedRef.current = current;
-            onChange({ embed: { url: current } });
+            const { poster: _poster, ...rest } = element.embed!;
+            onChange({ embed: rest });
             setMessage("サムネイルを消しました。開いたときに撮影し直します。");
           }}
         >
@@ -990,6 +996,143 @@ export function EmbedSidebarEditor({
       <p className="embed-panel-note">
         埋め込みを禁止しているサイトは表示されません。
       </p>
+      <EmbedOutputsEditor
+        element={element}
+        otherLinks={otherLinks}
+        onChange={onChange}
+      />
     </section>
+  );
+}
+
+/**
+ * 「回答欄への保存」：アプリが宣言した出力ごとに、保存先の回答欄を選ぶ。
+ * 値の種類が合う欄だけを選択肢に出す。選ばなければ何も保存しない。
+ */
+function EmbedOutputsEditor({
+  element,
+  otherLinks,
+  onChange,
+}: {
+  element: Element;
+  otherLinks: EmbedOutputLink[];
+  onChange: (patch: Partial<Element>) => void;
+}) {
+  const worksheets = useWorksheets();
+  const embed = element.embed!;
+  const declared = embed.declared ?? [];
+  const links = embed.outputs ?? [];
+  const deckId = worksheets.deckId;
+  const fieldKey = (l: { worksheetId: string; fieldId: string }) =>
+    `${l.worksheetId}:${l.fieldId}`;
+  const usedElsewhere = new Set(
+    otherLinks.filter((l) => l.deckId === deckId).map(fieldKey),
+  );
+  const keys = [
+    ...declared.map((d) => d.key),
+    ...links.map((l) => l.key).filter((k) => !declared.some((d) => d.key === k)),
+  ];
+  function setLink(key: string, choice: string) {
+    const rest = links.filter((l) => l.key !== key);
+    const [worksheetId, fieldId] = choice.split(":");
+    const outputs =
+      choice && deckId
+        ? [...rest, { key, deckId, worksheetId, fieldId }]
+        : rest;
+    const { outputs: _old, ...base } = embed;
+    onChange({ embed: outputs.length ? { ...base, outputs } : base });
+  }
+  return (
+    <div className="embed-outputs" aria-label="回答欄への保存">
+      <h4>回答欄への保存</h4>
+      {!keys.length ? (
+        <p className="embed-panel-note">
+          このアプリは回答欄への保存に対応していません。対応したアプリは、スライドで開くと出力（保存できる結果）を知らせてきて、ここで保存先の回答欄を選べるようになります。
+          <a href="/v1/embed-apps.md" target="_blank" rel="noreferrer">
+            対応アプリの作り方（作者向けの説明）
+          </a>
+        </p>
+      ) : !worksheets.enabled || !deckId ? (
+        <p className="embed-panel-note">
+          保存先の回答欄は、クラウドに保存した作品のワークシートから選べます。
+        </p>
+      ) : (
+        <>
+          <p className="embed-panel-note">
+            出力ごとに保存先の回答欄を選ぶと、生徒がアプリを操作した結果がその欄に自動で保存されます。選ばなければ保存しません。先生の画面では保存されません。
+          </p>
+          {keys.map((key) => {
+            const decl = declared.find((d) => d.key === key);
+            const link = links.find((l) => l.key === key);
+            const sheet =
+              link && link.deckId === deckId
+                ? worksheets.sheets.find((s) => s.id === link.worksheetId)
+                : undefined;
+            const field = sheet?.fields.find((f) => f.id === link?.fieldId);
+            const missing =
+              !!link && (!decl || !field || !embedTypeFitsField(decl.type, field));
+            const takenHere = new Set(
+              links.filter((l) => l.key !== key).map(fieldKey),
+            );
+            const choices = decl
+              ? worksheets.sheets.flatMap((s) =>
+                  s.fields
+                    .filter(
+                      (f) =>
+                        embedTypeFitsField(decl.type, f) &&
+                        !usedElsewhere.has(`${s.id}:${f.id}`) &&
+                        !takenHere.has(`${s.id}:${f.id}`),
+                    )
+                    .map((f) => ({
+                      value: `${s.id}:${f.id}`,
+                      label: `${s.title}：${f.section ? `${f.section}／` : ""}${f.label}`,
+                    })),
+                )
+              : [];
+            const value = link && !missing ? fieldKey(link) : link ? "missing" : "";
+            const title = decl
+              ? `${decl.label}（${embedTypeLabel(decl.type)}）`
+              : key;
+            return (
+              <label key={key} className="embed-output-row">
+                <span>{title}</span>
+                <select
+                  aria-label={`${title}の保存先`}
+                  value={value}
+                  onChange={(event) =>
+                    setLink(
+                      key,
+                      event.target.value === "missing"
+                        ? ""
+                        : event.target.value,
+                    )
+                  }
+                >
+                  <option value="">保存しない</option>
+                  {value === "missing" && (
+                    <option value="missing">（回答欄が見つかりません）</option>
+                  )}
+                  {choices.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                {missing && (
+                  <span className="embed-output-missing" role="alert">
+                    回答欄が見つかりません。保存されません。保存先を選び直してください。
+                  </span>
+                )}
+                {decl && !choices.length && !link && (
+                  <span className="embed-panel-note">
+                    この種類に合う回答欄がありません。ワークシートに欄を追加すると選べます。
+                  </span>
+                )}
+              </label>
+            );
+          })}
+        </>
+      )}
+    </div>
   );
 }

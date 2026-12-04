@@ -1,3 +1,9 @@
+import { embedDoc, embedDocHeaders } from "../src/embedDocs.ts";
+import {
+  EMBED_BRIDGE_PATH,
+  EMBED_BRIDGE_SCRIPT,
+  embedBridgeHeaders,
+} from "../src/embedBridgeScript.ts";
 import {
   galleryCommand,
   ensureEditGallery,
@@ -943,6 +949,18 @@ export function createApplication(options: Options) {
         );
       if (path === "/healthz" && method === "GET")
         return json(res, 200, { ok: true });
+      // The embed bridge for apps hosted elsewhere (docs/embed-apps.md):
+      // the same script the server injects into uploaded apps.
+      if (path === EMBED_BRIDGE_PATH && (method === "GET" || method === "HEAD")) {
+        res.writeHead(200, embedBridgeHeaders);
+        return res.end(method === "HEAD" ? undefined : EMBED_BRIDGE_SCRIPT);
+      }
+      const embedText =
+        method === "GET" || method === "HEAD" ? embedDoc(path, origin) : undefined;
+      if (embedText !== undefined) {
+        res.writeHead(200, embedDocHeaders);
+        return res.end(method === "HEAD" ? undefined : embedText);
+      }
       if (path === "/platform/apply" || path.startsWith("/admin/"))
         throw new HttpError(404, "見つかりません。");
       if (path.startsWith("/api/stage1/") && !stage1On)

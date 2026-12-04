@@ -205,17 +205,26 @@ export function deleteUserApp(
 
 /** 配信側（認証なし・IDのみ）でアップロード済みHTMLを取り出す。無ければ null。 */
 /**
- * Serve-time help for thumbnails: uploaded apps get the snapshot
- * bridge injected just before </body>, so opening the slide in the
- * editor captures the app's top screen as its thumbnail without
- * the author having to include the bridge. Apps that already carry
- * the bridge (or the protocol strings) are served unchanged.
+ * Serve-time help: uploaded apps get the embed bridge injected at the
+ * very start of the document (first thing in <head>), so the slide
+ * thumbnail is captured without the author including the bridge, and
+ * `VHSlideEmbed` (saving results into answer fields, docs/embed-apps.md)
+ * already exists when the app's own scripts run. Apps that already
+ * carry a bridge inline (the protocol strings) are served unchanged;
+ * loading the bridge again from /v1/embed-bridge.js is harmless.
  */
 export function withEmbedBridge(html: string): string {
   if (html.includes("vhslide-embed:request-snapshot")) return html;
   const tag = `<script>${EMBED_BRIDGE_SCRIPT}</script>`;
-  const close = html.toLowerCase().lastIndexOf("</body>");
-  return close >= 0 ? html.slice(0, close) + tag + html.slice(close) : html + tag;
+  const at = (pattern: RegExp) => {
+    const match = pattern.exec(html);
+    return match ? match.index + match[0].length : -1;
+  };
+  let index = at(/<head(?:\s[^>]*)?>/i);
+  if (index < 0) index = at(/<html(?:\s[^>]*)?>/i);
+  if (index < 0) index = at(/<!doctype[^>]*>/i);
+  if (index < 0) index = 0;
+  return html.slice(0, index) + tag + html.slice(index);
 }
 
 export function readUserAppHtml(sql: HistorySQL, id: string): string | null {

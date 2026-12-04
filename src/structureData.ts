@@ -169,11 +169,18 @@ export function removeObjects(all: Element[], ids: string[]) {
     );
 }
 /** Clone an object set as a graph: references outside the copied set are detached. */
+/**
+ * Copies of elements with fresh ids. Embedded apps lose their answer
+ * links (embed.outputs) in a copy, so two apps never write into the
+ * same answer field; their declared outputs stay. Imports of another
+ * work's JSON keep them (keepEmbedLinks), to be re-pointed by adoption.
+ */
 export function copyElements(
   all: Element[],
   ids: string[],
   id: () => string,
   slides = new Map<string, string>(),
+  keepEmbedLinks = false,
 ) {
   const chosen = new Set(ids),
     source = resolveConnections(all).filter((e) => chosen.has(e.id)),
@@ -203,10 +210,15 @@ export function copyElements(
         ...structuredClone(e.chart),
         series: e.chart.series.map((p) => ({ ...p, id: id() })),
       };
+    if (next.embed?.outputs && !keepEmbedLinks) delete next.embed.outputs;
     return next;
   });
 }
-export function copyPages(source: Slide[], id: () => string) {
+export function copyPages(
+  source: Slide[],
+  id: () => string,
+  keepEmbedLinks = false,
+) {
   const slides = new Map(source.map((s) => [s.id, id()]));
   return source.map((s) => ({
     ...structuredClone(s),
@@ -216,6 +228,7 @@ export function copyPages(source: Slide[], id: () => string) {
       s.elements.map((e) => e.id),
       id,
       slides,
+      keepEmbedLinks,
     ),
   }));
 }

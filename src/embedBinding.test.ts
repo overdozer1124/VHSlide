@@ -5,6 +5,7 @@ import {
   normalizeEmbedUrl,
   parseEmbedBinding,
 } from "./embedBinding";
+import { copyElements } from "./structureData";
 
 const TINY_JPEG = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
 import { blank, parseDeck, serializeDeck, type Element } from "./model";
@@ -132,5 +133,136 @@ describe("embed elements in a deck", () => {
     expect(() =>
       parseDeck(JSON.stringify(deckWith(element))),
     ).toThrow();
+  });
+});
+
+describe("app answer links (outputs / declared / keepState)", () => {
+  const DECK = "123e4567-e89b-42d3-a456-426614174000";
+  const SHEET = "123e4567-e89b-42d3-a456-426614174001";
+  const link = { key: "summary", deckId: DECK, worksheetId: SHEET, fieldId: "f1" };
+  const decl = { key: "summary", label: "まとめ", type: "text" };
+  const base = {
+    id: "embed-1",
+    type: "shape",
+    shape: "rounded",
+    x: 10,
+    y: 10,
+    w: 400,
+    h: 300,
+    fill: "#ffffff",
+    stroke: "#587d59",
+    color: "#173d38",
+    fontSize: 20,
+    text: "アプリ",
+  };
+  const deckWith = (embed: unknown) => {
+    const slide = blank(0, 0);
+    slide.elements = [{ ...base, embed } as unknown as Element];
+    return JSON.stringify({ version: 1, title: "授業", slides: [slide] });
+  };
+
+  it("keeps valid links, declarations and keepState through a round trip", () => {
+    const embed = {
+      url: "https://example.com/app",
+      outputs: [link],
+      declared: [decl],
+      keepState: true,
+    };
+    const parsed = parseDeck(deckWith(embed));
+    expect(parsed.slides[0].elements[0].embed).toEqual({
+      ...embed,
+      url: "https://example.com/app",
+    });
+    expect(
+      parseDeck(serializeDeck(parsed)).slides[0].elements[0].embed,
+    ).toEqual(parsed.slides[0].elements[0].embed);
+  });
+
+  it("ignores malformed links instead of rejecting the work", () => {
+    const parsed = parseEmbedBinding({
+      url: "https://example.com/app",
+      outputs: [
+        link,
+        { ...link, key: "bad key!" },
+        { ...link, key: "x", deckId: "not-a-uuid" },
+        { ...link, key: "y", fieldId: "" },
+        // a second output into the same field is dropped
+        { ...link, key: "other" },
+        null,
+        "junk",
+      ],
+      declared: [
+        decl,
+        { key: "summary", label: "重複", type: "text" },
+        { key: "z", label: "x", type: "video" },
+        { key: "nolabel", type: "image" },
+      ],
+      keepState: "yes",
+    });
+    expect(parsed.outputs).toEqual([link]);
+    expect(parsed.declared).toEqual([
+      decl,
+      { key: "nolabel", label: "nolabel", type: "image" },
+    ]);
+    expect(parsed.keepState).toBeUndefined();
+    for (const junk of [{ a: 1 }, "x", 3, null])
+      expect(() =>
+        parseDeck(deckWith({ url: "https://example.com/app", outputs: junk, declared: junk })),
+      ).not.toThrow();
+  });
+
+  it("caps the number of declarations and links", () => {
+    const parsed = parseEmbedBinding({
+      url: "https://example.com/app",
+      declared: Array.from({ length: 30 }, (_, i) => ({
+        key: `k${i}`,
+        label: `出力${i}`,
+        type: "text",
+      })),
+      outputs: Array.from({ length: 40 }, (_, i) => ({
+        ...link,
+        key: `k${i}`,
+        fieldId: `f${i}`,
+      })),
+    });
+    expect(parsed.declared).toHaveLength(10);
+    expect(parsed.outputs).toHaveLength(20);
+  });
+
+  it("an older VHSlide that only reads url/poster still opens a new work", () => {
+    // The 0.181.0 parser, verbatim in behaviour: takes url and poster only.
+    const oldParse = (value: { url: string; poster?: string }) => ({
+      url: normalizeEmbedUrl(value.url),
+      ...(value.poster !== undefined ? { poster: value.poster } : {}),
+    });
+    expect(
+      oldParse({
+        url: "https://example.com/app",
+        outputs: [link],
+        declared: [decl],
+        keepState: true,
+      } as never),
+    ).toEqual({ url: "https://example.com/app" });
+  });
+
+  it("drops links from a copy but keeps them for an import", () => {
+    const element = {
+      ...base,
+      embed: { url: "https://example.com/app", outputs: [link], declared: [decl] },
+    } as unknown as Element;
+    const [copy] = copyElements([element], [element.id], () => "new-id");
+    expect(copy.embed).toEqual({
+      url: "https://example.com/app",
+      declared: [decl],
+    });
+    expect(element.embed?.outputs).toEqual([link]);
+    const [kept] = copyElements(
+      [element],
+      [element.id],
+      () => "new-id",
+      new Map(),
+      true,
+    );
+    expect(kept.embed?.outputs).toEqual([link]);
   });
 });

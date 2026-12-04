@@ -152,15 +152,28 @@ describe("user apps", () => {
 
   it("injects the snapshot bridge into uploaded apps at serve time", () => {
     const served = withEmbedBridge(HTML);
-    // The bridge lands just before </body> and speaks the protocol.
+    // The bridge speaks the protocol and lands before any of the app's
+    // own markup and scripts, so VHSlideEmbed exists when they run.
     expect(served).toContain("vhslide-embed:request-snapshot");
+    expect(served).toContain("VHSlideEmbed");
     expect(served.indexOf("vhslide-embed:request-snapshot")).toBeLessThan(
-      served.toLowerCase().lastIndexOf("</body>"),
+      served.indexOf("<h1>テスト</h1>"),
     );
     expect(served).toContain("<h1>テスト</h1>");
-    // No closing body: appended at the end instead.
-    expect(withEmbedBridge("<p>だけ</p>")).toContain(
-      "vhslide-embed:request-snapshot",
+    // Without <head>, after <html> or the doctype; otherwise first.
+    expect(
+      withEmbedBridge("<!doctype html><p>だけ</p>").startsWith(
+        "<!doctype html><script>",
+      ),
+    ).toBe(true);
+    expect(
+      withEmbedBridge('<html lang="ja"><body></body></html>').startsWith(
+        '<html lang="ja"><script>',
+      ),
+    ).toBe(true);
+    expect(withEmbedBridge("<p>だけ</p>").startsWith("<script>")).toBe(true);
+    expect(withEmbedBridge("<HEAD><title>x</title></HEAD>")).toMatch(
+      /^<HEAD><script>/,
     );
     // An app that already carries the bridge is served unchanged.
     const own = "<html><body><script>/* vhslide-embed:request-snapshot */</script></body></html>";

@@ -371,13 +371,35 @@ export function EmbedPanel({
                 <details className="embed-bridge-help">
                   <summary>自分のアプリのサムネイルを出すには</summary>
                   <p>
-                    自作アプリに次の1行を入れると、配置したときにアプリが自分の画面を撮影して渡し、全体マップのサムネイルにその画像が出るようになります（サムネイル表示でアプリ本体は読み込まれません）。アップロードするHTMLにも入れられます。
+                    自作アプリに次の1行を入れると、配置したときにアプリが自分の画面を撮影して渡し、全体マップのサムネイルにその画像が出るようになります（サムネイル表示でアプリ本体は読み込まれません）。ここからアップロードしたHTMLには自動で入ります。
+                  </p>
+                  <code>{`<script src="${location.origin}/v1/embed-bridge.js"></script>`}</code>
+                </details>
+                <details className="embed-bridge-help">
+                  <summary>アプリの結果を回答欄に保存するには</summary>
+                  <p>
+                    上の1行を入れたアプリで、保存できる結果（出力）を宣言し、結果が変わるたびに送ります。配置したあと、右のサイドバーの「回答欄への保存」で、出力ごとに保存先の回答欄を選ぶと、生徒がアプリを操作した結果がその欄に自動で保存されます。先生の画面では保存されません。
                   </p>
                   <code>
-                    {
-                      '<script src="https://vhslide-textmine.overdozer1124.workers.dev/v1/embed-bridge.js"></script>'
-                    }
+                    {`VHSlideEmbed.declare({ outputs: [
+  { key: "summary", label: "まとめ", type: "text" } ] });
+VHSlideEmbed.send("summary", "（アプリの結果）");`}
                   </code>
+                  <p>
+                    送れる値の種類：文章（text）・画像（image）・選択肢（choice／choices）・チェック（check）・並べ替え（order）・数値（numbers）。詳しくは
+                    <a href="/v1/embed-apps.md" target="_blank" rel="noreferrer">
+                      作者向けの説明
+                    </a>
+                    を、AI にアプリを作らせるときは
+                    <a
+                      href="/v1/embed-apps-prompt.md"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      AI に渡す指示文
+                    </a>
+                    を使ってください。
+                  </p>
                 </details>
               </>
             ) : (

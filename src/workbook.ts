@@ -250,7 +250,7 @@ export function appendJsonRows(
       if (columnLabels[key] === undefined) columnLabels[key] = value;
     offset += rows;
   }
-  const copies = copyPages(imported.slides, uid);
+  const copies = copyPages(imported.slides, uid, true);
   const slideIds = new Map(imported.slides.map((s, i) => [s.id, copies[i].id]));
   const slides = copies.map((slide, i) => ({
     ...slide,

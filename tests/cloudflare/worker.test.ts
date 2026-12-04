@@ -1,3 +1,4 @@
+import { exerciseEmbedAnswers } from "../support/embedAnswers.ts";
 import { exerciseWorksheets } from "../support/worksheets.ts";
 import { exerciseUserApps } from "../support/userApps.ts";
 import { exerciseWorksheetMerge } from "../support/worksheetMerge.ts";
@@ -1746,6 +1747,34 @@ test("user apps register, upload, serve isolated and stay per-account", async ()
   const appsOwner = await login("apps-owner");
   const appsOther = await login("apps-other");
   await exerciseUserApps(request, appsOwner, appsOther);
+});
+
+test("embedded apps save into answer fields only through the existing answer path; bridge and docs are served", async () => {
+  // Fresh identities, like the merge exercise: the shared worksheet
+  // rate budget is consumed by the exercises before this one.
+  const appOwner = await login("embed-owner");
+  const appStudent = await login("embed-student");
+  const appStranger = await login("embed-stranger");
+  const id = await create(sample(), appOwner);
+  const inviteResponse = await request(
+    `/api/decks/${id}/invite`,
+    "POST",
+    undefined,
+    appOwner,
+  );
+  assert.equal(inviteResponse.status, 200);
+  const token = new URL(((await inviteResponse.json()) as { url: string }).url)
+    .searchParams.get("join");
+  await acceptAndApprove(request, id, token, appStudent, appOwner);
+  await exerciseEmbedAnswers(
+    request,
+    (path, method = "GET") => mf.dispatchFetch(origin + path, { method }),
+    origin,
+    id,
+    appOwner,
+    appStudent,
+    appStranger,
+  );
 });
 
 test("worksheet copy and merge move fields and answers between sheets", async () => {

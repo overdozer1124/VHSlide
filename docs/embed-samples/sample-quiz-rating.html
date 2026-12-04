@@ -1,0 +1,144 @@
+<!doctype html>
+<!--
+  VHSlide 埋め込みアプリの見本B：クイズと自己評価（choice / choices / check / order / numbers）
+  - 回答欄の選択肢は、アプリの選択肢と同じ文言にしてください：
+      favorite（選択・1つ）: 春 / 夏 / 秋 / 冬
+      foods（選択・複数）  : りんご / みかん / ぶどう
+      steps（並べ替え）     : 調べる / まとめる / 発表する
+      rating（レーダー）    : 軸 3つ（集中・協力・工夫）× 系列 1つ、1〜5
+      done（チェック）
+  - 本人の保存済みの値を ready で受け取って画面を戻す。readonly のときは操作できない表示にする。
+  VHSlide の「アプリを追加」からアップロードすると、橋渡しスクリプトは自動で入ります。
+  別の場所に置くときは、アプリのスクリプトより前に次の1行を入れてください。
+    <script src="https://（VHSlide のアドレス）/v1/embed-bridge.js"></script>
+  仕様: VHSlide の /v1/embed-apps.md
+-->
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>見本B クイズと自己評価</title>
+    <style>
+      body { margin: 0; font-family: sans-serif; color: #1d3530; background: #fffdf7; font-size: 15px; }
+      h1 { font-size: 18px; margin: 0; padding: 10px 14px; background: #8a5a18; color: #fff; }
+      fieldset { border: 1px solid #d8c7a5; margin: 8px 12px; padding: 6px 10px; }
+      legend { font-weight: bold; }
+      ol { margin: 4px 0; padding-left: 22px; }
+      li button { margin-left: 6px; }
+      #status { font-size: 13px; color: #6b5a33; padding: 0 14px 10px; min-height: 1em; }
+    </style>
+  </head>
+  <body>
+    <h1>クイズと自己評価</h1>
+    <fieldset id="q1"><legend>いちばん好きな季節</legend></fieldset>
+    <fieldset id="q2"><legend>好きな果物（いくつでも）</legend></fieldset>
+    <fieldset id="q3"><legend>学習の順番（▲で上へ）</legend><ol id="order"></ol></fieldset>
+    <fieldset id="q4"><legend>自己評価（1〜5）</legend></fieldset>
+    <fieldset><legend>確認</legend><label><input type="checkbox" id="done" /> できた</label></fieldset>
+    <p id="status" role="status"></p>
+    <script>
+      var SEASONS = ["春", "夏", "秋", "冬"];
+      var FOODS = ["りんご", "みかん", "ぶどう"];
+      var STEPS = ["調べる", "まとめる", "発表する"];
+      var AXES = ["集中", "協力", "工夫"];
+      var order = STEPS.slice();
+      var ordered = false;
+      var statusLine = document.getElementById("status");
+
+      function add(parent, html) {
+        var span = document.createElement("label");
+        span.style.marginRight = "12px";
+        span.innerHTML = html;
+        parent.appendChild(span);
+        return span.querySelector("input,select");
+      }
+      var seasonInputs = SEASONS.map(function (s) {
+        return add(document.getElementById("q1"), '<input type="radio" name="season" value="' + s + '"> ' + s);
+      });
+      var foodInputs = FOODS.map(function (f) {
+        return add(document.getElementById("q2"), '<input type="checkbox" value="' + f + '"> ' + f);
+      });
+      var ratingInputs = AXES.map(function (a) {
+        var sel = add(document.getElementById("q4"), a + ' <select aria-label="' + a + '"><option value="">-</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>');
+        return sel;
+      });
+      var done = document.getElementById("done");
+      var list = document.getElementById("order");
+      function renderOrder() {
+        list.innerHTML = "";
+        order.forEach(function (step, i) {
+          var li = document.createElement("li");
+          li.textContent = step;
+          if (i > 0) {
+            var up = document.createElement("button");
+            up.type = "button";
+            up.textContent = "▲";
+            up.setAttribute("aria-label", step + "を上へ");
+            up.addEventListener("click", function () {
+              order.splice(i, 1);
+              order.splice(i - 1, 0, step);
+              ordered = true;
+              renderOrder();
+              sendAll();
+            });
+            li.appendChild(up);
+          }
+          list.appendChild(li);
+        });
+      }
+      renderOrder();
+
+      function sendAll() {
+        var season = seasonInputs.filter(function (i) { return i.checked; })[0];
+        VHSlideEmbed.send("favorite", season ? season.value : null);
+        VHSlideEmbed.send("foods", foodInputs.filter(function (i) { return i.checked; }).map(function (i) { return i.value; }));
+        VHSlideEmbed.send("steps", ordered ? order.slice() : []);
+        var ratings = ratingInputs.map(function (s) { return s.value ? Number(s.value) : null; });
+        VHSlideEmbed.send("rating", ratings.every(function (n) { return n === null; }) ? [] : ratings);
+        VHSlideEmbed.send("done", done.checked);
+      }
+      [].concat(seasonInputs, foodInputs, ratingInputs, [done]).forEach(function (el) {
+        el.addEventListener("change", sendAll);
+      });
+
+      VHSlideEmbed.declare({
+        app: { name: "見本B クイズと自己評価" },
+        outputs: [
+          { key: "favorite", label: "好きな季節", type: "choice" },
+          { key: "foods", label: "好きな果物", type: "choices" },
+          { key: "steps", label: "学習の順番", type: "order" },
+          { key: "rating", label: "自己評価", type: "numbers" },
+          { key: "done", label: "できた", type: "check" },
+        ],
+      });
+      var restored = false;
+      VHSlideEmbed.onReady(function (info) {
+        var o = info.outputs || {};
+        // 保存先が結びつき、値が届いたときに1回だけ戻す（入力中の内容を消さない）
+        var linked = Object.keys(o).some(function (k) { return o[k] && o[k].linked; });
+        if (!restored && linked) {
+          restored = true;
+          if (o.favorite && typeof o.favorite.value === "string")
+            seasonInputs.forEach(function (i) { i.checked = i.value === o.favorite.value; });
+          if (o.foods && Array.isArray(o.foods.value))
+            foodInputs.forEach(function (i) { i.checked = o.foods.value.indexOf(i.value) >= 0; });
+          if (o.steps && Array.isArray(o.steps.value) && o.steps.value.length === STEPS.length) {
+            order = o.steps.value.slice();
+            ordered = true;
+            renderOrder();
+          }
+          if (o.rating && Array.isArray(o.rating.value) && o.rating.value.length === AXES.length)
+            ratingInputs.forEach(function (s, i) { s.value = o.rating.value[i] === null ? "" : String(o.rating.value[i]); });
+          if (o.done && typeof o.done.value === "boolean") done.checked = o.done.value;
+        }
+        var lock = info.readonly === true;
+        document.querySelectorAll("input,select,button").forEach(function (el) { el.disabled = lock; });
+        statusLine.textContent = info.writable ? "選んだ内容は回答欄に自動で保存されます。" : "";
+      });
+      VHSlideEmbed.onError(function (m) {
+        if (m.reason !== "not-linked" && m.reason !== "not-writable")
+          statusLine.textContent = "保存できませんでした（" + m.key + "：" + m.reason + "）";
+      });
+    </script>
+  </body>
+</html>

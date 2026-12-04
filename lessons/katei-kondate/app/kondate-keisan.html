@@ -76,6 +76,8 @@ tfoot td.tgt{color:var(--sub);font-size:12px;font-weight:400;background:#fff7ea}
 #dlg .btns{display:flex;gap:8px;justify-content:flex-end}
 #toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:var(--ink);color:#fff;font-size:13px;padding:6px 14px;border-radius:999px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:6}
 #toast.on{opacity:.92}
+#viewTag { background: #8a5a18; color: #fff; font-size: 14px; font-weight: bold; padding: 4px 10px; }
+body.view-only #bar .tool { display: none; }
 </style>
 </head>
 <body>
@@ -466,6 +468,100 @@ tfoot td.tgt{color:var(--sub);font-size:12px;font-weight:400;background:#fff7ea}
     };
     rd.readAsText(f);
   });
+
+  // ---------- VHSlide の回答欄への保存（VHSlide の /v1/embed-apps.md の約束どおり） ----------
+  // 橋渡しスクリプト（VHSlideEmbed）は、VHSlide にアップロードすると自動で入る。
+  // 入っていないとき（このファイルを直接開いたときなど）は何もしない。
+  var embed = window.VHSlideEmbed;
+  var info = null, viewOnly = false;
+  function clip(t, max) { return t.length > max ? t.slice(0, max - 1) + "…" : t; }
+  function targetText() {
+    if (!targetSet()) return "";
+    var A = S.target.map(num), B = add(mealTotals("asa"), mealTotals("hiru"));
+    return "Ⓒ 夕食の目標量（g）：" + GROUPS.map(function (g, k) { return g.n + " " + fmt(Math.max(0, A[k] - B[k])); }).join("　");
+  }
+  function dinnerText() {
+    var rows = S.meals.yuu.filter(function (r) { return has(r.food) || has(r.dish); });
+    if (!rows.length) return "";
+    var lines = [], dish = "";
+    rows.forEach(function (r) {
+      if (has(r.dish)) dish = r.dish.trim();
+      lines.push((dish ? dish + "：" : "") + (r.food.trim() || "（材料なし）") + (has(r.amt) ? " " + fmt(num(r.amt)) + "g" : ""));
+    });
+    lines.push("合計（g）：" + GROUPS.map(function (g, k) { return g.n + " " + fmt(mealTotals("yuu")[k]); }).join("　"));
+    return lines.join("\n");
+  }
+  function chartImage() { // まとめタブの表とグラフを1枚の画像にする
+    var A = S.target.map(num), asa = mealTotals("asa"), hiru = mealTotals("hiru");
+    var B = add(asa, hiru), day = add(add(B, mealTotals("yuu")), mealTotals("kan"));
+    var C = A.map(function (v, k) { return Math.max(0, v - B[k]); }), tset = targetSet();
+    var cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    var x = cv.getContext("2d"), colors = ["#e57368", "#e8916f", "#6bab5f", "#9cc25a", "#f0a64a", "#e5c04a"];
+    x.fillStyle = "#ffffff"; x.fillRect(0, 0, W, H);
+    x.fillStyle = "#1d3530"; x.font = "bold 18px sans-serif"; x.fillText("1日の献立 食品群計算（まとめ）", 16, 28);
+    var rows = [["Ⓐ 1日の目安", A, tset], ["Ⓑ 朝食＋昼食", B, true], ["Ⓒ 夕食の目標量", C, tset], ["1日の合計", day, true]];
+    x.font = "14px sans-serif";
+    GROUPS.forEach(function (g, k) { x.fillStyle = colors[k]; x.fillRect(150 + k * 50, 44, 46, 22); x.fillStyle = "#fff"; x.fillText(g.n, 158 + k * 50, 60); });
+    rows.forEach(function (r, i) {
+      var y = 90 + i * 30; x.fillStyle = "#1d3530"; x.fillText(r[0], 12, y);
+      r[1].forEach(function (v, k) { x.fillText(r[2] ? fmt(v) : "—", 156 + k * 50, y); });
+    });
+    var top = 230; x.fillText("1日の合計と目安（黒い線が目安）", 470, 60);
+    GROUPS.forEach(function (g, k) {
+      var y = 76 + k * 34, pct = A[k] > 0 ? Math.min(day[k] / A[k], 1.5) / 1.5 : 0;
+      x.fillStyle = colors[k]; x.fillRect(470, y, 40, 24); x.fillStyle = "#fff"; x.fillText(g.n, 476, y + 17);
+      x.fillStyle = "#eef2ec"; x.fillRect(516, y, 300, 24);
+      x.fillStyle = colors[k]; x.fillRect(516, y, 300 * pct, 24);
+      if (A[k] > 0) { x.fillStyle = "#1d3530"; x.fillRect(516 + 200, y - 3, 2, 30); }
+      x.fillStyle = "#1d3530"; x.fillText(fmt(day[k]) + "g", 824, y + 17);
+    });
+    x.fillStyle = "#44645a"; x.fillText(tset ? "足りない群は、夕食や間食で補おう。" : "Ⓐ（1日の目安）を記入すると、Ⓒと目安との比較が出ます。", 12, top + 10);
+    return cv.toDataURL("image/png");
+  }
+  var sendTimer = 0;
+  function sendOutputs() { // 入力が変わるたびに呼ぶ。1.5秒まとめて送る
+    if (!embed || viewOnly) return;
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(function () {
+      if (!info || !info.writable) return;
+      var o = info.outputs || {};
+      if (o.summary && o.summary.linked) embed.send("summary", clip(summaryText(), 2000));
+      if (o.target && o.target.linked) embed.send("target", targetText());
+      if (o.dinner && o.dinner.linked) embed.send("dinner", clip(dinnerText(), 2000));
+      if (o.chart && o.chart.linked) embed.send("chart", chartImage());
+      if (info.stateSupported) embed.saveState(JSON.stringify(S));
+    }, 1500);
+  }
+  function setViewOnly(on, name) {
+    viewOnly = on;
+    document.body.classList.toggle("view-only", on);
+    document.getElementById("panel").inert = on; // 見るだけ：入力できない
+    var tag = document.getElementById("viewTag");
+    if (on && !tag) { tag = el("div", { id: "viewTag" }); document.getElementById("stage").insertBefore(tag, document.getElementById("bar")); }
+    if (tag) { tag.textContent = on ? (name ? name + "さんの入力（見るだけ）" : "入力（見るだけ）") : ""; tag.style.display = on ? "" : "none"; }
+  }
+  if (embed) {
+    var plainSave = save;
+    save = function () { plainSave(); sendOutputs(); };
+    embed.declare({
+      app: { name: "1日の献立 食品群計算" },
+      outputs: [
+        { key: "summary", label: "まとめ（文章）", type: "text" },
+        { key: "target", label: "Ⓒ夕食の目標量", type: "text" },
+        { key: "dinner", label: "夕食の献立", type: "text" },
+        { key: "chart", label: "まとめの表とグラフ（画像）", type: "image" }
+      ],
+      wantsState: true
+    });
+    var restored = false;
+    embed.onReady(function (r) {
+      info = r;
+      setViewOnly(r.readonly === true, r.subject && r.subject.name);
+      if (!restored && r.stateSupported && typeof r.state === "string" && r.state) {
+        try { var s2 = sanitize(JSON.parse(r.state)); if (s2) { S = s2; restored = true; render(); } } catch (e) {}
+      }
+    });
+  }
 
   fit();
   render();

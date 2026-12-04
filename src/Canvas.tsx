@@ -1131,6 +1131,19 @@ export function Canvas({
                             })
                         : undefined
                     }
+                    onDeclared={
+                      editable && onChange
+                        ? (declared) => {
+                            const { declared: _old, ...rest } = e.embed!;
+                            onChange({
+                              ...e,
+                              embed: declared.length
+                                ? { ...rest, declared }
+                                : rest,
+                            });
+                          }
+                        : undefined
+                    }
                   />
                 ) : e.drawing ? (
                   <InkObject

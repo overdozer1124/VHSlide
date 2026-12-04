@@ -1,3 +1,4 @@
+import { exerciseEmbedAnswers } from "../support/embedAnswers.ts";
 import { exerciseWorksheets } from "../support/worksheets.ts";
 import { exerciseUserApps } from "../support/userApps.ts";
 import { exerciseWorksheetMerge } from "../support/worksheetMerge.ts";
@@ -1723,6 +1724,20 @@ test("user apps register, upload, serve isolated and stay per-account", async ()
   const appsOwner = await signIn("student-901");
   const appsOther = await signIn("student-902");
   await exerciseUserApps(request, appsOwner, appsOther);
+});
+
+test("embedded apps save into answer fields only through the existing answer path; bridge and docs are served", async () => {
+  const id = await create();
+  await invite(id, bob);
+  await exerciseEmbedAnswers(
+    request,
+    (path, method = "GET") => fetch(base + path, { method }),
+    origin,
+    id,
+    alice,
+    bob,
+    eve,
+  );
 });
 
 test("worksheet copy and merge move fields and answers between sheets", async () => {
