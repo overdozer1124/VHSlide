@@ -8,6 +8,15 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "0.182.1",
+    date: "2026-12-04",
+    title: "外部のアプリが橋渡しスクリプトを読み込めるようになりました",
+    retrospective: false,
+    changes: [
+      "VHSlide の住所で公開している橋渡しスクリプト（/v1/embed-bridge.js）と作者向けの案内文書（/v1/embed-apps.md、/v1/embed-apps-prompt.md）が、外部のアプリから開けない状態だったのを直しました。0.182.0 のアプリの保存機能そのものに変更はありません",
+    ],
+  },
+  {
     version: "0.182.0",
     date: "2026-12-04",
     title: "埋め込んだアプリの結果を、生徒の回答欄に保存できるようになりました",
