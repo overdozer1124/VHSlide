@@ -1,4 +1,4 @@
-import { keepStateApps } from "./EmbedStateReview";
+import { EmbedStatesForSlide, keepStateApps } from "./EmbedStateReview";
 import {
   useEffect,
   useRef,
@@ -760,7 +760,11 @@ function ConsoleMain({
       </div>
       {mode === "slides" ? (
         <>
-          <ConsoleStudentSlides focus={focus} onOpenGallery={onOpenGallery} />
+          <ConsoleStudentSlides
+            workbook={workbook}
+            focus={focus}
+            onOpenGallery={onOpenGallery}
+          />
           <ConsoleEditSlides
             workbook={workbook}
             focus={focus}
@@ -827,7 +831,6 @@ function ConsoleMain({
             deckId={surveyDeckId}
             isHost
             embedded
-            apps={keepStateApps(workbook)}
             onClose={() => {}}
             onOpenSlide={onOpenRecordSlide}
           />
@@ -1416,9 +1419,11 @@ function ConsoleEditFeedback({
 }
 
 function ConsoleStudentSlides({
+  workbook,
   focus,
   onOpenGallery,
 }: {
+  workbook: Deck;
   focus?: Slide;
   onOpenGallery?: () => void;
 }) {
@@ -1481,6 +1486,10 @@ function ConsoleStudentSlides({
       ),
     )
   );
+  const appsOnFocus = focus
+    ? keepStateApps(workbook).filter((a) => a.slideId === focus.id)
+    : [];
+  const hasApps = appsOnFocus.length > 0;
   useEffect(() => {
     if (!deckId || !visible) return;
     let stopped = false;
@@ -1588,14 +1597,19 @@ function ConsoleStudentSlides({
     <div className="console-students" ref={areaRef}>
       {!focus ? (
         <p className="console-note">スライドがありません。</p>
-      ) : !hasForm ? (
+      ) : !hasForm && !hasApps ? (
         <p className="console-note">
           「{focus.title}
-          」には回答欄がありません。左の一覧で、回答欄のあるスライド（「回答欄」の印つき）を選んでください。
+          」には回答欄も、途中状態を保存するアプリもありません。
         </p>
       ) : (
         <>
-          <div className="console-students-head">
+          {hasApps && deckId && (
+            <EmbedStatesForSlide deckId={deckId} apps={appsOnFocus} />
+          )}
+          {hasForm && (
+            <>
+              <div className="console-students-head">
             <p className="console-answer-status">
               「{focus.title}」への生徒の回答（{cards.length}人）
             </p>
@@ -1848,6 +1862,8 @@ function ConsoleStudentSlides({
           </div>
         </div>
       )}
+            </>
+          )}
         </>
       )}
     </div>

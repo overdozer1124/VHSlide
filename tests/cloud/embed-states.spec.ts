@@ -291,15 +291,12 @@ test("a student's in-progress state comes back, the host views it read-only, and
     await classmate.waitForTimeout(1500);
     expect(await lunchValues(theirs)).not.toContain(LUNCH);
 
-    // ② The host opens it read-only from the console's learning record.
+    // ② The host opens it read-only from the console's student slides.
     await page.goto(`/?room=${id}`);
     await page.getByRole("button", { name: "授業コンソール" }).click();
-    await page.getByRole("tab", { name: "学びの記録", exact: true }).click();
-    const screen = page.locator(".learning-record");
-    await screen
-      .locator(".record-students button", { hasText: `${prefix}-student` })
-      .click({ timeout: 20_000 });
-    const row = screen.locator(`[data-embed-state-app="${element}"]`);
+    const row = page.locator(
+      `[data-embed-state-app="${element}"][data-embed-state-student="${studentId}"]`,
+    );
     await expect(row).toContainText("途中状態あり（最終保存", {
       timeout: 20_000,
     });
