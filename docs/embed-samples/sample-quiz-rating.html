@@ -104,10 +104,10 @@
       VHSlideEmbed.declare({
         app: { name: "見本B クイズと自己評価" },
         outputs: [
-          { key: "favorite", label: "好きな季節", type: "choice" },
-          { key: "foods", label: "好きな果物", type: "choices" },
-          { key: "steps", label: "学習の順番", type: "order" },
-          { key: "rating", label: "自己評価", type: "numbers" },
+          { key: "favorite", label: "好きな季節", type: "choice", options: SEASONS },
+          { key: "foods", label: "好きな果物", type: "choices", options: FOODS },
+          { key: "steps", label: "学習の順番", type: "order", options: STEPS },
+          { key: "rating", label: "自己評価", type: "numbers", axes: AXES, series: ["自分"], min: 1, max: 5 },
           { key: "done", label: "できた", type: "check" },
         ],
       });

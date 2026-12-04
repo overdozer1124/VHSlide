@@ -29,6 +29,18 @@ export type EmbedOutputDecl = {
   key: string;
   label: string;
   type: EmbedValueType;
+  /**
+   * choice / choices / order の出力で、アプリが送る選択肢の文言。
+   * 専用の回答欄を新規に作るとき、その欄の選択肢として使う（任意）。
+   */
+  options?: string[];
+  /** numbers の出力で、アプリが送る数値の並びに対応するレーダーの項目名（任意）。 */
+  axes?: string[];
+  /** numbers の出力で、レーダーの系列名（任意）。 */
+  series?: string[];
+  /** numbers の出力で、数値の範囲（任意。min と max の両方が要る）。 */
+  min?: number;
+  max?: number;
 };
 
 export const EMBED_VALUE_TYPES: readonly EmbedValueType[] = [
@@ -60,6 +72,23 @@ export function isEmbedValueType(value: unknown): value is EmbedValueType {
   );
 }
 
+/** 宣言に添えられた文言の並びを整える。重複・空・長すぎるものは落とす。 */
+function parseDeclLabels(
+  value: unknown,
+  maxCount: number,
+  maxLength: number,
+): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const out: string[] = [];
+  for (const item of value) {
+    if (out.length >= maxCount) break;
+    if (typeof item !== "string") continue;
+    const text = item.trim().slice(0, maxLength);
+    if (text && !out.includes(text)) out.push(text);
+  }
+  return out.length ? out : undefined;
+}
+
 /** 出力の宣言を1件ずつ確かめる。形の合わない宣言・重複した key は外す。 */
 export function parseEmbedDeclarations(value: unknown): EmbedOutputDecl[] {
   if (!Array.isArray(value)) return [];
@@ -79,7 +108,27 @@ export function parseEmbedDeclarations(value: unknown): EmbedOutputDecl[] {
       typeof d.label === "string" && d.label.trim()
         ? d.label.trim().slice(0, EMBED_LABEL_MAX)
         : d.key;
-    result.push({ key: d.key, label, type: d.type });
+    const decl: EmbedOutputDecl = { key: d.key, label, type: d.type };
+    if (d.type === "choice" || d.type === "choices" || d.type === "order") {
+      const options = parseDeclLabels(d.options, 10, EMBED_LABEL_MAX);
+      if (options && options.length >= 2) decl.options = options;
+    } else if (d.type === "numbers") {
+      const axes = parseDeclLabels(d.axes, 10, 80);
+      if (axes && axes.length >= 3) decl.axes = axes;
+      const series = parseDeclLabels(d.series, 4, 80);
+      if (series) decl.series = series;
+      if (
+        Number.isInteger(d.min) &&
+        Number.isInteger(d.max) &&
+        (d.min as number) >= 0 &&
+        (d.max as number) <= 100 &&
+        (d.min as number) < (d.max as number)
+      ) {
+        decl.min = d.min;
+        decl.max = d.max;
+      }
+    }
+    result.push(decl);
   }
   return result;
 }

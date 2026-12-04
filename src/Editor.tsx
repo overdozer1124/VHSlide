@@ -1167,11 +1167,6 @@ export function Editor({
                 <EmbedSidebarEditor
                   key={element.id}
                   element={element}
-                  otherLinks={deck.slides.flatMap((page) =>
-                    page.elements.flatMap((item) =>
-                      item.id !== element.id ? (item.embed?.outputs ?? []) : [],
-                    ),
-                  )}
                   onChange={(patch) => updateElement(patch)}
                 />
               )}
