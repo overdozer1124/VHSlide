@@ -17,6 +17,7 @@
   var readyHandlers = [];
   var savedHandlers = [];
   var errorHandlers = [];
+  var stateSavedHandlers = [];
   var pending = {}; // key -> 値（まとめて送る）
   var pendingState = null;
   var hasPendingState = false;
@@ -78,7 +79,13 @@
         );
       delete pending[key];
     }
-    if (hasPendingState && info.writable && info.stateSupported) {
+    if (
+      hasPendingState &&
+      info.writable &&
+      info.stateSupported &&
+      info.readonly !== true &&
+      typeof pendingState === "string"
+    ) {
       post(
         { type: "vhslide-embed:state-save", version: VERSION, state: pendingState },
         parentOrigin,
@@ -134,7 +141,12 @@
       pending[key] = value;
       schedule();
     },
-    /** 途中状態を保存する（第2段階。使えないときは何もしない）。 */
+    /** 途中状態の保存を受け付けたときに呼ぶ。 */
+    onStateSaved: function (handler) {
+      if (typeof handler === "function") stateSavedHandlers.push(handler);
+    },
+    /** 途中状態（文字列。64KBまで）を保存する。VHSlide が約2秒まとめて最後の値を保存する。
+     *  ready の stateSupported と writable が true のときだけ送られる。 */
     saveState: function (state) {
       pendingState = state;
       hasPendingState = true;
@@ -163,6 +175,8 @@
       if (Object.keys(pending).length || hasPendingState) schedule();
     } else if (data.type === "vhslide-embed:saved") {
       if (event.origin === parentOrigin) call(savedHandlers, data);
+    } else if (data.type === "vhslide-embed:state-saved") {
+      if (event.origin === parentOrigin) call(stateSavedHandlers, data);
     } else if (data.type === "vhslide-embed:error") {
       if (event.origin === parentOrigin) call(errorHandlers, data);
     }

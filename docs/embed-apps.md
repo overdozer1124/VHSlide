@@ -4,7 +4,7 @@ VHSlide のスライドに埋め込んだ Web アプリ（自作の HTML アプ�
 
 - 先生は、配置したアプリの「出力」ごとに、保存先の回答欄をサイドバーで選びます。選ばなければ何も保存しません。
 - 生徒はアプリを操作するだけです。結果は結びつけた回答欄に自動で保存され、ふつうの回答と同じように、授業コンソールの回答一覧・集計・CSV・回答スライドの共有・学びの記録に出ます。
-- アプリにできるのは「結びつけられた欄に、操作している生徒本人の値を書く」「本人の保存済みの値を読む」ことだけです。他の欄・他の生徒・他の作品には書けず、読めません。
+- アプリにできるのは「結びつけられた欄に、操作している生徒本人の値を書く」「本人の保存済みの値を読む」ことと、先生が有効にした場合の「本人の途中状態を保存し、読み直す」（9章）ことだけです。他の欄・他の生徒・他の作品には書けず、読めません。
 
 AI にアプリを作らせるときは、[embed-apps-prompt.md](embed-apps-prompt.md) をそのまま渡せます。
 
@@ -84,13 +84,13 @@ AI にアプリを作らせるときは、[embed-apps-prompt.md](embed-apps-prom
   app: { name: "アプリの名前" },                 // 任意。60字まで
   outputs: [ { key: "summary", label: "まとめ（文章）", type: "text" },
              { key: "chart",   label: "グラフの画像",   type: "image" } ],
-  wantsState: false }                             // 途中状態の保存（第2段階）を使いたいか
+  wantsState: false }                             // 途中状態の保存（9章）を使いたいか
 
 // 結果の送信。入力が変わるたびに送ってよい（同じ key は約1秒まとめて最後の値を保存）。
 { type: "vhslide-embed:output", version: 1, key: "summary", value: "…" }
 
-// 途中状態の保存（第2段階。いまの版では受け付けない。ready.stateSupported を見る）
-{ type: "vhslide-embed:state-save", version: 1, state: "<文字列。64KBまで>" }
+// 途中状態の保存（9章。ready.stateSupported が true のときだけ受け付ける）
+{ type: "vhslide-embed:state-save", version: 1, state: "<文字列。UTF-8 で 64KBまで>" }
 ```
 
 - `key`：英数字・`_`・`-` で 1〜40字。アプリが自由に決めます。1つのアプリで10個まで。
@@ -102,25 +102,27 @@ AI にアプリを作らせるときは、[embed-apps-prompt.md](embed-apps-prom
 ```js
 // hello への返事。結びつけ・受付状態・立場が変わったときにも送られる。
 { type: "vhslide-embed:ready", version: 1,
-  role: "respondent",          // respondent=回答する生徒 / host=先生の編集・発表 / viewer=それ以外 / reviewer=（第2段階）先生が生徒の状態を見ている
-  readonly: false,             // true のときは入力できない表示にする（第2段階の reviewer で true）
-  // subject: { name: "…" },   // （第2段階）reviewer のときだけ。見ている生徒の表示名
-  writable: true,              // いま保存できるか
+  role: "respondent",          // respondent=回答する生徒 / host=先生の編集・発表 / viewer=それ以外 / reviewer=先生が授業コンソールで生徒の状態を見ている
+  readonly: false,             // true のときは入力できない表示にする（reviewer で true）
+  // subject: { name: "…" },   // reviewer のときだけ。見ている生徒の表示名
+  writable: true,              // いま保存できるか（回答欄か途中状態のどちらかに。出力ごとは outputs[key].writable）
   accepts: ["text","image","choice","choices","check","order","numbers"], // この VHSlide が受け付ける値の種類
   outputs: {
     summary: { linked: true, writable: true, fieldKind: "text", value: "…本人の保存済みの値…" },
     chart:   { linked: false }
   },
-  stateSupported: false }      // 途中状態の保存が使えるか（第2段階で true になる）
+  stateSupported: true,        // この要素で途中状態の保存が有効か（先生が「途中状態を保存する」をオンにした要素で true）
+  state: "…" }                 // 本人の保存済みの途中状態（あるときだけ。reviewer ではその生徒の途中状態）
 
 // 保存の結果
 { type: "vhslide-embed:saved", version: 1, key: "summary" }
+{ type: "vhslide-embed:state-saved", version: 1 }       // 途中状態の保存を受け付けた
 { type: "vhslide-embed:error", version: 1, key: "summary",
   reason: "too-long" | "type-mismatch" | "not-writable" | "not-linked" | "rate-limited" | "invalid" }
 ```
 
-- `state`（第2段階）：`stateSupported` が `true` で、本人の途中状態が保存されているときだけ入ります（`saveState` で送った文字列）。
-- `outputs[key].value` は、**回答している生徒本人の**保存済みの値です（送るときと同じ形）。先生の画面や未ログインの人には値は入りません。
+- `state`：`stateSupported` が `true` で、本人の途中状態が保存されているときだけ入ります（`saveState` で送った文字列）。
+- `outputs[key].value` は、**回答している生徒本人の**保存済みの値です（送るときと同じ形）。先生の編集・発表の画面や未ログインの人には値は入りません。先生が授業コンソールで生徒の状態を見ているとき（`reviewer`）だけは、その生徒の値と途中状態が入ります。
 - `saved` は「回答欄への保存を受け付けた」という知らせです。サーバーへの送信は、ふつうの回答と同じ自動保存で行われます（通信が切れても、つながったときに送られます）。
 - `hello` を送らないアプリには、VHSlide は何も送りません（今までどおり動きます）。
 
@@ -143,7 +145,8 @@ VHSlideEmbed.onReady(function (info) { /* info は ready の中身 */ });
 VHSlideEmbed.send("summary", "…");   // 1秒ほどまとめて送る。保存できない・結びつけの無い出力は送らない
 VHSlideEmbed.onSaved(function (msg) { /* msg.key */ });
 VHSlideEmbed.onError(function (msg) { /* msg.key, msg.reason */ });
-VHSlideEmbed.saveState(JSON.stringify(state)); // 第2段階。info.stateSupported が true のときだけ送られる
+VHSlideEmbed.saveState(JSON.stringify(state)); // 途中状態。info.stateSupported と info.writable が true のときだけ送られる
+VHSlideEmbed.onStateSaved(function (msg) { /* 途中状態の保存を受け付けた */ });
 VHSlideEmbed.flush();                // まとめている値をすぐ送る
 VHSlideEmbed.info();                 // 最後の ready（まだなら null）
 VHSlideEmbed.embedded;               // 埋め込まれているか
@@ -177,10 +180,10 @@ VHSlideEmbed.embedded;               // 埋め込まれているか
 編集画面でアプリが読み込まれ、`hello` が届くと出ます。アプリを一度表示してください。`hello` を送らないアプリには「このアプリは回答欄への保存に対応していません」と出ます。
 
 **ページを移って戻ったら、入力が消えました。**
-アップロードしたアプリはページを移ると最初から読み込み直されます。`onReady` で `outputs[key].value` を受け取り、画面に戻してください（2章の例）。入力の途中の状態をそのまま残す仕組み（途中状態の保存）は、次の版（第2段階）で追加します。それまでは、ファイルへの保存・読み込みなどの手段も残しておくと安心です。
+アップロードしたアプリはページを移ると最初から読み込み直されます。`onReady` で `outputs[key].value` を受け取り、画面に戻してください（2章の例）。入力の途中の状態をそのまま残したいときは、途中状態の保存（9章）を使います。先生が有効にしていない要素では使えないので、ファイルへの保存・読み込みなどの手段も残しておくと安心です。
 
 **途中状態（`saveState`）は使えますか。**
-いまの版では使えません（`ready.stateSupported` が `false`）。次の版で、先生が要素ごとに有効にしたときだけ使えるようになります。その版では、先生が授業コンソールで生徒ごとの途中状態を「見るだけ」で開けるようになり、そのときアプリには `role: "reviewer"`・`readonly: true` が届きます。今から作るアプリは、`readonly` が `true` のとき入力できない表示にしておくと、そのまま使えます。
+先生がその埋め込みアプリのサイドバーで「途中状態を保存する」をオンにした要素で使えます（`ready.stateSupported` が `true`）。9章を見てください。
 
 ## 8. 互換のための決まり
 
@@ -188,3 +191,35 @@ VHSlideEmbed.embedded;               // 埋め込まれているか
 - 新しい値の種類は、3章の表に行を足す形で増やします（`version` は 1 のまま。`accepts` で判断できます）。
 - 新しい機能は新しい `type` で足します。既存の `type` の意味は変えません。
 - 知らない `type`・知らないキー・新しい `version` は無視してください。
+
+## 9. 途中状態の保存
+
+回答欄とは別に、アプリの入力の途中（JSON など、画面を作り直せるデータ）を、**生徒本人・作品・埋め込み要素ごとに1つの文字列**として保存できます。回答欄に機械向けの文字を混ぜずに、ページを移って戻ったときや次の授業で、続きから使えるようにするためのものです。
+
+- 先生が、埋め込みアプリのサイドバーで「途中状態を保存する」をオンにした要素だけで使えます（既定はオフ）。オンの要素では `ready.stateSupported` が `true` になります。
+- 保存できるのは、ログインして作品に参加している生徒本人（`role: "respondent"`）だけです。先生の編集・発表・プレビュー、サムネイル、未ログインの人、先生が見ているとき（`reviewer`）には保存しません。
+- 生徒がアプリを開くと、`ready.state` に本人の保存済みの途中状態が入ります。最初の `ready` で一度だけ復元してください。
+- `VHSlideEmbed.saveState(文字列)` は、入力が変わるたびに呼んでかまいません。VHSlide が約2秒まとめて最後の値だけを保存します。空文字 `""` を送ると、保存済みの途中状態を消します。
+- 大きさは **UTF-8 で 64KB まで**です。超えるものは保存せず、`error`（`target: "state"`、`reason: "too-long"`）で知らせます。
+- 保存の結果は `{ type: "vhslide-embed:state-saved" }`、保存できないときは `{ type: "vhslide-embed:error", key: "", target: "state", reason }` が届きます（`reason` は 4.3 と同じ）。
+- 頻度の上限：1つのアプリにつき1分あたり30回、1人あたり1分あたり120回（サーバー）まで保存します。1人が1つの作品で持てる途中状態は40個（埋め込み要素40個分）までです。
+- 生徒の画面では、途中状態を保存するアプリの近くに「このアプリの入力は保存され、先生も見ることができます」と表示されます。
+- 途中状態を読めるのは、生徒本人と、その作品のワークシートの回答一覧を見られる先生（作品の持ち主）だけです。ほかの生徒・ゲストは読めません。権限は画面だけでなくサーバー（Node・Cloudflare）でも確かめます。
+- 作品を完全に削除すると、途中状態も消えます。ワークシートを削除しても、途中状態は消えません（ワークシートとは別に、埋め込み要素ごとに持つため）。
+
+### 9.1 先生が生徒の途中状態を見る
+
+先生は授業コンソールの「学びの記録」で生徒を選ぶと、途中状態を保存するアプリごとに「途中状態あり（最終保存時刻）」または「途中状態なし」を確かめられ、「アプリで見る」でそのアプリを大きく開けます。このときアプリには次の `ready` が届きます。
+
+```js
+{ type: "vhslide-embed:ready", version: 1,
+  role: "reviewer", readonly: true, writable: false,
+  subject: { name: "生徒の表示名" },
+  outputs: { summary: { linked: true, writable: false, fieldKind: "text", value: "…その生徒の値…" } },
+  stateSupported: true,
+  state: "…その生徒の途中状態…" }
+```
+
+- アプリは、その生徒の画面を再現し、入力できない「見るだけ」の表示にしてください（例：上部に「◯◯さんの入力（見るだけ）」）。
+- 見ている間、アプリから `output`・`state-save` が送られても、VHSlide は受け付けません（生徒の記録は先生の操作で変わりません）。`readonly` を見ないアプリでも同じです。
+

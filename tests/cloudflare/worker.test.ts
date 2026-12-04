@@ -1,3 +1,4 @@
+import { exerciseEmbedStates } from "../support/embedStates.ts";
 import { exerciseEmbedAnswers } from "../support/embedAnswers.ts";
 import { exerciseWorksheets } from "../support/worksheets.ts";
 import { exerciseUserApps } from "../support/userApps.ts";
@@ -1774,6 +1775,51 @@ test("embedded apps save into answer fields only through the existing answer pat
     appOwner,
     appStudent,
     appStranger,
+  );
+});
+
+test("embedded apps' in-progress states are per respondent, readable only by them and the host", async () => {
+  const stateOwner = await login("state-owner");
+  const stateStudent = await login("state-student");
+  const stateClassmate = await login("state-classmate");
+  const stateStranger = await login("state-stranger");
+  const id = await create(sample(), stateOwner);
+  for (const cookie of [stateStudent, stateClassmate]) {
+    const r = await request(`/api/decks/${id}/invite`, "POST", undefined, stateOwner);
+    assert.equal(r.status, 200);
+    const token = new URL(((await r.json()) as { url: string }).url)
+      .searchParams.get("join");
+    await acceptAndApprove(request, id, token, cookie, stateOwner);
+  }
+  const other = await create(sample(), stateOwner);
+  await exerciseEmbedStates(
+    request,
+    id,
+    other,
+    stateOwner,
+    stateStudent,
+    stateClassmate,
+    stateStranger,
+  );
+  // States survive a restart (Durable Object storage), and go with the deck.
+  await mf.dispose();
+  mf = fixture.start();
+  assert.equal(
+    (
+      (await (
+        await request(`/api/decks/${id}/embed-states/app-1`, "GET", undefined, stateStudent)
+      ).json()) as { state: string }
+    ).state,
+    "again",
+  );
+  assert.equal(
+    (await request(`/api/decks/${id}`, "DELETE", undefined, stateOwner)).status,
+    200,
+  );
+  assert.equal(
+    (await request(`/api/decks/${id}/embed-states/app-1`, "GET", undefined, stateStudent))
+      .status,
+    404,
   );
 });
 

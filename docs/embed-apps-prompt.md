@@ -70,7 +70,8 @@ VHSlide から `ready` が届きます。生徒がページを移って戻った
 VHSlideEmbed.onReady(function (info) {
   // info.role: "respondent"（回答する生徒）/ "host"（先生）/ "viewer" / "reviewer"
   // info.writable: いま保存できるか
-  // info.readonly: true なら入力できない表示にする
+  // info.readonly: true なら入力できない表示にする（先生が生徒の状態を見ている）
+  // info.stateSupported: 途中状態（saveState）が使えるか。info.state: 本人の途中状態
   // info.outputs[key]: { linked, value }（value は本人の保存済みの値。送るときと同じ形）
   var o = info.outputs.summary;
   if (o && o.linked && typeof o.value === "string" && o.value)
@@ -81,7 +82,7 @@ VHSlideEmbed.onReady(function (info) {
 
 - `onReady` は何度か呼ばれることがあります（先生が保存先を変えたときなど）。生徒が入力中の内容を消さないよう、画面がまだ空のときだけ復元するなどの配慮をします。
 - 保存できる文字列からアプリの状態を作り直せるよう、出力の形を決めておくと復元しやすくなります。
-- `readonly` が `true` のときは、入力欄・ボタンを押せない表示にし、送信もしません（先生が生徒の結果を見るときに使われます）。
+- `readonly` が `true` のときは、入力欄・ボタンを押せない表示にし、送信もしません（先生が授業コンソールで生徒の状態を見るときに使われます。このとき `info.subject.name` に生徒の名前が入り、`info.outputs[key].value` と `info.state` はその生徒のものです）。
 
 ## 保存の結果（任意）
 
@@ -96,9 +97,32 @@ VHSlideEmbed.onError(function (m) {
 
 `not-linked`・`not-writable` は、先生が保存先を選んでいない・先生の画面で操作している、などのふつうの状態でも起きます。生徒への強い警告にはしないでください。
 
-## 途中状態（まだ使えない）
+## 途中状態（入力の途中を残す）
 
-入力の途中の状態をそのまま残す `VHSlideEmbed.saveState(文字列)` は、`info.stateSupported` が `true` の VHSlide でだけ働きます（いまの版では `false`）。使えるときは、本人の保存済みの途中状態が `info.state`（文字列）で届くので、そこから画面を戻します。先生が見るだけで開いたときは `info.readonly` が `true`、`info.subject.name` に生徒の名前が入ります。使う場合は `VHSlideEmbed.declare({ ..., wantsState: true })` とし、`info.stateSupported` が `false` のときは、ファイルへの保存・読み込みやテキストのコピーなど、別の手段も残してください。
+アプリの入力の途中（表の中身、選んだ設定など）をそのまま残したいときは、途中状態を使います。先生がその埋め込みアプリで「途中状態を保存する」をオンにしたときだけ働きます。
+
+```js
+VHSlideEmbed.declare({ app: { name: "…" }, outputs: [ /* … */ ], wantsState: true });
+
+var restored = false;
+VHSlideEmbed.onReady(function (info) {
+  // 本人の保存済みの途中状態（文字列）。先生が見ているときは、その生徒の途中状態。
+  if (!restored && info.stateSupported && typeof info.state === "string" && info.state) {
+    try { setStateFrom(JSON.parse(info.state)); restored = true; } catch (e) {}
+  }
+  setReadonly(info.readonly === true);       // 先生が見ているときは入力できない表示に
+  if (info.readonly && info.subject) showBanner(info.subject.name + "さんの入力（見るだけ）");
+});
+
+// 入力が変わるたびに呼んでよい（VHSlide が約2秒まとめて最後の値を保存する）
+VHSlideEmbed.saveState(JSON.stringify(currentState()));
+```
+
+- 途中状態は1つの文字列で、**64KB（UTF-8）まで**です。大きな画像などは入れず、画面を作り直せる最小のデータ（JSON など）にします。
+- `info.stateSupported` が `true` のときだけ使えます。`false` のとき（先生がオンにしていない、古い VHSlide など）は `saveState` を呼んでも何も送られません。ファイルへの保存・読み込みやテキストのコピーなど、別の手段も残してください。
+- `onReady` は何度か呼ばれます。途中状態からの復元は最初の1回だけにし、生徒が入力中の内容を上書きしないでください。
+- 途中状態は回答とは別に保存され、先生は授業コンソールで生徒ごとに「見るだけ」で開けます。生徒の画面には「このアプリの入力は保存され、先生も見ることができます」と表示されます。
+- 先生が見ているとき（`info.role` が `"reviewer"`、`info.readonly` が `true`）は、送信しても保存されません。入力できない表示にしてください。
 
 ## 最小の例
 

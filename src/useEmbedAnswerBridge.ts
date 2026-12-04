@@ -7,6 +7,8 @@ import {
   EMBED_MESSAGES_PER_MINUTE,
   EMBED_PROTOCOL_VERSION,
   EMBED_SAVES_PER_MINUTE,
+  EMBED_STATE_COALESCE_MS,
+  EMBED_STATE_SAVES_PER_MINUTE_CLIENT,
   EmbedRateWindow,
   checkFieldValue,
   convertEmbedValue,
@@ -20,6 +22,8 @@ import {
   type EmbedRole,
 } from "./embedProtocol";
 import { embedImageToAnswer } from "./embedImage";
+import { api } from "./cloud";
+import { EMBED_STATE_MAX_BYTES, embedStateBytes, isEmbedElementId } from "./embedStates";
 import { useWorksheets } from "./WorksheetContext";
 import { useAnswers } from "./AnswerStore";
 import type {
@@ -28,12 +32,34 @@ import type {
   WorksheetView,
 } from "./worksheets";
 
+/**
+ * 先生が授業コンソールで、生徒1人のアプリの状態を「見るだけ」で開くとき
+ * （docs/embed-apps.md、role "reviewer"）。値はその生徒の回答、途中状態は
+ * サーバーで先生の閲覧権限を確かめて読み出したもの。
+ */
+export type EmbedReview = {
+  respondentId: string;
+  name: string;
+  state: string | null;
+};
 type Context = {
   embed: EmbedBinding | undefined;
   role: EmbedRole;
   worksheets: ReturnType<typeof useWorksheets>;
   answers: ReturnType<typeof useAnswers>;
+  review?: EmbedReview;
+  /** 途中状態を本人として読み書きできるか（keepState・回答者・要素ID）。 */
+  stateWritable: boolean;
+  /** 読み込んだ（または直前に保存した）途中状態。 */
+  state: string | null;
 };
+
+/**
+ * 同じ画面の中で、ページを移って戻ったときに最新の途中状態を渡すための控え。
+ * 保存の通信より先に戻ってきても、古い状態を読み直さない。
+ * キーは 作品:要素:利用者。
+ */
+const latestStates = new Map<string, string | null>();
 type Target = { sheet: WorksheetView; field: WorksheetField };
 
 /** 結びつけのうち、いま開いている作品のワークシートに実在する欄。 */
@@ -63,6 +89,12 @@ function declarationOf(
 }
 
 function ownValues(ctx: Context, sheet: WorksheetView): WorksheetValues {
+  if (ctx.review)
+    return (
+      sheet.results?.responses.find(
+        (r) => r.respondentId === ctx.review!.respondentId,
+      )?.values ?? {}
+    );
   return {
     ...sheet.own?.values,
     ...(ctx.worksheets.readOnly
@@ -101,7 +133,10 @@ function buildReady(
       fieldKind: first.field.kind,
       writable: keyWritable,
     };
-    if (withValues && ctx.role === "respondent") {
+    if (
+      withValues &&
+      (ctx.role === "respondent" || ctx.role === "reviewer")
+    ) {
       const value = embedValueForApp(
         first.field,
         decl.type,
@@ -111,17 +146,30 @@ function buildReady(
     }
     outputs[key] = entry;
   }
-  return {
+  const stateSupported = ctx.embed?.keepState === true;
+  const ready: Record<string, unknown> = {
     type: "vhslide-embed:ready",
     version: EMBED_PROTOCOL_VERSION,
     role: ctx.role,
-    readonly: false,
-    writable,
+    // 先生が生徒の状態を見ているときは、アプリに入力できない表示を求める。
+    readonly: ctx.role === "reviewer",
+    // 回答欄か途中状態のどちらかに保存できるとき true（出力ごとは outputs[key].writable）。
+    writable: writable || ctx.stateWritable,
     accepts: [...EMBED_ACCEPTS],
     outputs,
-    // 途中状態の保存は第2段階。それまでは使えないことを明示する。
-    stateSupported: false,
+    stateSupported,
   };
+  if (ctx.role === "reviewer" && ctx.review)
+    ready.subject = { name: ctx.review.name };
+  if (
+    withValues &&
+    stateSupported &&
+    (ctx.role === "respondent" || ctx.role === "reviewer") &&
+    typeof ctx.state === "string" &&
+    ctx.state
+  )
+    ready.state = ctx.state;
+  return ready;
 }
 
 /**
@@ -134,29 +182,69 @@ export function useEmbedAnswerBridge({
   url,
   uploaded,
   embed,
+  elementId,
   interactive,
   editing,
+  review,
   onDeclared,
 }: {
   iframeRef: RefObject<HTMLIFrameElement | null>;
   url: string;
   uploaded: boolean;
   embed: EmbedBinding | undefined;
+  elementId?: string;
   interactive: boolean;
   editing: boolean;
+  /** 先生が生徒の状態を見るだけで開くとき（role "reviewer"）。 */
+  review?: EmbedReview;
   onDeclared?: (declared: EmbedOutputDecl[]) => void;
 }) {
   const worksheets = useWorksheets();
   const answers = useAnswers();
-  const role = embedRole({
-    interactive,
-    editing,
-    enabled: worksheets.enabled && answers.enabled,
-    host: !!worksheets.host,
-    readOnly: !!worksheets.readOnly,
-  });
-  const ctxRef = useRef<Context>({ embed, role, worksheets, answers });
-  ctxRef.current = { embed, role, worksheets, answers };
+  const role: EmbedRole = review
+    ? "reviewer"
+    : embedRole({
+        interactive,
+        editing,
+        enabled: worksheets.enabled && answers.enabled,
+        host: !!worksheets.host,
+        readOnly: !!worksheets.readOnly,
+      });
+  const deckId = worksheets.deckId;
+  const stateKey =
+    deckId && worksheets.userId && isEmbedElementId(elementId)
+      ? `${deckId}:${elementId}:${worksheets.userId}`
+      : "";
+  const stateWritable =
+    role === "respondent" && embed?.keepState === true && !!stateKey;
+  // 途中状態：回答者は本人の分をサーバーから読み、先生は review で受け取る。
+  const [loadedState, setLoadedState] = useState<{
+    key: string;
+    state: string | null;
+  } | null>(null);
+  const state = review
+    ? review.state
+    : stateWritable && loadedState?.key === stateKey
+      ? latestStates.has(stateKey)
+        ? latestStates.get(stateKey)!
+        : loadedState.state
+      : null;
+  const stateReady = !stateWritable || loadedState?.key === stateKey;
+  const ctx: Context = {
+    embed,
+    role,
+    worksheets,
+    answers,
+    review,
+    stateWritable,
+    state,
+  };
+  const ctxRef = useRef<Context>(ctx);
+  ctxRef.current = ctx;
+  const stateReadyRef = useRef(stateReady);
+  stateReadyRef.current = stateReady;
+  const elementIdRef = useRef(elementId);
+  elementIdRef.current = elementId;
   const declaredRef = useRef(onDeclared);
   declaredRef.current = onDeclared;
   const [hello, setHello] = useState<EmbedOutputDecl[] | null>(null);
@@ -179,6 +267,8 @@ export function useEmbedAnswerBridge({
   function sendReady() {
     const decl = helloRef.current;
     if (!decl) return;
+    // 本人の途中状態を読み終えるまで待つ（読み終えたら送る）。
+    if (!stateReadyRef.current) return;
     const ctx = ctxRef.current;
     sentRef.current = JSON.stringify(buildReady(ctx, decl, false));
     post(buildReady(ctx, decl, true));
@@ -188,6 +278,33 @@ export function useEmbedAnswerBridge({
   const readyRef = useRef(sendReady);
   readyRef.current = sendReady;
 
+  // 回答者本人の途中状態を読み込む（keepState が有効な要素だけ）。
+  useEffect(() => {
+    if (!interactive || !stateWritable || !stateKey || !deckId) return;
+    if (latestStates.has(stateKey)) {
+      setLoadedState({ key: stateKey, state: latestStates.get(stateKey)! });
+      return;
+    }
+    let stopped = false;
+    api<{ state: string | null }>(
+      `/api/decks/${deckId}/embed-states/${encodeURIComponent(elementId!)}`,
+    )
+      .then((r) => (typeof r.state === "string" ? r.state : null))
+      .catch(() => null)
+      .then((value) => {
+        if (stopped) return;
+        if (!latestStates.has(stateKey)) latestStates.set(stateKey, value);
+        setLoadedState({ key: stateKey, state: latestStates.get(stateKey)! });
+      });
+    return () => {
+      stopped = true;
+    };
+  }, [interactive, stateWritable, stateKey, deckId, elementId]);
+  // 読み終えたら、hello が届いていれば ready を送る（state を入れて）。
+  useEffect(() => {
+    if (stateReady && helloRef.current) readyRef.current();
+  }, [stateReady, loadedState]);
+
   useEffect(() => {
     if (!interactive || !origin) return;
     helloRef.current = null;
@@ -196,7 +313,51 @@ export function useEmbedAnswerBridge({
     const messages = new EmbedRateWindow(EMBED_MESSAGES_PER_MINUTE);
     const saves = new EmbedRateWindow(EMBED_SAVES_PER_MINUTE);
     const pending = new Map<string, { value: unknown; timer: number }>();
+    const stateSaves = new EmbedRateWindow(EMBED_STATE_SAVES_PER_MINUTE_CLIENT);
+    let pendingState: { state: string; key: string; deck: string; element: string } | null =
+      null;
+    let stateTimer = 0;
     let alive = true;
+    const replyState = (reason: EmbedErrorReason) =>
+      postRef.current({
+        type: "vhslide-embed:error",
+        version: EMBED_PROTOCOL_VERSION,
+        key: "",
+        target: "state",
+        reason,
+      });
+    async function flushState() {
+      window.clearTimeout(stateTimer);
+      stateTimer = 0;
+      const item = pendingState;
+      pendingState = null;
+      if (!item) return;
+      if (!stateSaves.allow(Date.now())) {
+        if (alive) replyState("rate-limited");
+        return;
+      }
+      try {
+        await api(
+          `/api/decks/${item.deck}/embed-states/${encodeURIComponent(item.element)}`,
+          { method: "POST", body: JSON.stringify({ state: item.state }) },
+        );
+        if (alive)
+          postRef.current({
+            type: "vhslide-embed:state-saved",
+            version: EMBED_PROTOCOL_VERSION,
+          });
+      } catch (error) {
+        const status = (error as { status?: number }).status;
+        if (alive)
+          replyState(
+            status === 429
+              ? "rate-limited"
+              : status === 413
+                ? "too-long"
+                : "not-writable",
+          );
+      }
+    }
     const reply = (key: string, reason: EmbedErrorReason) =>
       postRef.current({
         type: "vhslide-embed:error",
@@ -300,14 +461,36 @@ export function useEmbedAnswerBridge({
         });
         return;
       }
-      // 途中状態の保存は第2段階。第1段階では受け付けない（無視する）。
-      if (isEmbedStateSave(data)) return;
+      if (isEmbedStateSave(data)) {
+        // 途中状態：keepState が有効で、ログイン済みの回答者本人のときだけ。
+        // 先生が見ているとき（reviewer）・先生の画面・ゲストなどでは受け付けない。
+        const ctx = ctxRef.current;
+        if (!helloRef.current || !ctx.stateWritable || ctx.role !== "respondent")
+          return replyState("not-writable");
+        const state = (data as { state?: unknown }).state;
+        if (typeof state !== "string") return replyState("type-mismatch");
+        if (embedStateBytes(state) > EMBED_STATE_MAX_BYTES)
+          return replyState("too-long");
+        const deck = ctx.worksheets.deckId!;
+        const key = `${deck}:${elementIdRef.current}:${ctx.worksheets.userId}`;
+        // 戻ってきたときに最新を渡せるよう、送る前に控える。
+        latestStates.set(key, state);
+        pendingState = { state, key, deck, element: elementIdRef.current! };
+        window.clearTimeout(stateTimer);
+        stateTimer = window.setTimeout(
+          () => void flushState(),
+          EMBED_STATE_COALESCE_MS,
+        );
+        return;
+      }
     };
     window.addEventListener("message", onMessage);
     return () => {
-      alive = false;
       window.removeEventListener("message", onMessage);
       for (const item of pending.values()) window.clearTimeout(item.timer);
+      // ページを移るときは、まとめている途中状態をすぐ送る。
+      if (pendingState) void flushState();
+      alive = false;
     };
   }, [interactive, origin, uploaded, url, iframeRef]);
 
@@ -326,5 +509,10 @@ export function useEmbedAnswerBridge({
     return () => window.clearTimeout(timer);
   }, [savedAt]);
 
-  return { hello, saved: savedAt > 0, role };
+  return {
+    hello,
+    saved: savedAt > 0,
+    role,
+    keepsState: stateWritable,
+  };
 }

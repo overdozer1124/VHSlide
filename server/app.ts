@@ -15,6 +15,11 @@ import {
   worksheetCommand,
 } from "../src/worksheets.ts";
 import {
+  EMBED_STATE_SAVES_PER_MINUTE,
+  embedStateCommand,
+  embedStateSchema,
+} from "../src/embedStates.ts";
+import {
   surveySchema,
   surveyList,
   surveyCommand,
@@ -474,6 +479,7 @@ export function createApplication(options: Options) {
   db.exec(editSlideSchema);
   ensureEditSlideShape((query, ...args) => db.prepare(query).all(...args));
   db.exec(worksheetSchema);
+  db.exec(embedStateSchema);
   db.exec(webbingSchema);
   db.exec(groupSchema);
   db.exec(thinkingSchema);
@@ -913,6 +919,8 @@ export function createApplication(options: Options) {
   /** Remove a deck's edit-slide rows explicitly (used by the deck
    * deletion paths, inside their transaction). */
   function deleteEditSlideRows(id: string) {
+    // 埋め込みアプリの途中状態も、作品と一緒に消す（CASCADE と同じ結果を明示）。
+    db.prepare("DELETE FROM embed_states WHERE deck=?").run(id);
     db.prepare(
       "DELETE FROM edit_slide_share_assets WHERE share IN (SELECT id FROM edit_slide_shares WHERE deck=?)",
     ).run(id);
@@ -2208,6 +2216,41 @@ export function createApplication(options: Options) {
             }
             db.exec("COMMIT");
             return json(res, 200, out);
+          } catch (error) {
+            db.exec("ROLLBACK");
+            throw error;
+          }
+        }
+        if (extra === "embed-states" || extra?.startsWith("embed-states/")) {
+          // 埋め込みアプリの途中状態（docs/embed-apps.md 第2段階）。
+          // 書けるのは本人、読めるのは本人と回答一覧を読める先生だけ。
+          const route = /^embed-states(?:\/([^/]+))?$/.exec(extra);
+          insist(route, 404, "見つかりません。");
+          insist(
+            method === "GET" || (method === "POST" && !!route[1]),
+            405,
+            "この操作には対応していません。",
+          );
+          if (method === "POST")
+            rateLimit(`embedstate:${u.id}`, EMBED_STATE_SAVES_PER_MINUTE);
+          const value =
+            method === "POST"
+              ? JSON.parse((await body(req, 600000)).toString())
+              : undefined;
+          db.exec("BEGIN IMMEDIATE");
+          try {
+            const current = member(id, u);
+            const result = embedStateCommand(
+              historySQL,
+              id,
+              u.id,
+              current.owner === u.id,
+              method,
+              route[1],
+              { respondent: url.searchParams.get("respondent"), value },
+            );
+            db.exec("COMMIT");
+            return json(res, 200, result);
           } catch (error) {
             db.exec("ROLLBACK");
             throw error;

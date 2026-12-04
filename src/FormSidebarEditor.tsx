@@ -1173,6 +1173,22 @@ function EmbedOutputsEditor({
           })}
         </>
       )}
+      <label className="embed-keep-state">
+        <input
+          type="checkbox"
+          checked={embed.keepState === true}
+          onChange={(event) => {
+            const { keepState: _old, ...base } = embed;
+            onChange({
+              embed: event.target.checked ? { ...base, keepState: true } : base,
+            });
+          }}
+        />
+        途中状態を保存する
+      </label>
+      <p className="embed-panel-note">
+        オンにすると、対応したアプリの入力の途中を生徒ごとに保存し、ページを移って戻っても続きから使えます。保存した途中状態は、授業コンソールの「学びの記録」で生徒ごとに見るだけで開けます。生徒の画面には「このアプリの入力は保存され、先生も見ることができます」と表示されます。
+      </p>
     </div>
   );
 }
