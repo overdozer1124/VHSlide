@@ -1433,7 +1433,7 @@ function ConsoleStudentSlides({
   const [error, setError] = useState("");
   const [enlargedId, setEnlargedId] = useState<string>();
   const [names, setNames] = useState(false);
-  const [live, setLive] = useState(false);
+  const [live, setLive] = useState(true);
   const [all, setAll] = useState(true);
   const [selected, setSelected] = useState<string[]>([]);
   const [compare, setCompare] = useState<string[]>([]);
