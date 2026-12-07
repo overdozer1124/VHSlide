@@ -231,6 +231,90 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
     (sum, gallery) => sum + (gallery.editSlides?.length ?? 0),
     0,
   );
+  // Keyboard reading: ↑/↓ steps through the rail (the thumbnails on
+  // the left), ←/→ steps through the other arrangement — the same
+  // student's other slides in "by slide" mode, the neighbouring
+  // students in "by author" mode. Students are matched by their
+  // opaque author key, which is stable across slides.
+  const authorKeyOf = (card: GalleryCard) =>
+    card.authorKey ?? `id:${card.id}`;
+  const moveInRail = (delta: number) => {
+    if (!cardRef) return;
+    const index = railEntries.findIndex(
+      (entry) =>
+        entry.galleryIndex === cardRef.galleryIndex &&
+        entry.card.id === cardRef.cardId,
+    );
+    if (index < 0) return;
+    const next =
+      railEntries[
+        Math.max(0, Math.min(railEntries.length - 1, index + delta))
+      ];
+    if (
+      next &&
+      (next.galleryIndex !== cardRef.galleryIndex ||
+        next.card.id !== cardRef.cardId)
+    )
+      setCardRef({ galleryIndex: next.galleryIndex, cardId: next.card.id });
+  };
+  const moveAcross = (delta: number) => {
+    if (!cardRef || !activeCard) return;
+    if (mode === "author") {
+      const current = authorGroups.findIndex(
+        (group) => group.key === activeAuthor?.key,
+      );
+      if (current < 0) return;
+      for (
+        let i = current + delta;
+        i >= 0 && i < authorGroups.length;
+        i += delta
+      ) {
+        const cards = authorGroups[i].entries.filter(
+          (entry) => entry.kind === "card",
+        );
+        if (!cards.length) continue;
+        const pick =
+          cards.find(
+            (entry) =>
+              entry.kind === "card" &&
+              entry.galleryIndex === cardRef.galleryIndex,
+          ) ?? cards[0];
+        if (pick.kind === "card")
+          setCardRef({
+            galleryIndex: pick.galleryIndex,
+            cardId: pick.card.id,
+          });
+        return;
+      }
+      return;
+    }
+    const key = authorKeyOf(activeCard);
+    for (
+      let i = cardRef.galleryIndex + delta;
+      i >= 0 && i < galleries.length;
+      i += delta
+    ) {
+      const card = galleries[i].cards.find(
+        (candidate) => authorKeyOf(candidate) === key,
+      );
+      if (card) {
+        setCardRef({ galleryIndex: i, cardId: card.id });
+        return;
+      }
+    }
+  };
+  // Keep the rail's current thumbnail in view after a keyboard move,
+  // and keep keyboard focus inside the reader: the tile that was
+  // clicked unmounts when the detail opens, which would otherwise
+  // drop focus to the page body and the arrow keys with it.
+  const readerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!cardRef) return;
+    readerRef.current?.focus({ preventScroll: true });
+    document
+      .querySelector('[data-rail-current="true"]')
+      ?.scrollIntoView({ block: "nearest" });
+  }, [cardRef]);
   // Pinch-in on a full-size view returns to the thumbnails (the hook
   // below also covers trackpad pinches).
   const sharePinchRef = usePinchBack<HTMLElement>(
@@ -299,6 +383,23 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
       role="dialog"
       aria-modal="true"
       onKeyDown={(e) => {
+        if (
+          activeCard &&
+          (e.key === "ArrowUp" ||
+            e.key === "ArrowDown" ||
+            e.key === "ArrowLeft" ||
+            e.key === "ArrowRight") &&
+          !(e.target as HTMLElement).closest(
+            'input, select, textarea, [contenteditable="true"]',
+          )
+        ) {
+          e.preventDefault();
+          if (e.key === "ArrowUp") moveInRail(-1);
+          else if (e.key === "ArrowDown") moveInRail(1);
+          else if (e.key === "ArrowLeft") moveAcross(-1);
+          else moveAcross(1);
+          return;
+        }
         if (e.key === "Escape") {
           e.stopPropagation();
           if (cardRef) setCardRef(undefined);
@@ -339,6 +440,12 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
           {inDetail ? "回答一覧へ" : "作品に戻る"}
         </button>
         <strong>共有された回答スライド{inDetail ? "・閲覧のみ" : ""}</strong>
+        {activeCard && (
+          <span className="response-workspace-hint">
+            ↑↓ {mode === "author" ? "スライド" : "生徒"} ・ ←→{" "}
+            {mode === "author" ? "生徒" : "スライド"}
+          </span>
+        )}
         {!inDetail && mode === "slide" && (
           <label>
             スライドを選択
@@ -423,7 +530,11 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
       ) : activeCard && activeGallery ? (
         <div
           className="response-workspace-reader"
-          ref={cardPinchRef}
+          ref={(node) => {
+            cardPinchRef.current = node;
+            readerRef.current = node;
+          }}
+          tabIndex={-1}
           style={{ touchAction: "pan-x pan-y" }}
         >
           <aside className="response-workspace-rail" aria-label="回答一覧">
@@ -435,6 +546,12 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
                 tabIndex={0}
                 aria-label={`${card.name}の回答を閲覧`}
                 aria-current={card.id === activeCard.id ? "page" : undefined}
+                data-rail-current={
+                  galleryIndex === cardRef?.galleryIndex &&
+                  card.id === cardRef?.cardId
+                    ? "true"
+                    : undefined
+                }
                 onClick={() => setCardRef({ galleryIndex, cardId: card.id })}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {

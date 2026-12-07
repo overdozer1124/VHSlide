@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   EMBED_STATE_MAX_BYTES,
   EMBED_STATE_PER_AUTHOR,
+  embedShareCommand,
+  embedShareKey,
   embedStateBytes,
   embedStateCommand,
   embedStateSchema,
@@ -122,5 +124,89 @@ describe("embed states (docs/embed-apps.md §9)", () => {
     save(sql, "s1", "e1", "y", false, "d2");
     db.prepare("DELETE FROM decks WHERE id='d1'").run();
     expect(sql("SELECT deck FROM embed_states")).toEqual([{ deck: "d2" }]);
+  });
+});
+
+describe("embed state sharing with students (0.188.0)", () => {
+  const share = (
+    sql: ReturnType<typeof fixture>["sql"],
+    host: boolean,
+    element: string,
+    value: unknown,
+  ) => embedShareCommand(sql, "d1", host, "POST", element, { value });
+  const listFor = (
+    sql: ReturnType<typeof fixture>["sql"],
+    actor: string,
+  ) =>
+    embedStateCommand(sql, "d1", actor, false, "GET", undefined, {})
+      .states as { element: string; respondentId: string; name?: string }[];
+
+  it("only the host can change the share settings", () => {
+    const { sql } = fixture();
+    expect(status(() => share(sql, false, "e1", { shared: true }))).toBe(403);
+    expect(share(sql, true, "e1", { shared: true })).toEqual({
+      element: "e1",
+      shared: true,
+      names: true,
+    });
+    expect(
+      embedShareCommand(sql, "d1", false, "GET", undefined, {}),
+    ).toEqual({ shares: [{ element: "e1", names: true }] });
+    expect(status(() => share(sql, true, "e/1", { shared: true }))).toBe(404);
+    expect(status(() => share(sql, true, "e1", {}))).toBe(400);
+  });
+
+  it("participants can read shared states with names; stopping the share closes access at once", () => {
+    const { sql } = fixture();
+    save(sql, "s1", "e1", "mine");
+    save(sql, "s2", "e1", "yours");
+    // 共有前は他人の分は一覧にも出ず、読めない
+    expect(listFor(sql, "s2").map((r) => r.respondentId)).toEqual(["s2"]);
+    expect(status(() => read(sql, "s2", "e1", false, "s1"))).toBe(403);
+    share(sql, true, "e1", { shared: true, names: true });
+    const rows = listFor(sql, "s2");
+    expect(rows).toContainEqual(
+      expect.objectContaining({ respondentId: "s1", name: "生徒1" }),
+    );
+    expect(read(sql, "s2", "e1", false, "s1")).toMatchObject({
+      state: "mine",
+    });
+    // 共有していない別の要素は開かない
+    save(sql, "s1", "e2", "secret");
+    expect(status(() => read(sql, "s2", "e2", false, "s1"))).toBe(403);
+    // 停止すると即座に読めなくなる
+    share(sql, true, "e1", { shared: false });
+    expect(status(() => read(sql, "s2", "e1", false, "s1"))).toBe(403);
+    expect(listFor(sql, "s2").map((r) => r.respondentId)).toEqual(["s2"]);
+  });
+
+  it("with names hidden, lists and reads use an opaque key and never the real id or name", () => {
+    const { sql } = fixture();
+    save(sql, "s1", "e1", "mine");
+    share(sql, true, "e1", { shared: true, names: false });
+    const key = embedShareKey("d1", "e1", "s1");
+    expect(key).not.toContain("s1");
+    const rows = listFor(sql, "s2").filter((r) => r.element === "e1");
+    expect(rows).toEqual([
+      expect.objectContaining({ respondentId: key }),
+    ]);
+    expect(rows[0]).not.toHaveProperty("name");
+    // キーでは読めるが、本人のIDを直接指定しては読めない
+    expect(read(sql, "s2", "e1", false, key)).toMatchObject({
+      state: "mine",
+    });
+    expect(status(() => read(sql, "s2", "e1", false, "s1"))).toBe(403);
+    // 名前を出す設定へ切り替えると、IDと名前で読める
+    share(sql, true, "e1", { shared: true, names: true });
+    expect(read(sql, "s2", "e1", false, "s1")).toMatchObject({
+      state: "mine",
+    });
+  });
+
+  it("share settings are removed together with the deck", () => {
+    const { db, sql } = fixture();
+    share(sql, true, "e1", { shared: true });
+    db.prepare("DELETE FROM decks WHERE id='d1'").run();
+    expect(sql("SELECT deck FROM embed_shares")).toEqual([]);
   });
 });

@@ -1,4 +1,5 @@
 import { createPortal } from "react-dom";
+import { onBackgroundSave } from "./backgroundSave";
 import { Move, RotateCw } from "lucide-react";
 import type { FormDraft } from "./formEditing";
 import { additiveSelectionIntent } from "./formDrag";
@@ -296,6 +297,33 @@ export function Canvas({
   }
   const activeIds = selectedIds ?? (selected ? [selected] : []);
   const [editingId, setEditingId] = useState<string>();
+  const editingIdRef = useRef<string | undefined>(undefined);
+  editingIdRef.current = editingId;
+  // 集合がかかったら、入力中の文字は裏で保存して編集を閉じる
+  // （解除時に生徒は表示されていたスライドに留まるため、編集には戻らない）。
+  // IMEの変換が始まっているときは、変換が確定してから閉じる。
+  useEffect(
+    () =>
+      onBackgroundSave(() => {
+        if (!editingIdRef.current) return;
+        const composing = document.querySelector(
+          ".editing-element [data-composing]",
+        );
+        if (!composing) {
+          setEditingId(undefined);
+          return;
+        }
+        // 変換の確定が共有文書へ行き渡ってから閉じる（行き渡る前に
+        // 編集を畳むと、確定した文字が取り残されることがある）。
+        const onEnd = () =>
+          window.setTimeout(() => setEditingId(undefined), 300);
+        window.addEventListener("compositionend", onEnd, {
+          capture: true,
+          once: true,
+        });
+      }),
+    [],
+  );
   const previousSelection = useRef(selected);
   useEffect(() => {
     if (!editable) return;

@@ -16,6 +16,7 @@ import {
 } from "../src/worksheets.ts";
 import {
   EMBED_STATE_SAVES_PER_MINUTE,
+  embedShareCommand,
   embedStateCommand,
   embedStateSchema,
 } from "../src/embedStates.ts";
@@ -921,6 +922,7 @@ export function createApplication(options: Options) {
   function deleteEditSlideRows(id: string) {
     // 埋め込みアプリの途中状態も、作品と一緒に消す（CASCADE と同じ結果を明示）。
     db.prepare("DELETE FROM embed_states WHERE deck=?").run(id);
+    db.prepare("DELETE FROM embed_shares WHERE deck=?").run(id);
     db.prepare(
       "DELETE FROM edit_slide_share_assets WHERE share IN (SELECT id FROM edit_slide_shares WHERE deck=?)",
     ).run(id);
@@ -2248,6 +2250,37 @@ export function createApplication(options: Options) {
               method,
               route[1],
               { respondent: url.searchParams.get("respondent"), value },
+            );
+            db.exec("COMMIT");
+            return json(res, 200, result);
+          } catch (error) {
+            db.exec("ROLLBACK");
+            throw error;
+          }
+        }
+        if (extra === "embed-shares" || extra?.startsWith("embed-shares/")) {
+          // 途中状態の生徒への共有設定（0.188.0）。変えられるのは先生だけ。
+          const route = /^embed-shares(?:\/([^/]+))?$/.exec(extra);
+          insist(route, 404, "見つかりません。");
+          insist(
+            method === "GET" || (method === "POST" && !!route[1]),
+            405,
+            "この操作には対応していません。",
+          );
+          const value =
+            method === "POST"
+              ? JSON.parse((await body(req, 65536)).toString())
+              : undefined;
+          db.exec("BEGIN IMMEDIATE");
+          try {
+            const current = member(id, u);
+            const result = embedShareCommand(
+              historySQL,
+              id,
+              current.owner === u.id,
+              method,
+              route[1],
+              { value },
             );
             db.exec("COMMIT");
             return json(res, 200, result);

@@ -4,7 +4,7 @@ import {
   useState,
   type PointerEvent,
 } from "react";
-import { AppWindow, MousePointer2, Move } from "lucide-react";
+import { AppWindow, MousePointer2, Move, Users } from "lucide-react";
 import type { Element } from "./model";
 import {
   embedHostName,
@@ -15,6 +15,8 @@ import {
   useEmbedAnswerBridge,
   type EmbedReview,
 } from "./useEmbedAnswerBridge";
+import { useWorksheets } from "./WorksheetContext";
+import { EmbedShareGallery, useEmbedShared } from "./EmbedShareGallery";
 
 /**
  * スライドに埋め込んだWebアプリ。
@@ -48,6 +50,7 @@ export function SlideEmbed({
 }) {
   const [operating, setOperating] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   // 再描画のたびに撮影要求を繰り返さないよう、要求回数は部品の生存期間で数える
   const asksRef = useRef(0);
@@ -83,6 +86,15 @@ export function SlideEmbed({
     review,
     onDeclared,
   });
+
+  // 途中状態の生徒への一覧共有（0.188.0）：先生が共有中のアプリでは、
+  // 回答者に「みんなの画面を見る」入口を出す。
+  const worksheets = useWorksheets();
+  const shared = useEmbedShared(
+    worksheets.deckId ?? "",
+    element.id,
+    interactive && !review && bridge.role === "respondent",
+  );
 
   useEffect(() => {
     if (!interactive || !onPoster || poster || !loaded) return;
@@ -177,6 +189,23 @@ export function SlideEmbed({
         <span className="slide-embed-saved" role="status">
           アプリの結果を回答欄に保存しました
         </span>
+      )}
+      {shared && (
+        <button
+          type="button"
+          className="slide-embed-share-open"
+          onClick={() => setGalleryOpen(true)}
+        >
+          <Users size={14} aria-hidden="true" />
+          みんなの画面を見る
+        </button>
+      )}
+      {galleryOpen && worksheets.deckId && (
+        <EmbedShareGallery
+          deckId={worksheets.deckId}
+          element={element}
+          onClose={() => setGalleryOpen(false)}
+        />
       )}
       {editing && !operating && (
         <>

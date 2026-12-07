@@ -70,7 +70,7 @@ export function HostFollowView({
           <p className="host-follow-notice" role="status">
             {state.pinned
               ? "先生がこのスライドを固定しています。"
-              : "ホストが集合をかけました。編集中の内容はそのまま保持されています。"}
+              : "ホストが集合をかけました。入力中だった内容は保存されています。"}
           </p>
         </>
       )}
