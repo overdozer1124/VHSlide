@@ -8,6 +8,16 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "0.187.0",
+    date: "2026-12-07",
+    retrospective: false,
+    title: "共有された回答スライドをキーボードで読み進められます",
+    changes: [
+      "共有された回答スライドの閲覧画面で、生徒の回答を開いているときに矢印キーで切り替えられるようにしました。",
+      "↑↓で左の一覧を前後に移動し、←→では「スライドごと」表示なら同じ生徒の前後のスライドへ、「作成者ごと」表示なら前後の生徒へ移動します。",
+    ],
+  },
+  {
     version: "0.186.0",
     date: "2026-12-05",
     retrospective: false,
