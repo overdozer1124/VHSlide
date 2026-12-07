@@ -7588,6 +7588,73 @@ h1 span {
 .response-field .worksheet-field fieldset {
   overflow: auto;
 }
+/* Read-only answer text is a plain block, not a disabled textarea:
+   a disabled textarea cannot be scrolled, so long answers were cut
+   off for readers. Reading views opt into vertical scrolling below. */
+.worksheet-preview-text {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  font: inherit;
+  color: inherit;
+}
+.worksheet-preview-placeholder {
+  opacity: 0.55;
+}
+.worksheet-field .worksheet-preview-text {
+  height: var(--field-input-height, auto);
+  min-height: var(--field-input-height, 38px);
+  background: #fffdfa;
+  border: 1px solid #e4a36e;
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+.worksheet-positioned-content .worksheet-field .worksheet-preview-text {
+  flex: 1;
+  min-height: 38px;
+  height: auto;
+}
+.response-field .worksheet-field .worksheet-preview-text {
+  height: calc(100% - 2em);
+  min-height: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 4px;
+}
+.response-field .worksheet-field.label-left .worksheet-preview-text {
+  height: 100%;
+}
+.response-field .worksheet-field.label-compact .worksheet-preview-text {
+  height: calc(100% - 1.4em);
+}
+.response-field .worksheet-field.label-left.label-compact
+  .worksheet-preview-text {
+  height: 100%;
+}
+.response-field.hide-label .worksheet-field .worksheet-preview-text {
+  height: 100%;
+}
+.response-field .worksheet-preview-text {
+  min-height: 2em;
+}
+.slide-survey .worksheet-preview-text {
+  min-height: 70px;
+  padding: 12px;
+  border: 1px solid #91aa8b;
+  border-radius: 8px;
+  background: #fff;
+  color: #173d38;
+  overflow: visible;
+}
+.response-workspace-detail .worksheet-preview-text,
+.console-enlarged .worksheet-preview-text,
+.gallery-enlarged .worksheet-preview-text {
+  overflow-y: auto;
+}
 .response-field .slide-survey-inputs {
   max-height: none;
 }

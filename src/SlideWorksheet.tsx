@@ -374,15 +374,25 @@ export function WorksheetInputs({
                             ))}
                           </div>
                         ) : f.kind === "text" ? (
-                          <textarea
-                            id={`${prefix}-${f.id}`}
-                            rows={f.wide ? 2 : 1}
-                            maxLength={2000}
-                            placeholder={f.placeholder}
-                            value={String(values[f.id] ?? "")}
-                            disabled={disabled}
-                            onChange={(e) => change(f.id, e.target.value)}
-                          />
+                          preview || disabled ? (
+                            <div className="worksheet-preview-text">
+                              {String(values[f.id] ?? "") || (
+                                <span className="worksheet-preview-placeholder">
+                                  {f.placeholder}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <textarea
+                              id={`${prefix}-${f.id}`}
+                              rows={f.wide ? 2 : 1}
+                              maxLength={2000}
+                              placeholder={f.placeholder}
+                              value={String(values[f.id] ?? "")}
+                              disabled={disabled}
+                              onChange={(e) => change(f.id, e.target.value)}
+                            />
+                          )
                         ) : f.kind === "order" ? (
                           <WorksheetOrder
                             field={f}
@@ -449,18 +459,29 @@ export function WorksheetInputs({
                             <label htmlFor={`${prefix}-${f.id}-reason`}>
                               理由・考え
                             </label>
-                            <textarea
-                              id={`${prefix}-${f.id}-reason`}
-                              maxLength={2000}
-                              placeholder="選んだ理由や考えを入力"
-                              value={String(
-                                values[worksheetReasonKey(f.id)] ?? "",
-                              )}
-                              disabled={disabled || !!onEdit}
-                              onChange={(e) =>
-                                change(worksheetReasonKey(f.id), e.target.value)
-                              }
-                            />
+                            {preview || disabled ? (
+                              <div className="worksheet-preview-text">
+                                {String(
+                                  values[worksheetReasonKey(f.id)] ?? "",
+                                )}
+                              </div>
+                            ) : (
+                              <textarea
+                                id={`${prefix}-${f.id}-reason`}
+                                maxLength={2000}
+                                placeholder="選んだ理由や考えを入力"
+                                value={String(
+                                  values[worksheetReasonKey(f.id)] ?? "",
+                                )}
+                                disabled={disabled || !!onEdit}
+                                onChange={(e) =>
+                                  change(
+                                    worksheetReasonKey(f.id),
+                                    e.target.value,
+                                  )
+                                }
+                              />
+                            )}
                           </div>
                         )}
                       </>

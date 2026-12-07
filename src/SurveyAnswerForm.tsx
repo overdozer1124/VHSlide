@@ -42,15 +42,19 @@ export function SurveyAnswerForm({
         <legend className="sr-only">あなたの回答</legend>
         <div className="slide-survey-inputs">
           {survey.kind === "text" ? (
-            <textarea
-              aria-label={
-                embedded ? "スライド内アンケートの回答" : "アンケートの回答"
-              }
-              rows={compact ? 2 : 4}
-              maxLength={2000}
-              value={value.text}
-              onChange={(e) => change({ choices: [], text: e.target.value })}
-            />
+            ctx.readOnly ? (
+              <div className="worksheet-preview-text">{value.text}</div>
+            ) : (
+              <textarea
+                aria-label={
+                  embedded ? "スライド内アンケートの回答" : "アンケートの回答"
+                }
+                rows={compact ? 2 : 4}
+                maxLength={2000}
+                value={value.text}
+                onChange={(e) => change({ choices: [], text: e.target.value })}
+              />
+            )
           ) : (
             survey.options.map((option, i) => (
               <label className="survey-choice" key={i}>
