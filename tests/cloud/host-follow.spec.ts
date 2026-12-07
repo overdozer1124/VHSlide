@@ -328,7 +328,7 @@ test("step 3 host toggles once and guests cannot navigate, edit or leave followi
   }
 });
 
-test("step 4 preserves the live text editor, selected text and caret across interruption", async ({
+test("step 4 saves in-progress text in the background when follow starts, and the guest stays on the followed page when it ends", async ({
   page,
   browser,
 }, info) => {
@@ -368,23 +368,6 @@ test("step 4 preserves the live text editor, selected text and caret across inte
     await guest.locator(".editor-workspace .element").first().click();
     const input = guest.locator(".editor-workspace .ql-editor");
     await input.fill("編集中の内容を保持します");
-    await input.evaluate((n) => {
-      (n as HTMLElement).focus();
-      const t = n.querySelector("p")!.firstChild!,
-        r = document.createRange();
-      r.setStart(t, 2);
-      r.setEnd(t, 5);
-      const s = window.getSelection()!;
-      s.removeAllRanges();
-      s.addRange(r);
-    });
-    await expect
-      .poll(() => input.evaluate(() => window.getSelection()?.toString()))
-      .not.toBe("");
-    const before = await input.evaluate(() =>
-        window.getSelection()!.toString(),
-      ),
-      editor = await input.elementHandle();
     await guest.evaluate(() => {
       const v = { notice: 0, page: 0 };
       (window as any).__followTiming = v;
@@ -407,25 +390,39 @@ test("step 4 preserves the live text editor, selected text and caret across inte
     );
     await expect(
       guest.getByText(
-        "ホストが集合をかけました。編集中の内容はそのまま保持されています。",
+        "ホストが集合をかけました。入力中だった内容は保存されています。",
         { exact: true },
       ),
     ).toBeVisible();
-    expect(await editor!.evaluate((n) => n.isConnected)).toBe(true);
-    await expect(input).toHaveText("編集中の内容を保持します");
+    // The in-progress edit was committed and closed in the background:
+    // the guest's own page underneath now shows the saved text as a
+    // finished element, and no live editor remains.
+    await expect(guest.locator(".editor-workspace .editing-element")).toHaveCount(0);
+    await expect(guest.locator(".editor-workspace .slide-canvas")).toContainText(
+      "編集中の内容を保持します",
+    );
     await guest.keyboard.type("変更されない");
-    await expect(input).toHaveText("編集中の内容を保持します");
+    await expect(guest.locator(".editor-workspace .slide-canvas")).toContainText(
+      "編集中の内容を保持します",
+    );
+    await expect(guest.locator(".editor-workspace .slide-canvas")).not.toContainText(
+      "変更されない",
+    );
     await toggle.click();
     await expect(guest.locator(".host-follow-overlay")).toHaveCount(0);
-    await expect(input).toBeFocused();
-    expect(await editor!.evaluate((n) => n.isConnected)).toBe(true);
-    await expect
-      .poll(() => input.evaluate(() => window.getSelection()?.toString()))
-      .toBe(before);
+    // The guest stays on the followed page; they are not returned to
+    // the page they were editing, and no editor reopens.
+    await expect(guest.locator(".canvas-page-position")).toContainText("2.2");
+    await expect(guest.locator(".editor-workspace .editing-element")).toHaveCount(0);
     const timing = await guest.evaluate(() => (window as any).__followTiming);
     expect(timing.notice).toBeGreaterThan(0);
     expect(timing.page).toBeGreaterThan(timing.notice);
-    await expect(guest.locator(".canvas-page-position")).toContainText("1.1");
+    // The saved text is still there when the guest goes back to the page.
+    await guest.getByRole("button", { name: "全体マップへ", exact: true }).click();
+    await guest.locator(".slide-card").first().click();
+    await expect(guest.locator(".editor-workspace .slide-canvas")).toContainText(
+      "編集中の内容を保持します",
+    );
   } finally {
     await context.close();
   }
@@ -490,11 +487,21 @@ test("step 4 Chromium IME composition begun before following can commit without 
       "p11",
     );
     await cdp.send("Input.insertText", { text: "日本" });
-    await expect(input).toHaveText("最初の文日本");
+    // The composition commits and the text is saved in the background;
+    // the guest's own page underneath shows the finished text.
+    await expect(guest.locator(".editor-workspace .slide-canvas")).toContainText(
+      "最初の文日本",
+    );
     await toggle.click();
     await expect(guest.locator(".host-follow-overlay")).toHaveCount(0);
-    await expect(input).toBeFocused();
-    await expect(input).toHaveText("最初の文日本");
+    // The guest stays on the followed page instead of returning to the
+    // editor, and the committed text survives on their own page.
+    await expect(guest.locator(".canvas-page-position")).toContainText("2.2");
+    await guest.getByRole("button", { name: "全体マップへ", exact: true }).click();
+    await guest.locator(".slide-card").first().click();
+    await expect(guest.locator(".editor-workspace .slide-canvas")).toContainText(
+      "最初の文日本",
+    );
     await cdp.detach();
   } finally {
     await context.close();

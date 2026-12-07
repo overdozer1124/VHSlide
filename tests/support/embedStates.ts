@@ -138,4 +138,94 @@ export async function exerciseEmbedStates(
   assert.deepEqual(await r.json(), { state: null });
   r = await call(`${base}/app-1`, "POST", { state: "again" }, student);
   assert.equal(r.status, 200);
+
+  // Sharing with students (0.188.0): only the owner changes the settings,
+  // and only while shared can a classmate list and read the state.
+  const sharesBase = `/api/decks/${id}/embed-shares`;
+  r = await call(sharesBase, "GET", undefined, classmate);
+  assert.deepEqual(await r.json(), { shares: [] });
+  r = await call(
+    `${sharesBase}/app-1`,
+    "POST",
+    { shared: true },
+    classmate,
+  );
+  assert.equal(r.status, 403);
+  r = await call(sharesBase, "GET", undefined, stranger);
+  assert.equal(r.status, 404);
+  r = await call(
+    `${sharesBase}/app-1`,
+    "POST",
+    { shared: true, names: true },
+    owner,
+  );
+  assert.equal(r.status, 200, await r.clone().text());
+  r = await call(sharesBase, "GET", undefined, classmate);
+  assert.deepEqual(await r.json(), {
+    shares: [{ element: "app-1", names: true }],
+  });
+  r = await call(base, "GET", undefined, classmate);
+  const sharedList = (await r.json()) as {
+    states: { respondentId: string; name?: string }[];
+  };
+  assert.equal(sharedList.states.length, 1);
+  assert.equal(sharedList.states[0].respondentId, studentId);
+  assert.ok(sharedList.states[0].name);
+  r = await call(
+    `${base}/app-1?respondent=${encodeURIComponent(studentId)}`,
+    "GET",
+    undefined,
+    classmate,
+  );
+  assert.equal(((await r.json()) as { state: string }).state, "again");
+
+  // With names hidden, the classmate sees only an opaque key: no real id,
+  // no name; the state is readable by key but not by the real id.
+  r = await call(
+    `${sharesBase}/app-1`,
+    "POST",
+    { shared: true, names: false },
+    owner,
+  );
+  assert.equal(r.status, 200);
+  r = await call(base, "GET", undefined, classmate);
+  const hiddenList = (await r.json()) as {
+    states: { respondentId: string; name?: string }[];
+  };
+  assert.equal(hiddenList.states.length, 1);
+  const key = hiddenList.states[0].respondentId;
+  assert.notEqual(key, studentId);
+  assert.equal(hiddenList.states[0].name, undefined);
+  r = await call(
+    `${base}/app-1?respondent=${encodeURIComponent(key)}`,
+    "GET",
+    undefined,
+    classmate,
+  );
+  assert.equal(((await r.json()) as { state: string }).state, "again");
+  r = await call(
+    `${base}/app-1?respondent=${encodeURIComponent(studentId)}`,
+    "GET",
+    undefined,
+    classmate,
+  );
+  assert.equal(r.status, 403);
+
+  // Stopping the share closes access immediately.
+  r = await call(
+    `${sharesBase}/app-1`,
+    "POST",
+    { shared: false },
+    owner,
+  );
+  assert.equal(r.status, 200);
+  r = await call(
+    `${base}/app-1?respondent=${encodeURIComponent(key)}`,
+    "GET",
+    undefined,
+    classmate,
+  );
+  assert.equal(r.status, 403);
+  r = await call(base, "GET", undefined, classmate);
+  assert.deepEqual(await r.json(), { states: [] });
 }

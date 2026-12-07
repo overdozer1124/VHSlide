@@ -10,6 +10,7 @@ import {
 } from "../src/worksheets.ts";
 import {
   EMBED_STATE_SAVES_PER_MINUTE,
+  embedShareCommand,
   embedStateCommand,
   embedStateSchema,
 } from "../src/embedStates.ts";
@@ -575,6 +576,7 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("DELETE FROM members WHERE deck=?", id);
       this.sql.exec("DELETE FROM join_requests WHERE deck=?", id);
       this.sql.exec("DELETE FROM embed_states WHERE deck=?", id);
+      this.sql.exec("DELETE FROM embed_shares WHERE deck=?", id);
       this.sql.exec("DELETE FROM work_trash WHERE deck=?", id);
       this.sql.exec("DELETE FROM decks WHERE id=?", id);
     });
@@ -2154,6 +2156,30 @@ export class Directory extends DurableObject<Env> {
             method,
             route[1],
             { respondent, value },
+          ),
+        );
+      });
+    }
+    if (extra === "embed-shares" || extra?.startsWith("embed-shares/")) {
+      // 途中状態の生徒への共有設定（0.188.0）。Node と同じ規則。
+      const route = /^embed-shares(?:\/([^/]+))?$/.exec(extra);
+      insist(route, 404, "見つかりません。");
+      insist(
+        method === "GET" || (method === "POST" && !!route[1]),
+        405,
+        "この操作には対応していません。",
+      );
+      const value = method === "POST" ? await input(request, 65536) : undefined;
+      return this.ctx.storage.transactionSync(() => {
+        const current = this.access(id, user);
+        return json(
+          embedShareCommand(
+            (query, ...args) => this.sql.exec(query, ...args),
+            id,
+            current.owner === user.id,
+            method,
+            route[1],
+            { value },
           ),
         );
       });

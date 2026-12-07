@@ -7,6 +7,10 @@
 // - 読めるのは本人と、その作品のワークシートの回答一覧を読める人
 //   （worksheetList が results を返すのと同じ「作品の持ち主」）
 // - 作品を完全に削除すると、decks の ON DELETE CASCADE で一緒に消える
+// - 先生がアプリごとに「生徒に共有する」を有効にしたときだけ、その作品の
+//   参加者は全員の途中状態を見られる（embed_shares 表、0.188.0）。
+//   名前を隠す設定では、一覧にも中身の取得にも実名と回答者のIDを出さず、
+//   作品＋要素＋回答者から作る不透明なキーで扱う。
 import type { HistorySQL } from "./historyStore.ts";
 import { SurveyError } from "./surveys.ts";
 
@@ -21,7 +25,7 @@ export const EMBED_STATE_SAVES_PER_MINUTE = 120;
 const ELEMENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export const embedStateSchema =
-  "CREATE TABLE IF NOT EXISTS embed_states(deck TEXT NOT NULL REFERENCES decks(id) ON DELETE CASCADE,element TEXT NOT NULL,author TEXT NOT NULL,state TEXT NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(deck,element,author)); CREATE INDEX IF NOT EXISTS embed_states_deck ON embed_states(deck,author);";
+  "CREATE TABLE IF NOT EXISTS embed_states(deck TEXT NOT NULL REFERENCES decks(id) ON DELETE CASCADE,element TEXT NOT NULL,author TEXT NOT NULL,state TEXT NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(deck,element,author)); CREATE INDEX IF NOT EXISTS embed_states_deck ON embed_states(deck,author); CREATE TABLE IF NOT EXISTS embed_shares(deck TEXT NOT NULL REFERENCES decks(id) ON DELETE CASCADE,element TEXT NOT NULL,names INTEGER NOT NULL DEFAULT 1,updated INTEGER NOT NULL,PRIMARY KEY(deck,element));";
 
 export type EmbedStateMeta = {
   element: string;
@@ -37,6 +41,47 @@ export function isEmbedElementId(value: unknown): value is string {
 
 export function embedStateBytes(state: string): number {
   return new TextEncoder().encode(state).length;
+}
+
+export type EmbedShare = { element: string; names: boolean };
+
+/**
+ * 名前を隠して共有するときの回答者の不透明キー。作品＋要素＋回答者IDから
+ * 決定的に作る。回答者ID（UUID）そのものは含まず、キーからIDは戻せない。
+ */
+export function embedShareKey(
+  deck: string,
+  element: string,
+  author: string,
+): string {
+  const fnv = (text: string, seed: bigint): string => {
+    let hash = seed;
+    for (let i = 0; i < text.length; i++) {
+      hash ^= BigInt(text.charCodeAt(i));
+      hash = BigInt.asUintN(64, hash * 0x100000001b3n);
+    }
+    return hash.toString(16).padStart(16, "0");
+  };
+  const base = `${deck}:${element}:${author}`;
+  return `k${fnv(base, 0xcbf29ce484222325n)}${fnv(`${author}:${element}:${deck}`, 0x84222325cbf29ce4n)}`;
+}
+
+function isEmbedShareKey(value: string): boolean {
+  return /^k[0-9a-f]{32}$/.test(value);
+}
+
+/** 作品の共有設定（要素→設定）。行が無い要素は共有していない。 */
+function embedShares(sql: HistorySQL, deck: string): Map<string, EmbedShare> {
+  const map = new Map<string, EmbedShare>();
+  for (const row of sql(
+    "SELECT element,names FROM embed_shares WHERE deck=?",
+    deck,
+  ))
+    map.set(row.element as string, {
+      element: row.element as string,
+      names: (row.names as number) !== 0,
+    });
+  return map;
 }
 
 function check(ok: unknown, message: string, status = 400): asserts ok {
@@ -63,38 +108,93 @@ export function embedStateCommand(
   if (element !== undefined)
     check(isEmbedElementId(element), "アプリの指定が正しくありません。", 404);
   if (method === "GET" && element === undefined) {
-    const rows = host
-      ? [
-          ...sql(
-            "SELECT s.element,s.author,s.updated,LENGTH(CAST(s.state AS BLOB)) AS size,u.name FROM embed_states s LEFT JOIN users u ON u.id=s.author WHERE s.deck=? ORDER BY s.element,s.author",
-            deck,
-          ),
-        ]
-      : [
-          ...sql(
-            "SELECT element,author,updated,LENGTH(CAST(state AS BLOB)) AS size FROM embed_states WHERE deck=? AND author=? ORDER BY element",
-            deck,
-            actor,
-          ),
-        ];
-    const states: EmbedStateMeta[] = rows.map((r) => ({
-      element: r.element,
-      respondentId: r.author,
-      ...(host ? { name: r.name || "名前未登録" } : {}),
-      updated: r.updated,
-      size: r.size,
-    }));
+    if (host) {
+      const rows = [
+        ...sql(
+          "SELECT s.element,s.author,s.updated,LENGTH(CAST(s.state AS BLOB)) AS size,u.name FROM embed_states s LEFT JOIN users u ON u.id=s.author WHERE s.deck=? ORDER BY s.element,s.author",
+          deck,
+        ),
+      ];
+      const states: EmbedStateMeta[] = rows.map((r) => ({
+        element: r.element,
+        respondentId: r.author,
+        name: r.name || "名前未登録",
+        updated: r.updated,
+        size: r.size,
+      }));
+      return { states };
+    }
+    // 本人の分は常に出す。他人の分は、そのアプリが共有中のときだけ。
+    // 名前を出す共有では実名とID、隠す共有では不透明キーだけを返す。
+    const shares = embedShares(sql, deck);
+    const rows = [
+      ...sql(
+        "SELECT s.element,s.author,s.updated,LENGTH(CAST(s.state AS BLOB)) AS size,u.name FROM embed_states s LEFT JOIN users u ON u.id=s.author WHERE s.deck=? ORDER BY s.element,s.author",
+        deck,
+      ),
+    ];
+    const states: EmbedStateMeta[] = [];
+    for (const r of rows) {
+      if (r.author === actor) {
+        states.push({
+          element: r.element,
+          respondentId: r.author,
+          updated: r.updated,
+          size: r.size,
+        });
+        continue;
+      }
+      const share = shares.get(r.element as string);
+      if (!share) continue;
+      states.push(
+        share.names
+          ? {
+              element: r.element,
+              respondentId: r.author,
+              name: r.name || "名前未登録",
+              updated: r.updated,
+              size: r.size,
+            }
+          : {
+              element: r.element,
+              respondentId: embedShareKey(deck, r.element as string, r.author as string),
+              updated: r.updated,
+              size: r.size,
+            },
+      );
+    }
     return { states };
   }
   check(element !== undefined, "アプリの指定が正しくありません。", 404);
   if (method === "GET") {
-    const respondent = options.respondent || actor;
-    // 他人の途中状態を読めるのは、回答一覧を読める先生（作品の持ち主）だけ。
-    check(
-      respondent === actor || host,
-      "ほかの人のアプリの状態は見られません。",
-      403,
-    );
+    let respondent = options.respondent || actor;
+    let viaKey = false;
+    if (respondent !== actor && isEmbedShareKey(respondent)) {
+      // 名前を隠す共有のキーから、実際の回答者を引く。
+      const authors = [
+        ...sql(
+          "SELECT DISTINCT author FROM embed_states WHERE deck=? AND element=?",
+          deck,
+          element,
+        ),
+      ];
+      const hit = authors.find(
+        (r) => embedShareKey(deck, element, r.author as string) === respondent,
+      );
+      check(hit, "ほかの人のアプリの状態は見られません。", 403);
+      respondent = hit!.author as string;
+      viaKey = true;
+    }
+    if (respondent !== actor && !host) {
+      // 他人の途中状態は、そのアプリが共有中のときだけ参加者が読める。
+      // 名前を隠す共有では、本人のIDを直接指定しては読めない（キーで扱う）。
+      const share = embedShares(sql, deck).get(element);
+      check(
+        share && (share.names || viaKey),
+        "ほかの人のアプリの状態は見られません。",
+        403,
+      );
+    }
     const row = [
       ...sql(
         "SELECT state,updated FROM embed_states WHERE deck=? AND element=? AND author=?",
@@ -167,4 +267,48 @@ export function embedStateCommand(
     updated,
   );
   return { updated };
+}
+
+/**
+ * /api/decks/<id>/embed-shares[/<element>] の処理（0.188.0）。
+ * - GET  embed-shares                    共有中のアプリ一覧 { shares: [{element, names}] }
+ * - POST embed-shares/<element> {shared, names}  先生だけ：共有の開始・停止と名前表示の切替
+ * 呼び出し側で、作品の参加者であること（member / access）を確かめる。
+ * 共有の設定は作品のJSONには含めず、この表だけが持つ。作品の完全削除で
+ * decks の ON DELETE CASCADE により一緒に消える。
+ */
+export function embedShareCommand(
+  sql: HistorySQL,
+  deck: string,
+  host: boolean,
+  method: string,
+  element: string | undefined,
+  options: { value?: unknown },
+): Record<string, unknown> {
+  if (element !== undefined)
+    check(isEmbedElementId(element), "アプリの指定が正しくありません。", 404);
+  if (method === "GET") {
+    check(element === undefined, "見つかりません。", 404);
+    return { shares: [...embedShares(sql, deck).values()] };
+  }
+  check(method === "POST" && element !== undefined, "この操作には対応していません。", 405);
+  check(host, "共有の設定を変えられるのは先生だけです。", 403);
+  const value = options.value as { shared?: unknown; names?: unknown } | null;
+  check(
+    value && typeof value === "object" && typeof value.shared === "boolean",
+    "入力内容を確認してください。",
+  );
+  const names = typeof value.names === "boolean" ? value.names : true;
+  if (value.shared === false) {
+    sql("DELETE FROM embed_shares WHERE deck=? AND element=?", deck, element);
+    return { element, shared: false, names: true };
+  }
+  sql(
+    "INSERT INTO embed_shares VALUES(?,?,?,?) ON CONFLICT(deck,element) DO UPDATE SET names=excluded.names,updated=excluded.updated",
+    deck,
+    element,
+    names ? 1 : 0,
+    Date.now(),
+  );
+  return { element, shared: true, names };
 }

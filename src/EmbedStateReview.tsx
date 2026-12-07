@@ -4,7 +4,7 @@ import { AppWindow } from "lucide-react";
 import { api } from "./cloud";
 import type { Deck, Element } from "./model";
 import { embedHostName } from "./embedBinding";
-import type { EmbedStateMeta } from "./embedStates";
+import type { EmbedShare, EmbedStateMeta } from "./embedStates";
 import { SlideEmbed } from "./SlideEmbed";
 
 /**
@@ -130,6 +130,7 @@ export function EmbedStatesForSlide({
   apps: EmbedStateApp[];
 }) {
   const [states, setStates] = useState<EmbedStateMeta[] | null>(null);
+  const [shares, setShares] = useState<Map<string, boolean>>(new Map());
   const [error, setError] = useState("");
   const [open, setOpen] = useState<{
     app: EmbedStateApp;
@@ -142,10 +143,16 @@ export function EmbedStatesForSlide({
     if (!apps.length) return;
     let stopped = false;
     const load = () =>
-      api<{ states: EmbedStateMeta[] }>(`/api/decks/${deckId}/embed-states`)
-        .then((r) => {
+      Promise.all([
+        api<{ states: EmbedStateMeta[] }>(`/api/decks/${deckId}/embed-states`),
+        api<{ shares: EmbedShare[] }>(`/api/decks/${deckId}/embed-shares`),
+      ])
+        .then(([statesResult, sharesResult]) => {
           if (stopped) return;
-          setStates(r.states);
+          setStates(statesResult.states);
+          setShares(
+            new Map(sharesResult.shares.map((s) => [s.element, s.names])),
+          );
           setError("");
         })
         .catch(() => {
@@ -159,11 +166,32 @@ export function EmbedStatesForSlide({
     };
   }, [deckId, appKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 共有の開始・停止と、名前表示の切り替え（サーバー側に保存される）。
+  const setShare = (app: EmbedStateApp, shared: boolean, names: boolean) => {
+    api<{ shared: boolean; names: boolean }>(
+      `/api/decks/${deckId}/embed-shares/${encodeURIComponent(app.element.id)}`,
+      {
+        method: "POST",
+        body: JSON.stringify({ shared, names }),
+      },
+    )
+      .then((r) => {
+        setShares((prev) => {
+          const next = new Map(prev);
+          if (r.shared) next.set(app.element.id, r.names);
+          else next.delete(app.element.id);
+          return next;
+        });
+        setError("");
+      })
+      .catch(() => setError("共有の設定を変えられませんでした。"));
+  };
+
   if (!apps.length) return null;
-  const rows = apps.flatMap((app, index) =>
-    (states ?? [])
-      .filter((s) => s.element === app.element.id)
-      .map((meta) => ({ app, index, meta })),
+  const totalRows = apps.reduce(
+    (n, app) =>
+      n + (states ?? []).filter((s) => s.element === app.element.id).length,
+    0,
   );
   return (
     <section className="console-embed-states" aria-label="アプリの途中状態">
@@ -175,39 +203,89 @@ export function EmbedStatesForSlide({
       )}
       {states === null ? (
         <p className="console-note">読み込んでいます…</p>
-      ) : rows.length === 0 ? (
-        <p className="console-note">
-          まだ途中状態は保存されていません。生徒がアプリを操作すると、ここに出ます。
-        </p>
       ) : (
-        <ul>
-          {rows.map(({ app, index, meta }) => (
-            <li
-              key={`${app.element.id}:${meta.respondentId}`}
-              data-embed-state-app={app.element.id}
-              data-embed-state-student={meta.respondentId}
-            >
-              <AppWindow size={14} aria-hidden="true" />
-              <span>{meta.name ?? "生徒"}さん</span>
-              {apps.length > 1 && <span>{appLabel(app, index)}</span>}
-              <span className="console-embed-state-status">
-                途中状態あり（最終保存 {timeText(meta.updated)}）
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  setOpen({
-                    app,
-                    respondentId: meta.respondentId,
-                    name: meta.name ?? "生徒",
-                  })
-                }
+        <>
+          {totalRows === 0 && (
+            <p className="console-note">
+              まだ途中状態は保存されていません。生徒がアプリを操作すると、ここに出ます。
+            </p>
+          )}
+          {apps.map((app, index) => {
+            const appRows = (states ?? []).filter(
+              (s) => s.element === app.element.id,
+            );
+            const shareNames = shares.get(app.element.id);
+            const isShared = shareNames !== undefined;
+            return (
+              <div
+                key={app.element.id}
+                className="console-embed-app"
+                data-embed-share-app={app.element.id}
               >
-                アプリで見る
-              </button>
-            </li>
-          ))}
-        </ul>
+                <div className="console-embed-share-controls">
+                  {apps.length > 1 && <span>{appLabel(app, index)}</span>}
+                  {isShared ? (
+                    <>
+                      <span className="console-embed-share-on">
+                        生徒に共有中{shareNames ? "（名前つき）" : "（名前なし）"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setShare(app, true, !(shareNames ?? true))
+                        }
+                      >
+                        {shareNames ? "名前を隠す" : "名前を表示する"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShare(app, false, true)}
+                      >
+                        共有を止める
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShare(app, true, true)}
+                    >
+                      生徒に共有する
+                    </button>
+                  )}
+                </div>
+                {appRows.length > 0 && (
+                  <ul>
+                    {appRows.map((meta) => (
+                      <li
+                        key={`${app.element.id}:${meta.respondentId}`}
+                        data-embed-state-app={app.element.id}
+                        data-embed-state-student={meta.respondentId}
+                      >
+                        <AppWindow size={14} aria-hidden="true" />
+                        <span>{meta.name ?? "生徒"}さん</span>
+                        <span className="console-embed-state-status">
+                          途中状態あり（最終保存 {timeText(meta.updated)}）
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpen({
+                              app,
+                              respondentId: meta.respondentId,
+                              name: meta.name ?? "生徒",
+                            })
+                          }
+                        >
+                          アプリで見る
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </>
       )}
       {open && (
         <EmbedStateViewer

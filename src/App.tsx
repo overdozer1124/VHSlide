@@ -61,6 +61,7 @@ import type {
   ChartShowRequest,
   EditSlideShowRequest,
 } from "./hostFollow";
+import { requestBackgroundSave } from "./backgroundSave";
 import { HostFollowView } from "./HostFollowView";
 import { TeacherConsole } from "./TeacherConsole";
 import { LearningRecord } from "./LearningRecord";
@@ -3009,19 +3010,24 @@ export default function App() {
     followWasActive.current = cloud.follow.active;
   }, [cloud.follow.active, groupShow, chartShow, editShow]);
   // When follow ends, a guest stays on the page they were shown instead of
-  // returning to the page they had open before follow started. A guest in
-  // the middle of editing text keeps the old behaviour: their live editor
-  // (caret and selection) is restored on their own page.
+  // returning to the page they had open before follow started — also when
+  // they were in the middle of editing. Their in-progress input is saved
+  // in the background at the moment follow starts (backgroundSave), so
+  // there is nothing to return to.
   const guestFollowTarget = useRef<FollowTarget | undefined>(undefined);
+  const followWasActiveForSave = useRef(false);
   useEffect(() => {
     if (cloud.follow.active) {
+      if (!followWasActiveForSave.current && cloud.active && !cloud.isHost)
+        requestBackgroundSave();
+      followWasActiveForSave.current = true;
       guestFollowTarget.current = cloud.follow.target;
       return;
     }
+    followWasActiveForSave.current = false;
     const target = guestFollowTarget.current;
     guestFollowTarget.current = undefined;
     if (!target || !cloud.active || cloud.isHost) return;
-    if (document.querySelector(".editing-element")) return;
     const book = latestWorkbook.current,
       sheetSlides = book.slides.filter(
         (s) => (s.sheetId ?? "main") === target.sheetId,
