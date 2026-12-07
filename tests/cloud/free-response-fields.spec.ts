@@ -283,6 +283,12 @@ test("free input creation, blur/idle autosave, pending recovery, read-only anony
       (await (await guest.request.get(`/api/decks/${id}/gallery`)).json())
         .gallery,
     ).toBe(null);
+    // Auto-update is on by default, so a plain publish is a live share.
+    await expect(
+      consoleView.getByRole("checkbox", {
+        name: "保存された回答を自動更新",
+      }),
+    ).toBeChecked();
     await consoleView
       .getByRole("button", { name: "このスライドの回答を全員に共有" })
       .click();

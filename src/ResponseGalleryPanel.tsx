@@ -56,7 +56,7 @@ export function ResponseGalleryPanel({
     [publishedList, setPublishedList] = useState<ResponseGallery[]>([]),
     [error, setError] = useState(""),
     [names, setNames] = useState(false),
-    [live, setLive] = useState(false),
+    [live, setLive] = useState(true),
     [all, setAll] = useState(true),
     [selected, setSelected] = useState<string[]>([]),
     [compare, setCompare] = useState<string[]>([]),
