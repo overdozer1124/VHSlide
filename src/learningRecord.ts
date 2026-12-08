@@ -4,6 +4,8 @@ import { parseThinkingDefinition } from "./thinkingTools.ts";
 import type { ThinkingPointValue } from "./thinkingTools.ts";
 import { worksheetReasonKey } from "./worksheets.ts";
 import type { WorksheetDefinition } from "./worksheets.ts";
+import { extractRubrics, itemRows } from "./rubric.ts";
+import type { Rubric } from "./rubric.ts";
 
 /** Stage 3a: the learning record — one student's answers across a
  * whole deck (worksheets, surveys and thinking tools), ordered by
@@ -32,6 +34,9 @@ export type RecordEntry = {
   refId: string;
   title: string;
   placement?: RecordPlacement;
+  /** The rubric table found on a slide in this entry's map row
+   * (or the deck's only rubric), for evaluation exports. */
+  rubric?: Rubric;
   updated: number;
   /** Worksheet: one item per field of the definition. */
   fields?: {
@@ -482,6 +487,8 @@ function buildRecords(
     }
   }
 
+  const rubrics = extractRubrics(deck);
+  const rows = itemRows(deck, deckId);
   const records = userIds.map((uid) => {
     const list = (byUser.get(uid) ?? []).sort(
       (a, b) => a.order - b.order || a.created - b.created,
@@ -491,7 +498,13 @@ function buildRecords(
       name: nameOf(uid),
       answered: list.length,
       total,
-      entries: list.map((x) => x.entry),
+      entries: list.map((x) => {
+        const rowKey = rows.get(`${x.entry.kind}:${x.entry.refId}`);
+        const rubric =
+          (rowKey ? rubrics.byRow.get(rowKey) : undefined) ??
+          rubrics.fallback;
+        return rubric ? { ...x.entry, rubric } : x.entry;
+      }),
     };
   });
   const columns = [...columnByKey.values()]

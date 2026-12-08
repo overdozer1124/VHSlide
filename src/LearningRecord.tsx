@@ -9,6 +9,7 @@ import type {
 } from "./learningRecord";
 import type { ThinkingView } from "./thinkingTools";
 import { valueText } from "./ThinkingResults";
+import { rubricText } from "./rubric";
 
 /** Stage 3a: the learning-record screen. The host picks a student
  * and sees every answer that student gave in this deck, ordered by
@@ -292,6 +293,10 @@ export function LearningRecord({
   const [selected, setSelected] = useState("");
   const [error, setError] = useState("");
   const [printing, setPrinting] = useState(false);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [identity, setIdentity] = useState<"name-number" | "number" | "name">(
+    "name-number",
+  );
 
   const load = () => {
     setError("");
@@ -403,6 +408,119 @@ export function LearningRecord({
     URL.revokeObjectURL(url);
   };
 
+  const rubricItems = students
+    ? new Set(
+        students.flatMap((s) =>
+          s.entries
+            .filter((e) => e.rubric)
+            .map((e) => `${e.kind}:${e.refId}`),
+        ),
+      ).size
+    : 0;
+
+  /** Everyone's answers in one CSV, with the slide rubric on every
+   * row and empty 評価/コメント columns, ready to hand to an AI for
+   * rubric-based evaluation. Student numbers are 1-based in name
+   * order and stay stable across exports of the same roster. */
+  const downloadBulkCsv = () => {
+    if (!students) return;
+    const ordered = [...students].sort(
+      (a, b) =>
+        a.name.localeCompare(b.name, "ja") || a.userId.localeCompare(b.userId),
+    );
+    const head = [
+      ...(identity !== "name" ? ["生徒番号"] : []),
+      ...(identity !== "number" ? ["生徒名"] : []),
+      "時間",
+      "種類",
+      "項目",
+      "設問",
+      "回答",
+      "ルーブリック",
+      "評価",
+      "コメント",
+    ];
+    const lines = [head.map(csvCell).join(",")];
+    ordered.forEach((student, index) => {
+      const who = [
+        ...(identity !== "name" ? [String(index + 1)] : []),
+        ...(identity !== "number" ? [student.name] : []),
+      ];
+      for (const e of student.entries) {
+        const time = e.placement
+          ? [e.placement.sheetName, e.placement.rowLabel]
+              .filter(Boolean)
+              .join(" ")
+          : "";
+        const kind =
+          e.kind === "worksheet"
+            ? "ワークシート"
+            : e.kind === "survey"
+              ? "アンケート"
+              : "思考ツール";
+        const rubric = e.rubric ? rubricText(e.rubric) : "";
+        const row = (question: string, answer: string) =>
+          lines.push(
+            [...who, time, kind, e.title, question, answer, rubric, "", ""]
+              .map(csvCell)
+              .join(","),
+          );
+        if (e.fields)
+          for (const f of e.fields)
+            row(
+              f.label,
+              fieldText(f) + (f.reason ? `\n理由：${f.reason}` : ""),
+            );
+        if (e.kind === "survey") row(e.question ?? "", surveyText(e));
+        if (e.scenes)
+          for (const s of e.scenes) {
+            const empty =
+              s.value.x === undefined &&
+              s.value.y === undefined &&
+              s.value.v === undefined;
+            row(
+              s.label,
+              (empty
+                ? "（まだ置いていない）"
+                : valueText(
+                    {
+                      template: e.template,
+                      definition: {
+                        nameA: e.nameA ?? "",
+                        nameB: e.nameB ?? "",
+                      },
+                    } as ThinkingView,
+                    s.value,
+                  )) +
+                (s.reason ? `\n理由：${s.reason}` : ""),
+            );
+          }
+        if (e.zones)
+          for (const z of e.zones) {
+            if (!z.cards.length) row(z.label, "（未入力）");
+            for (const c of z.cards) row(z.label, c.text);
+          }
+        if (e.nodes?.length)
+          row(
+            "ウェビングのノード",
+            e.nodes
+              .map((n) => `${"　".repeat(n.depth)}${n.text}`)
+              .join("\n"),
+          );
+      }
+    });
+    const blob = new Blob(["\ufeff" + lines.join("\r\n")], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "全員分の学びの記録.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+    setBulkOpen(false);
+  };
+
   return (
     <div className={embedded ? "learning-record embedded" : "learning-record"}>
       <div className="learning-record-head">
@@ -414,6 +532,15 @@ export function LearningRecord({
           <button type="button" onClick={downloadCsv} disabled={!current}>
             CSVで保存
           </button>
+          {isHost && students && (
+            <button
+              type="button"
+              onClick={() => setBulkOpen(true)}
+              disabled={!students.length}
+            >
+              全員分を一括CSV出力
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setPrinting(true)}
@@ -510,6 +637,81 @@ export function LearningRecord({
             {"@media print { @page { size: A4 portrait; margin: 12mm; } }"}
           </style>,
           document.head,
+        )}
+      {bulkOpen &&
+        createPortal(
+          <div
+            className="record-bulk-backdrop"
+            onClick={() => setBulkOpen(false)}
+          >
+            <div
+              className="record-bulk-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-label="全員分を一括CSV出力"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3>全員分を一括CSV出力（AI評価用）</h3>
+              <p>
+                全員の回答を1つのCSVにまとめます。ルーブリックはスライドに入っているルーブリック表から自動で取り込み、各行に付けます。AIに読み込ませると、ルーブリックに照らして「評価」「コメント」欄に評価を書いてもらえます。
+              </p>
+              <p>
+                {rubricItems > 0
+                  ? `ルーブリックが付く項目：${rubricItems}件`
+                  : "スライドにルーブリック表（左上が「観点」の表）が見つかりませんでした。ルーブリック欄は空で出力されます。"}
+              </p>
+              <fieldset className="record-bulk-identity">
+                <legend>生徒の識別</legend>
+                <label>
+                  <input
+                    type="radio"
+                    name="record-bulk-identity"
+                    checked={identity === "name-number"}
+                    onChange={() => setIdentity("name-number")}
+                  />
+                  名前と番号
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="record-bulk-identity"
+                    checked={identity === "number"}
+                    onChange={() => setIdentity("number")}
+                  />
+                  番号だけ（名前は出しません）
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="record-bulk-identity"
+                    checked={identity === "name"}
+                    onChange={() => setIdentity("name")}
+                  />
+                  名前だけ
+                </label>
+                <p className="record-bulk-note">
+                  番号は名前順に1から振る連番です。同じ顔ぶれなら、出力し直しても同じ番号になります。
+                </p>
+              </fieldset>
+              <div className="record-bulk-actions">
+                <button
+                  type="button"
+                  className="button"
+                  onClick={downloadBulkCsv}
+                >
+                  CSVをダウンロード
+                </button>
+                <button
+                  type="button"
+                  className="button outline"
+                  onClick={() => setBulkOpen(false)}
+                >
+                  閉じる
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
         )}
     </div>
   );
