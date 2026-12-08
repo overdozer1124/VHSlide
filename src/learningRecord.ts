@@ -6,6 +6,7 @@ import { worksheetReasonKey } from "./worksheets.ts";
 import type { WorksheetDefinition } from "./worksheets.ts";
 import { extractRubrics, itemRows } from "./rubric.ts";
 import type { Rubric } from "./rubric.ts";
+import { accountOrderFor } from "./accountOrder.ts";
 
 /** Stage 3a: the learning record — one student's answers across a
  * whole deck (worksheets, surveys and thinking tools), ordered by
@@ -489,7 +490,11 @@ function buildRecords(
 
   const rubrics = extractRubrics(deck);
   const rows = itemRows(deck, deckId);
-  const records = userIds.map((uid) => {
+  // Students follow the class account order (recipients' rank,
+  // then member registration), as in the response gallery — not
+  // the raw id order recordUserIds collects in.
+  const orderedIds = [...userIds].sort(accountOrderFor(sql, deckId));
+  const records = orderedIds.map((uid) => {
     const list = (byUser.get(uid) ?? []).sort(
       (a, b) => a.order - b.order || a.created - b.created,
     );
