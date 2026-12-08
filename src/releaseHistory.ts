@@ -8,6 +8,16 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "0.188.1",
+    date: "2026-12-08",
+    retrospective: false,
+    title: "学びの記録の生徒の並びを、アカウントの読み込み順に直しました",
+    changes: [
+      "学びの記録（タイムラインと回答状況）で、生徒がアカウントの読み込み順（名簿の順）に並ぶようになりました。これまでは内部のID順で、名簿と違う順番になることがありました。回答ギャラリーなど他の画面の並びとも一致します。",
+      "一括CSV出力の生徒番号も、画面の並びに合わせて振るようになりました（これまでは名前順でした）。",
+    ],
+  },
+  {
     version: "0.188.0",
     date: "2026-12-08",
     retrospective: false,

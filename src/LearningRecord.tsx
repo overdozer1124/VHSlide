@@ -420,14 +420,12 @@ export function LearningRecord({
 
   /** Everyone's answers in one CSV, with the slide rubric on every
    * row and empty 評価/コメント columns, ready to hand to an AI for
-   * rubric-based evaluation. Student numbers are 1-based in name
-   * order and stay stable across exports of the same roster. */
+   * rubric-based evaluation. Student numbers follow the on-screen
+   * order (the class account order), so a number in the CSV points
+   * at the same student in the record view. */
   const downloadBulkCsv = () => {
     if (!students) return;
-    const ordered = [...students].sort(
-      (a, b) =>
-        a.name.localeCompare(b.name, "ja") || a.userId.localeCompare(b.userId),
-    );
+    const ordered = students;
     const head = [
       ...(identity !== "name" ? ["生徒番号"] : []),
       ...(identity !== "number" ? ["生徒名"] : []),
@@ -690,7 +688,7 @@ export function LearningRecord({
                   名前だけ
                 </label>
                 <p className="record-bulk-note">
-                  番号は名前順に1から振る連番です。同じ顔ぶれなら、出力し直しても同じ番号になります。
+                  番号は、学びの記録に並ぶ順（アカウントの読み込み順）に1から振ります。画面の並びと番号が一致します。
                 </p>
               </fieldset>
               <div className="record-bulk-actions">

@@ -28,7 +28,7 @@ const axisDef = {
 function fixture() {
   const db = new DatabaseSync(":memory:");
   db.exec(
-    "CREATE TABLE decks(id TEXT PRIMARY KEY); CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT, email TEXT); CREATE TABLE members(deck TEXT, user_id TEXT)",
+    "CREATE TABLE decks(id TEXT PRIMARY KEY); CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT, email TEXT); CREATE TABLE members(deck TEXT, user_id TEXT); CREATE TABLE recipients(deck TEXT, user_id TEXT, rank INTEGER)",
   );
   db.exec(groupSchema);
   db.exec(worksheetSchema);
@@ -167,7 +167,7 @@ function fixture() {
       },
     ],
   } as unknown as Deck;
-  return { sql, deck };
+  return { sql, deck, db };
 }
 
 describe("learning record", () => {
@@ -249,6 +249,18 @@ describe("learning record", () => {
     expect(JSON.stringify(bobBoard)).toContain("2班のカード");
   });
 
+  it("orders students by the class account order (recipients' rank)", () => {
+    const { sql, deck, db } = fixture();
+    // Members joined ana first, but the accounts were loaded into
+    // the deck bob first: the record follows the loaded order.
+    db.prepare("INSERT INTO recipients VALUES(?,?,?)").run("deck", "bob", 1);
+    db.prepare("INSERT INTO recipients VALUES(?,?,?)").run("deck", "ana", 2);
+    const all = learningRecord(sql, deck, "deck", "host");
+    expect(all.map((s) => s.userId)).toEqual(["bob", "ana"]);
+    const matrix = learningRecordMatrix(sql, deck, "deck", "host");
+    expect(matrix.rows.map((r) => r.userId)).toEqual(["bob", "ana"]);
+  });
+
   it("lists every student for the host and narrows with a filter", () => {
     const { sql, deck } = fixture();
     const all = learningRecord(sql, deck, "deck", "host");
@@ -292,7 +304,7 @@ describe("learning record", () => {
   it("counts a moved student's group item once and marks group-only coverage", () => {
     const db = new DatabaseSync(":memory:");
     db.exec(
-      "CREATE TABLE decks(id TEXT PRIMARY KEY); CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT, email TEXT); CREATE TABLE members(deck TEXT, user_id TEXT)",
+      "CREATE TABLE decks(id TEXT PRIMARY KEY); CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT, email TEXT); CREATE TABLE members(deck TEXT, user_id TEXT); CREATE TABLE recipients(deck TEXT, user_id TEXT, rank INTEGER)",
     );
     db.exec(groupSchema);
     db.exec(worksheetSchema);
@@ -391,7 +403,7 @@ describe("learning record: emotion curve (stage 4)", () => {
   function curveFixture() {
     const db = new DatabaseSync(":memory:");
     db.exec(
-      "CREATE TABLE decks(id TEXT PRIMARY KEY); CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT, email TEXT); CREATE TABLE members(deck TEXT, user_id TEXT)",
+      "CREATE TABLE decks(id TEXT PRIMARY KEY); CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT, email TEXT); CREATE TABLE members(deck TEXT, user_id TEXT); CREATE TABLE recipients(deck TEXT, user_id TEXT, rank INTEGER)",
     );
     db.exec(groupSchema);
     db.exec(worksheetSchema);
@@ -495,7 +507,7 @@ describe("learning record: step chart (stage 4)", () => {
   it("lists the cards in order and counts the chart as answered", () => {
     const db = new DatabaseSync(":memory:");
     db.exec(
-      "CREATE TABLE decks(id TEXT PRIMARY KEY); CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT, email TEXT); CREATE TABLE members(deck TEXT, user_id TEXT)",
+      "CREATE TABLE decks(id TEXT PRIMARY KEY); CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT, email TEXT); CREATE TABLE members(deck TEXT, user_id TEXT); CREATE TABLE recipients(deck TEXT, user_id TEXT, rank INTEGER)",
     );
     db.exec(groupSchema);
     db.exec(worksheetSchema);
@@ -568,7 +580,7 @@ describe("learning record: personal webbing (stage 4)", () => {
   it("lists the nodes in tree order and counts the webbing as answered", () => {
     const db = new DatabaseSync(":memory:");
     db.exec(
-      "CREATE TABLE decks(id TEXT PRIMARY KEY); CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT, email TEXT); CREATE TABLE members(deck TEXT, user_id TEXT)",
+      "CREATE TABLE decks(id TEXT PRIMARY KEY); CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT, email TEXT); CREATE TABLE members(deck TEXT, user_id TEXT); CREATE TABLE recipients(deck TEXT, user_id TEXT, rank INTEGER)",
     );
     db.exec(groupSchema);
     db.exec(worksheetSchema);
