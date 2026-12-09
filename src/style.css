@@ -8810,3 +8810,7 @@ html.embed-screen-capturing .selected-element {outline:none;}
 }
 .follow-map-card.is-pickable {cursor:pointer;}
 .follow-map-card.is-pickable:hover {outline:3px solid #315d4e;outline-offset:2px;}
+.host-follow-presenter-notes {margin:0 14px 10px;padding:10px 14px;background:#fffdf4;border:1px solid #e4d9a8;border-radius:10px;font-size:14.5px;color:#4a4230;max-height:32vh;overflow-y:auto;}
+.host-follow-presenter-notes strong {display:block;margin-bottom:4px;font-size:13px;color:#7a6a2f;}
+.host-follow-presenter-notes p {margin:0;white-space:pre-wrap;line-height:1.6;}
+.host-follow-presenter-notes-empty {color:#8a8272;}

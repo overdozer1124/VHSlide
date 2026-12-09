@@ -3062,7 +3062,6 @@ export default function App() {
       hostPresenterSyncKey.current = "";
       return;
     }
-    if (view === "present") return;
     const target = follow.target;
     if (!target || target.mode !== "page" || !target.pageId) return;
     const key = `${target.sheetId ?? "main"}:${target.pageId}`;
@@ -3085,8 +3084,47 @@ export default function App() {
     setActiveId(page.id);
     // From the map, step into the page so the host's own screen (the
     // monitor feed) shows what the presenter picked, like the class.
+    // (In the presentation view the shown slide follows activeId, so
+    // no view change is needed there.)
     if (view === "map") setView("editor");
   }, [cloud.follow, cloud.isHost, view]);
+  // When a student starts presenting, the host machine is the room
+  // display: it enters the full-screen presentation at the followed
+  // page, with the whole book in scope so any page the presenter
+  // picks can be shown. The pre-flight fit check is skipped on
+  // purpose — the deck is already live in front of the class.
+  const presenterOnScreen = !!(
+    cloud.follow.active && cloud.follow.presenter
+  );
+  const wasPresenterOnScreen = useRef(false);
+  useEffect(() => {
+    const was = wasPresenterOnScreen.current;
+    wasPresenterOnScreen.current = presenterOnScreen;
+    if (!presenterOnScreen || was || !cloud.isHost) return;
+    const target = cloud.follow.active ? cloud.follow.target : undefined;
+    const startId = target?.mode === "page" ? target.pageId : undefined;
+    if (
+      view === "present" &&
+      presentation &&
+      (!startId || presentation.ids.includes(startId))
+    )
+      return; // already presenting a scope that covers the page
+    const book = latestWorkbook.current;
+    const resolved = resolvePageScope(
+      book,
+      { kind: "book" },
+      cloud.active ? cloud.access : hostAccess(),
+    );
+    launchPresentation(resolved.ids, resolved.label, "spatial", startId);
+  }, [
+    presenterOnScreen,
+    cloud.isHost,
+    view,
+    presentation,
+    cloud.follow,
+    cloud.access,
+    cloud.active,
+  ]);
   const viewFollowTarget: FollowTarget =
     view === "map"
       ? {
@@ -3128,6 +3166,24 @@ export default function App() {
       lastFollowTarget.current = followTargetKey;
       return;
     }
+    // While a student is presenting, the host's own screen only
+    // mirrors the presenter's page: entering the presentation view
+    // (or stepping in from the map) restates that same page in page
+    // mode, which must not be read as the host moving — a move here
+    // would end the delegation on the spot. A move to a *different*
+    // page still takes control back, as before.
+    if (
+      cloud.follow.presenter &&
+      followTarget.pageId &&
+      (cloud.follow.target.mode === "page" ||
+        cloud.follow.target.mode === "map") &&
+      cloud.follow.target.pageId === followTarget.pageId &&
+      (cloud.follow.target.sheetId ?? "main") ===
+        (followTarget.sheetId ?? "main")
+    ) {
+      lastFollowTarget.current = followTargetKey;
+      return;
+    }
     if (lastFollowTarget.current === followTargetKey) return;
     lastFollowTarget.current = followTargetKey;
     void cloud
@@ -3139,7 +3195,14 @@ export default function App() {
     cloud.follow.active && cloud.follow.pinned,
     cloud.drivesFollow,
   ]);
-  const followPresenting = view === "present";
+  // While a student is presenting, the host machine is in the
+  // presentation view as the room display — but the follow state
+  // must not say "presenting", or every student's screen would
+  // strip down to the bare slide and the presenter would lose
+  // their navigation and notes.
+  const followPresenting =
+    view === "present" &&
+    !(cloud.follow.active && cloud.follow.presenter);
   useEffect(() => {
     cloud.followPresenting = followPresenting;
     if (cloud.drivesFollow && cloud.follow.active)
