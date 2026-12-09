@@ -13,6 +13,7 @@
 //   作品＋要素＋回答者から作る不透明なキーで扱う。
 import type { HistorySQL } from "./historyStore.ts";
 import { SurveyError } from "./surveys.ts";
+import { accountOrderFor } from "./accountOrder.ts";
 
 /** 途中状態の上限（UTF-8 のバイト数）。 */
 export const EMBED_STATE_MAX_BYTES = 65_536;
@@ -108,13 +109,20 @@ export function embedStateCommand(
   if (element !== undefined)
     check(isEmbedElementId(element), "アプリの指定が正しくありません。", 404);
   if (method === "GET" && element === undefined) {
+    // Within each app, students follow the class account order
+    // (the SQL order by element stays; the sort is stable).
+    const accountOrder = accountOrderFor(sql, deck);
+    const byAccount = (a: Record<string, any>, b: Record<string, any>) =>
+      a.element === b.element
+        ? accountOrder(String(a.author), String(b.author))
+        : 0;
     if (host) {
       const rows = [
         ...sql(
           "SELECT s.element,s.author,s.updated,LENGTH(CAST(s.state AS BLOB)) AS size,u.name FROM embed_states s LEFT JOIN users u ON u.id=s.author WHERE s.deck=? ORDER BY s.element,s.author",
           deck,
         ),
-      ];
+      ].sort(byAccount);
       const states: EmbedStateMeta[] = rows.map((r) => ({
         element: r.element,
         respondentId: r.author,
@@ -132,7 +140,7 @@ export function embedStateCommand(
         "SELECT s.element,s.author,s.updated,LENGTH(CAST(s.state AS BLOB)) AS size,u.name FROM embed_states s LEFT JOIN users u ON u.id=s.author WHERE s.deck=? ORDER BY s.element,s.author",
         deck,
       ),
-    ];
+    ].sort(byAccount);
     const states: EmbedStateMeta[] = [];
     for (const r of rows) {
       if (r.author === actor) {

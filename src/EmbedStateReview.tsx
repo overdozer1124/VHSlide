@@ -1,17 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AppWindow } from "lucide-react";
 import { api } from "./cloud";
 import type { Deck, Element } from "./model";
 import { embedHostName } from "./embedBinding";
 import type { EmbedShare, EmbedStateMeta } from "./embedStates";
 import { SlideEmbed } from "./SlideEmbed";
+import { LazyTile } from "./EmbedShareGallery";
 
 /**
  * 授業コンソール（docs/embed-apps.md の第2段階、先生が生徒の途中状態を見る）。
  * 見る場所は「生徒のスライド」：アプリのあるスライドを開くと、途中状態の
- * 保存を有効にしたアプリ（keepState）について、生徒ごとに「途中状態あり
- * （最終保存時刻）」が出て、「アプリで見る」でそのアプリを大きく開ける。
+ * 保存を有効にしたアプリ（keepState）について、生徒全員のアプリ画面が
+ * タイルで一覧でき（ライブ更新）、「アプリで見る」で大きく開ける。
  * 開いたアプリには role "reviewer"・readonly true・その生徒の値と途中状態・
  * subject.name を渡し、アプリからの保存は受け付けない。
  * アプリの名前や内容には依存しない。
@@ -115,6 +115,98 @@ export function EmbedStateViewer({
       </div>
     </div>,
     document.body,
+  );
+}
+
+type TileState = { updated: number; state: string | null };
+
+/**
+ * 1つのアプリについて、生徒全員のアプリ画面をタイルで一覧する。
+ * 親が定期的に読み直すメタ情報（最終保存時刻）を見て、変わった
+ * 生徒の途中状態だけを取り直してアプリへ渡し直す（ライブ更新）。
+ * タイルは画面に入ってからアプリを起動する。
+ */
+function EmbedStateTiles({
+  deckId,
+  app,
+  rows,
+  onOpen,
+}: {
+  deckId: string;
+  app: EmbedStateApp;
+  rows: EmbedStateMeta[];
+  onOpen: (meta: EmbedStateMeta) => void;
+}) {
+  const [cache, setCache] = useState<Map<string, TileState>>(new Map());
+  const cacheRef = useRef(cache);
+  cacheRef.current = cache;
+  const fetchingRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    for (const meta of rows) {
+      const key = meta.respondentId;
+      const held = cacheRef.current.get(key);
+      if (held && held.updated === meta.updated) continue;
+      const flightKey = `${key}:${meta.updated}`;
+      if (fetchingRef.current.has(flightKey)) continue;
+      fetchingRef.current.add(flightKey);
+      api<{ state: string | null }>(
+        `/api/decks/${deckId}/embed-states/${encodeURIComponent(app.element.id)}?respondent=${encodeURIComponent(key)}`,
+      )
+        .then((r) => {
+          setCache((prev) => {
+            const next = new Map(prev);
+            next.set(key, {
+              updated: meta.updated,
+              state: typeof r.state === "string" ? r.state : null,
+            });
+            return next;
+          });
+        })
+        .catch(() => {})
+        .finally(() => fetchingRef.current.delete(flightKey));
+    }
+  }, [rows, deckId, app.element.id]);
+
+  return (
+    <div className="console-embed-grid">
+      {rows.map((meta) => {
+        const held = cache.get(meta.respondentId);
+        return (
+          <div
+            key={meta.respondentId}
+            className="embed-share-tile"
+            data-embed-state-app={app.element.id}
+            data-embed-state-student={meta.respondentId}
+          >
+            <div className="embed-share-tile-head console-embed-tile-head">
+              <strong>{meta.name ?? "生徒"}さん</strong>
+              <span className="console-embed-state-status">
+                途中状態あり（最終保存 {timeText(meta.updated)}）
+              </span>
+              <button type="button" onClick={() => onOpen(meta)}>
+                アプリで見る
+              </button>
+            </div>
+            <LazyTile>
+              {held ? (
+                <SlideEmbed
+                  element={app.element}
+                  interactive
+                  review={{
+                    respondentId: meta.respondentId,
+                    name: meta.name ?? "生徒",
+                    state: held.state,
+                  }}
+                />
+              ) : (
+                <p className="console-note">読み込んでいます…</p>
+              )}
+            </LazyTile>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -254,33 +346,18 @@ export function EmbedStatesForSlide({
                   )}
                 </div>
                 {appRows.length > 0 && (
-                  <ul>
-                    {appRows.map((meta) => (
-                      <li
-                        key={`${app.element.id}:${meta.respondentId}`}
-                        data-embed-state-app={app.element.id}
-                        data-embed-state-student={meta.respondentId}
-                      >
-                        <AppWindow size={14} aria-hidden="true" />
-                        <span>{meta.name ?? "生徒"}さん</span>
-                        <span className="console-embed-state-status">
-                          途中状態あり（最終保存 {timeText(meta.updated)}）
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOpen({
-                              app,
-                              respondentId: meta.respondentId,
-                              name: meta.name ?? "生徒",
-                            })
-                          }
-                        >
-                          アプリで見る
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                  <EmbedStateTiles
+                    deckId={deckId}
+                    app={app}
+                    rows={appRows}
+                    onOpen={(meta) =>
+                      setOpen({
+                        app,
+                        respondentId: meta.respondentId,
+                        name: meta.name ?? "生徒",
+                      })
+                    }
+                  />
                 )}
               </div>
             );
