@@ -273,6 +273,7 @@ describe("follow presenter delegation", () => {
       {
         id: "n",
         action: "present-nominate",
+        sessionId: "sess-1",
         presenterId: "student-1",
         presenterName: "生徒1",
       },
@@ -433,5 +434,175 @@ describe("follow presenter delegation", () => {
       4_000,
     ) as typeof again;
     expect(again.presentRequests).toEqual([]);
+  });
+});
+
+describe("follow gather-and-present (starting the follow from a guest)", () => {
+  const guest = {
+    host: false,
+    connection: "socket-g1",
+    user: { id: "student-1", name: "生徒1" },
+  };
+  const guest2 = {
+    host: false,
+    connection: "socket-g2",
+    user: { id: "student-2", name: "生徒2" },
+  };
+  const pageTarget = (index: number) => ({
+    mode: "page",
+    sheetId: "main",
+    pageId: book.slides[index].id,
+  });
+  const status = (fn: () => unknown) => {
+    try {
+      fn();
+    } catch (error) {
+      return (error as FollowError).status;
+    }
+    return 0;
+  };
+  const ask = (state = idleFollow(), who = guest, at = pageTarget(2), now = 1_000) =>
+    transitionFollow(
+      state,
+      { id: "g", action: "gather-request", target: at },
+      who,
+      book,
+      now,
+    );
+
+  it("collects requests while idle; a repeat ask replaces the page", () => {
+    let state = ask();
+    if (state.active) throw new Error("must stay idle");
+    expect(state.gatherRequests).toHaveLength(1);
+    expect(state.gatherRequests?.[0]).toMatchObject({
+      id: "student-1",
+      name: "生徒1",
+      target: pageTarget(2),
+    });
+    state = ask(state, guest2, pageTarget(0));
+    if (state.active) throw new Error("must stay idle");
+    expect(state.gatherRequests).toHaveLength(2);
+    state = ask(state, guest, pageTarget(1), 2_000);
+    if (state.active) throw new Error("must stay idle");
+    expect(state.gatherRequests).toHaveLength(2);
+    expect(
+      state.gatherRequests?.find((r) => r.id === "student-1")?.target,
+    ).toEqual(pageTarget(1));
+    // The public state carries the requests as-is (names are public).
+    expect(isPublicFollowState(publicFollow(state))).toBe(true);
+  });
+
+  it("approval starts the follow and the delegation together", () => {
+    let state = ask();
+    state = transitionFollow(
+      state,
+      { id: "a", action: "gather-approve", presenterId: "student-1" },
+      actor,
+      book,
+      3_000,
+      "sess-g",
+    );
+    if (!state.active) throw new Error("must be active");
+    expect(state.target).toEqual(pageTarget(2));
+    expect(state.presenter).toEqual({ id: "student-1", name: "生徒1" });
+    expect(state.controller).toBe("socket-a");
+    // The presenter binds their connection with a heartbeat and moves.
+    state = transitionFollow(
+      state,
+      { id: "h", action: "present-heartbeat", sessionId: "sess-g" },
+      guest,
+      book,
+      4_000,
+    );
+    if (!state.active) throw new Error("must be active");
+    expect(state.presenterConnection).toBe("socket-g1");
+    state = transitionFollow(
+      state,
+      { id: "m", action: "move", sessionId: "sess-g", target: pageTarget(3) },
+      guest,
+      book,
+      5_000,
+    );
+    if (!state.active) throw new Error("must be active");
+    expect(state.target).toEqual(pageTarget(3));
+  });
+
+  it("deny and cancel remove requests; wrong roles and states fail", () => {
+    let state = ask();
+    state = ask(state, guest2);
+    state = transitionFollow(
+      state,
+      { id: "d", action: "gather-deny", presenterId: "student-2" },
+      actor,
+      book,
+      2_000,
+    );
+    if (state.active) throw new Error("must stay idle");
+    expect(state.gatherRequests?.map((r) => r.id)).toEqual(["student-1"]);
+    state = transitionFollow(
+      state,
+      { id: "c", action: "gather-cancel" },
+      guest,
+      book,
+      2_500,
+    );
+    if (state.active) throw new Error("must stay idle");
+    expect(state.gatherRequests).toBeUndefined();
+    // A guest cannot approve, and the host cannot ask.
+    expect(
+      status(() =>
+        transitionFollow(
+          ask(),
+          { id: "x", action: "gather-approve", presenterId: "student-1" },
+          guest,
+          book,
+          1_500,
+        ),
+      ),
+    ).toBe(403);
+    expect(status(() => ask(idleFollow(), actor))).toBe(403);
+    // Asking or approving while a follow is already running fails.
+    const running = transitionFollow(
+      idleFollow(),
+      { id: "s", action: "start", target: pageTarget(0) },
+      actor,
+      book,
+      1_000,
+      "sess-1",
+    );
+    expect(status(() => ask(running))).toBe(409);
+    expect(
+      status(() =>
+        transitionFollow(
+          running,
+          { id: "x", action: "gather-approve", presenterId: "student-1" },
+          actor,
+          book,
+          1_500,
+        ),
+      ),
+    ).toBe(409);
+    // Approving a request that is not there fails.
+    expect(
+      status(() =>
+        transitionFollow(
+          idleFollow(),
+          { id: "x", action: "gather-approve", presenterId: "student-9" },
+          actor,
+          book,
+          1_500,
+        ),
+      ),
+    ).toBe(409);
+  });
+
+  it("stale gather requests lapse on their own", () => {
+    const state = ask(idleFollow(), guest, pageTarget(0), 1_000);
+    const fresh = expireFollow(state, 60_000);
+    if (fresh.active) throw new Error("must stay idle");
+    expect(fresh.gatherRequests).toHaveLength(1);
+    const lapsed = expireFollow(state, 121_001);
+    if (lapsed.active) throw new Error("must stay idle");
+    expect(lapsed.gatherRequests).toBeUndefined();
   });
 });
