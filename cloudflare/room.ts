@@ -203,17 +203,27 @@ export class SlideRoom extends DurableObject<Env> {
       "SELECT value FROM meta WHERE key='host_follow'",
     );
     const state: FollowState = row ? JSON.parse(row.value) : idleFollow();
-    if (
-      state.active &&
-      (expireFollow(state) !== state ||
+    if (state.active) {
+      const expired = expireFollow(state);
+      if (!expired.active) {
+        const idle = idleFollow(state.revision + 1);
+        this.storeFollow(idle);
+        return idle;
+      }
+      // A lapsed presenter delegation ends on its own; the follow
+      // itself continues under the host.
+      if (expired !== state) this.storeFollow(expired);
+      if (
         !this.peers().some((ws) => {
           const p = ws.deserializeAttachment() as Peer;
           return p.connection === state.controller && p.expires > Date.now();
-        }))
-    ) {
-      const idle = idleFollow(state.revision + 1);
-      this.storeFollow(idle);
-      return idle;
+        })
+      ) {
+        const idle = idleFollow(expired.revision + 1);
+        this.storeFollow(idle);
+        return idle;
+      }
+      return expired;
     }
     return state;
   }
@@ -740,9 +750,13 @@ export class SlideRoom extends DurableObject<Env> {
             );
             this.storeFollow(next);
             if (next.active) {
+              const wake = Math.min(
+                next.expiresAt,
+                next.presenterUntil ?? Infinity,
+              );
               const alarm = await this.ctx.storage.getAlarm();
-              if (alarm === null || alarm > next.expiresAt)
-                await this.ctx.storage.setAlarm(next.expiresAt);
+              if (alarm === null || alarm > wake)
+                await this.ctx.storage.setAlarm(wake);
             }
             this.sendFollow(value.id);
           } catch (error) {
@@ -965,7 +979,8 @@ export class SlideRoom extends DurableObject<Env> {
     }
     this.sendFollow();
     const follow = this.followState();
-    if (follow.active) next = Math.min(next, follow.expiresAt);
+    if (follow.active)
+      next = Math.min(next, follow.expiresAt, follow.presenterUntil ?? Infinity);
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
   }
 }

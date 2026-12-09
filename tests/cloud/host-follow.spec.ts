@@ -846,3 +846,116 @@ test("step 7 presenting strips the guest follow view down to the slide", async (
     await context.close();
   }
 });
+
+test("presenter delegation: a guest presents pages to the class, the host takes back by moving", async ({
+  page,
+  browser,
+}, info) => {
+  const id = await scopeFixture(page, `${info.project.name}-presenter`),
+    presenterName = `${info.project.name}-presenter-guest`,
+    watcherName = `${info.project.name}-watcher-guest`;
+  for (const name of [presenterName, watcherName]) {
+    expect(
+      (
+        await page.request.post(`/api/decks/${id}/recipients`, {
+          headers: { Origin: scopeOrigin },
+          data: {
+            recipients: [
+              {
+                email: `${name}@example.test`,
+                access: {
+                  mode: "all",
+                  comment: true,
+                  rows: [],
+                  columns: [],
+                  slides: [],
+                },
+              },
+            ],
+          },
+        })
+      ).status(),
+    ).toBe(200);
+  }
+  const presenterContext = await browser.newContext({ baseURL: scopeOrigin }),
+    watcherContext = await browser.newContext({ baseURL: scopeOrigin }),
+    presenter = await presenterContext.newPage(),
+    watcher = await watcherContext.newPage();
+  try {
+    await scopeLogin(presenter, presenterName);
+    await scopeLogin(watcher, watcherName);
+    await presenter.goto(`/?room=${id}`);
+    await watcher.goto(`/?room=${id}`);
+    // The host opens a page and starts following in page mode.
+    await page.locator(".thumbnail").nth(4).click();
+    const toggle = page.getByRole("button", {
+      name: "全員の画面を同期",
+      exact: true,
+    });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(presenter.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p11",
+      { timeout: 20_000 },
+    );
+    await expect(watcher.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p11",
+      { timeout: 20_000 },
+    );
+    // The guest asks to present; the host approves on their screen.
+    await presenter
+      .getByRole("button", { name: "発表する", exact: true })
+      .click();
+    await expect(page.locator(".host-follow-request")).toContainText(
+      "発表を希望しています",
+      { timeout: 20_000 },
+    );
+    await page.getByRole("button", { name: "承認", exact: true }).click();
+    await expect(presenter.locator(".host-follow-overlay")).toContainText(
+      "あなたが発表中です",
+      { timeout: 20_000 },
+    );
+    await expect(watcher.locator(".host-follow-overlay")).toContainText(
+      "さんが発表中",
+      { timeout: 20_000 },
+    );
+    await expect(page.locator(".host-follow-presenter-controls")).toContainText(
+      "さんが発表中",
+    );
+    // The presenter moves the class to the next page.
+    await presenter
+      .getByRole("button", { name: "次のページ", exact: true })
+      .click();
+    const moved = await presenter
+      .locator(".host-follow-page")
+      .getAttribute("data-follow-page");
+    expect(moved).not.toBe("p11");
+    await expect(watcher.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      moved!,
+      { timeout: 20_000 },
+    );
+    // The host takes control back simply by moving themselves.
+    await page
+      .getByRole("button", { name: "全体マップへ", exact: true })
+      .click();
+    await page.locator(".thumbnail").nth(0).click();
+    await expect(presenter.locator(".host-follow-overlay")).toContainText(
+      "さんの画面を表示中",
+      { timeout: 20_000 },
+    );
+    await expect(
+      presenter.getByRole("button", { name: "発表する", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.locator(".host-follow-presenter-controls"),
+    ).not.toContainText("さんが発表中");
+    await toggle.click();
+    await expect(presenter.locator(".host-follow-overlay")).toHaveCount(0);
+  } finally {
+    await presenterContext.close();
+    await watcherContext.close();
+  }
+});

@@ -176,7 +176,21 @@ export class CloudWorkspace {
       clearInterval(this.followHeartbeat);
       this.followHeartbeat = undefined;
     }
+    // The presenter keeps the delegation alive the same way: a
+    // heartbeat from their own connection. It also binds that
+    // connection on the first beat after a nomination.
+    if (this.amPresenter && !this.presenterHeartbeat) {
+      this.presenterHeartbeat = setInterval(() => {
+        if (this.amPresenter && this.followConnected)
+          void this.guestFollowCommand("present-heartbeat").catch(() => {});
+      }, 15_000);
+      void this.guestFollowCommand("present-heartbeat").catch(() => {});
+    } else if (!this.amPresenter) {
+      clearInterval(this.presenterHeartbeat);
+      this.presenterHeartbeat = undefined;
+    }
   }
+  private presenterHeartbeat?: ReturnType<typeof setInterval>;
   private followRequests = new Map<
     string,
     {
@@ -203,8 +217,10 @@ export class CloudWorkspace {
   }
   private resetFollow() {
     clearInterval(this.followHeartbeat);
+    clearInterval(this.presenterHeartbeat);
     clearTimeout(this.followWatchdog);
     this.followHeartbeat = undefined;
+    this.presenterHeartbeat = undefined;
     this.follow = idleFollow();
     this.followDriver = undefined;
     for (const r of this.followRequests.values()) {
@@ -214,9 +230,20 @@ export class CloudWorkspace {
     this.followRequests.clear();
   }
   private followCommand(
-    action: "start" | "move" | "stop" | "heartbeat" | "pin" | "resume",
+    action:
+      | "start"
+      | "move"
+      | "stop"
+      | "heartbeat"
+      | "pin"
+      | "resume"
+      | "present-approve"
+      | "present-deny"
+      | "present-nominate"
+      | "present-revoke",
     target?: FollowTarget,
     share?: FollowShare,
+    presenter?: { id: string; name?: string },
   ): Promise<void> {
     if (
       !this.isHost ||
@@ -224,6 +251,29 @@ export class CloudWorkspace {
       this.socket.readyState !== WebSocket.OPEN
     )
       return Promise.reject(new Error("ホストの接続を確認してください。"));
+    return this.dispatchFollow(action, target, share, presenter);
+  }
+  /** Guest-side follow commands (the presenter delegation). The
+   * server decides what each guest may do; this only sends. */
+  private guestFollowCommand(
+    action:
+      | "present-request"
+      | "present-cancel"
+      | "present-release"
+      | "present-heartbeat"
+      | "move",
+    target?: FollowTarget,
+  ): Promise<void> {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN)
+      return Promise.reject(new Error("接続を確認してください。"));
+    return this.dispatchFollow(action, target);
+  }
+  private dispatchFollow(
+    action: string,
+    target?: FollowTarget,
+    share?: FollowShare,
+    presenter?: { id: string; name?: string },
+  ): Promise<void> {
     this.flush();
     const id = crypto.randomUUID();
     this.followError = "";
@@ -244,6 +294,8 @@ export class CloudWorkspace {
           ...(this.follow.active ? { sessionId: this.follow.sessionId } : {}),
           ...(target ? { target } : {}),
           ...(share ? { share } : {}),
+          ...(presenter ? { presenterId: presenter.id } : {}),
+          ...(presenter?.name ? { presenterName: presenter.name } : {}),
           presenting: this.followPresenting,
         }),
       );
@@ -274,6 +326,53 @@ export class CloudWorkspace {
   }
   resumeFollow(target: FollowTarget, share?: FollowShare) {
     return this.followCommand("resume", target, share);
+  }
+  /** Host: hand page movement to the guest who asked for it. */
+  presentApprove(userId: string) {
+    return this.followCommand("present-approve", undefined, undefined, {
+      id: userId,
+    });
+  }
+  /** Host: turn down a guest's request to present. */
+  presentDeny(userId: string) {
+    return this.followCommand("present-deny", undefined, undefined, {
+      id: userId,
+    });
+  }
+  /** Host: name a participant as presenter directly. */
+  presentNominate(userId: string, name: string) {
+    return this.followCommand("present-nominate", undefined, undefined, {
+      id: userId,
+      name,
+    });
+  }
+  /** Host: take page movement back from the presenter. */
+  presentRevoke() {
+    return this.followCommand("present-revoke");
+  }
+  /** Guest: ask the host to present. */
+  requestPresent() {
+    return this.guestFollowCommand("present-request");
+  }
+  /** Guest: withdraw my request to present. */
+  cancelPresentRequest() {
+    return this.guestFollowCommand("present-cancel");
+  }
+  /** Guest (presenter): hand the role back to the host. */
+  releasePresent() {
+    return this.guestFollowCommand("present-release");
+  }
+  /** Guest (presenter): move the class to another page. */
+  presentMove(target: FollowTarget) {
+    return this.guestFollowCommand("move", target);
+  }
+  /** Whether this client is the current presenter. */
+  get amPresenter() {
+    return (
+      this.follow.active &&
+      !!this.user &&
+      this.follow.presenter?.id === this.user.id
+    );
   }
   available = false;
   clientId = "";

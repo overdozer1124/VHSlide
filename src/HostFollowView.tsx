@@ -1,4 +1,5 @@
 import { ResponseFieldLauncher } from "./ResponseFieldLauncher";
+import { sheetList } from "./workbook";
 import { useActivityPanel } from "./ActivitiesPanel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Deck, Slide } from "./model";
@@ -12,14 +13,24 @@ import type { FollowTarget } from "./hostFollow";
 import { useFitCanvas } from "./useFitCanvas";
 import { ExpandedChart } from "./ThinkingResults";
 import type { ThinkingShareView, ThinkingView } from "./thinkingTools";
+export type FollowGuestActions = {
+  request: () => Promise<void>;
+  cancelRequest: () => Promise<void>;
+  release: () => Promise<void>;
+  move: (target: FollowTarget) => Promise<void>;
+};
 export function HostFollowView({
   book,
   deckId,
   state,
+  meId,
+  actions,
 }: {
   book: Deck;
   deckId: string;
   state: Extract<PublicFollowState, { active: true }>;
+  meId: string;
+  actions: FollowGuestActions;
 }) {
   const activity = useActivityPanel();
   // Guests never receive hidden pages: resolve the target against the
@@ -45,6 +56,35 @@ export function HostFollowView({
     return () => clearTimeout(timer);
   }, []);
   const presenting = state.presenting === true;
+  // Presenter delegation: the host can hand page movement to one
+  // guest. Everyone sees who is presenting; the presenter gets the
+  // navigation, everyone else can ask for the role.
+  const presenter = state.presenter;
+  const amPresenter = !!presenter && presenter.id === meId;
+  const myRequest = (state.presentRequests ?? []).some((r) => r.id === meId);
+  const [actionError, setActionError] = useState("");
+  const run = (p: Promise<void>) => {
+    setActionError("");
+    void p.catch((error) =>
+      setActionError(
+        error instanceof Error ? error.message : "操作できませんでした。",
+      ),
+    );
+  };
+  const orderedPages = [...pages].sort((a, b) => a.y - b.y || a.x - b.x);
+  const currentIndex = orderedPages.findIndex(
+    (p) => p.id === state.target.pageId,
+  );
+  const moveTo = (page: Slide | undefined) => {
+    if (!page) return;
+    run(
+      actions.move({
+        mode: "page",
+        sheetId: page.sheetId ?? "main",
+        pageId: page.id,
+      }),
+    );
+  };
   return (
     <section
       className={`host-follow-overlay ${presenting ? "is-presenting" : ""}`}
@@ -62,16 +102,104 @@ export function HostFollowView({
             <strong>
               {state.pinned
                 ? "スライドを固定表示中"
-                : `${state.host.name}さんの画面を表示中`}
+                : amPresenter
+                  ? "あなたが発表中です"
+                  : presenter
+                    ? `${presenter.name}さんが発表中`
+                    : `${state.host.name}さんの画面を表示中`}
             </strong>
-            <span>ページ移動とスライド編集はできません。フォームの回答はできます。</span>
+            <span>
+              {amPresenter
+                ? "ページの移動ができます。終わったら「発表を終える」を押してください。"
+                : "ページ移動とスライド編集はできません。フォームの回答はできます。"}
+            </span>
             <ResponseFieldLauncher />
           </header>
           <p className="host-follow-notice" role="status">
             {state.pinned
               ? "先生がこのスライドを固定しています。"
-              : "ホストが集合をかけました。入力中だった内容は保存されています。"}
+              : amPresenter
+                ? "あなたが発表しています。移動したページが全員に表示されます。"
+                : presenter
+                  ? `${presenter.name}さんが発表しています。`
+                  : "ホストが集合をかけました。入力中だった内容は保存されています。"}
           </p>
+          <div className="host-follow-presenter-bar">
+            {amPresenter ? (
+              <>
+                {state.target.mode === "page" && !state.pinned && (
+                  <span className="host-follow-presenter-nav">
+                    <button
+                      type="button"
+                      disabled={currentIndex <= 0}
+                      onClick={() => moveTo(orderedPages[currentIndex - 1])}
+                    >
+                      前のページ
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        currentIndex < 0 ||
+                        currentIndex >= orderedPages.length - 1
+                      }
+                      onClick={() => moveTo(orderedPages[currentIndex + 1])}
+                    >
+                      次のページ
+                    </button>
+                    <select
+                      aria-label="移動先のページ"
+                      value={state.target.pageId ?? ""}
+                      onChange={(event) => {
+                        const slide = viewBook.slides.find(
+                          (s) => s.id === event.target.value,
+                        );
+                        moveTo(slide);
+                      }}
+                    >
+                      {sheetList(viewBook).map((sheet) => (
+                        <optgroup key={sheet.id} label={sheet.name}>
+                          {viewBook.slides
+                            .filter(
+                              (s) => (s.sheetId ?? "main") === sheet.id,
+                            )
+                            .sort((a, b) => a.y - b.y || a.x - b.x)
+                            .map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.y + 1}.{s.x + 1}　{s.title}
+                              </option>
+                            ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                  </span>
+                )}
+                <button type="button" onClick={() => run(actions.release())}>
+                  発表を終える
+                </button>
+              </>
+            ) : !presenter && !state.pinned ? (
+              myRequest ? (
+                <>
+                  <span role="status">発表を申請中です。</span>
+                  <button
+                    type="button"
+                    onClick={() => run(actions.cancelRequest())}
+                  >
+                    申請を取り消す
+                  </button>
+                </>
+              ) : (
+                <button type="button" onClick={() => run(actions.request())}>
+                  発表する
+                </button>
+              )
+            ) : null}
+            {actionError && (
+              <span role="alert" className="host-follow-presenter-error">
+                {actionError}
+              </span>
+            )}
+          </div>
         </>
       )}
       {!ready ? (
