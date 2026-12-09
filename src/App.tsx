@@ -252,7 +252,12 @@ export default function App() {
   const forceAssigned =
     !!cloud.active && !cloud.isHost && !!workbook.restrictGuests;
   const followLocked = !!cloud.active && !cloud.isHost && cloud.follow.active;
-  useFollowLock(followLocked);
+  const amFollowPresenter =
+    followLocked &&
+    cloud.follow.active &&
+    !!cloud.follow.presenter &&
+    cloud.follow.presenter.id === cloud.user?.id;
+  useFollowLock(followLocked, amFollowPresenter);
   const rawSheetFilter = useMemo(
     () =>
       forceAssigned
@@ -3044,6 +3049,41 @@ export default function App() {
       setWorkbook({ ...book, activeSheetId: target.sheetId });
     setActiveId(page.id);
   }, [cloud.follow, cloud.active, cloud.isHost]);
+  // While a presenter drives the follow, the host's own screen tracks
+  // the page the presenter shows: the host machine is usually the one
+  // feeding the room monitor, so it has to show what the presenter
+  // advances to. This is local navigation only — it sends no move, so
+  // it never counts as the host taking control back (that happens when
+  // the host actually navigates, which sends a move command).
+  const hostPresenterSyncKey = useRef("");
+  useEffect(() => {
+    const follow = cloud.follow;
+    if (!follow.active || !cloud.isHost || !follow.presenter) {
+      hostPresenterSyncKey.current = "";
+      return;
+    }
+    if (view === "present") return;
+    const target = follow.target;
+    if (!target || target.mode !== "page" || !target.pageId) return;
+    const key = `${target.sheetId ?? "main"}:${target.pageId}`;
+    if (hostPresenterSyncKey.current === key) return;
+    hostPresenterSyncKey.current = key;
+    const book = latestWorkbook.current,
+      sheetSlides = book.slides.filter(
+        (s) => (s.sheetId ?? "main") === (target.sheetId ?? "main"),
+      );
+    if (!sheetSlides.length) return;
+    let page =
+      sheetSlides.find((s) => s.id === target.pageId) ?? sheetSlides[0];
+    if (page && isSlideHidden(book, page)) {
+      const replacement = nearestVisibleSlide(book, page);
+      if (!replacement) return;
+      page = replacement;
+    }
+    if (activeSheet(book).id !== (target.sheetId ?? "main"))
+      setWorkbook({ ...book, activeSheetId: target.sheetId ?? "main" });
+    setActiveId(page.id);
+  }, [cloud.follow, cloud.isHost, view]);
   const viewFollowTarget: FollowTarget =
     view === "map"
       ? {
@@ -3178,6 +3218,7 @@ export default function App() {
                 </>
               ) : (
                 <>
+                  <span className="host-follow-presenter-label">発表者：</span>
                   <select
                     aria-label="発表者を指名"
                     value={presentNominee}
@@ -3217,7 +3258,7 @@ export default function App() {
                 <span key={request.id} className="host-follow-request">
                   {request.name}さんが発表を希望しています
                   <button
-                    className="button outline"
+                    className="button primary"
                     disabled={!cloud.followConnected || cloud.followPending}
                     onClick={() =>
                       void cloud
@@ -3225,7 +3266,7 @@ export default function App() {
                         .catch((error) => notify(error.message))
                     }
                   >
-                    承認
+                    承認して発表してもらう
                   </button>
                   <button
                     className="button outline"

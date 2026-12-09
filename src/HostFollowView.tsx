@@ -85,6 +85,35 @@ export function HostFollowView({
       }),
     );
   };
+  // The presenter can also move pages with the arrow keys. Keys are
+  // ignored while typing in a field or while a select is focused, so
+  // the page picker keeps its native keyboard behaviour. The listener
+  // runs in the capture phase. The follow lock (useFollowLock) lets
+  // the presenter's arrow keys through for this handler; capturing
+  // here keeps the editor behind the overlay from also claiming them.
+  useEffect(() => {
+    if (!amPresenter || state.pinned || state.target.mode !== "page") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey)
+        return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.isContentEditable ||
+          /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      )
+        return;
+      if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+        event.preventDefault();
+        moveTo(orderedPages[currentIndex + 1]);
+      } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+        event.preventDefault();
+        moveTo(orderedPages[currentIndex - 1]);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [amPresenter, state.pinned, state.target.mode, currentIndex, orderedPages]);
   return (
     <section
       className={`host-follow-overlay ${presenting ? "is-presenting" : ""}`}
@@ -173,6 +202,9 @@ export function HostFollowView({
                     </select>
                   </span>
                 )}
+                <span className="host-follow-presenter-hint">
+                  ←・→キーでもページを移動できます
+                </span>
                 <button type="button" onClick={() => run(actions.release())}>
                   発表を終える
                 </button>
@@ -180,7 +212,7 @@ export function HostFollowView({
             ) : !presenter && !state.pinned ? (
               myRequest ? (
                 <>
-                  <span role="status">発表を申請中です。</span>
+                  <span role="status">発表を申請中です（先生の承認待ち）。</span>
                   <button
                     type="button"
                     onClick={() => run(actions.cancelRequest())}
@@ -189,9 +221,16 @@ export function HostFollowView({
                   </button>
                 </>
               ) : (
-                <button type="button" onClick={() => run(actions.request())}>
-                  発表する
-                </button>
+                <>
+                  <span>自分の端末から発表できます。</span>
+                  <button
+                    type="button"
+                    className="button primary"
+                    onClick={() => run(actions.request())}
+                  >
+                    発表する（先生に許可をもらう）
+                  </button>
+                </>
               )
             ) : null}
             {actionError && (
