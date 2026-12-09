@@ -63,6 +63,7 @@ export function HostFollowView({
   const amPresenter = !!presenter && presenter.id === meId;
   const myRequest = (state.presentRequests ?? []).some((r) => r.id === meId);
   const [actionError, setActionError] = useState("");
+  const [notesOpen, setNotesOpen] = useState(false);
   const run = (p: Promise<void>) => {
     setActionError("");
     void p.catch((error) =>
@@ -214,6 +215,13 @@ export function HostFollowView({
                     ? "マップのページを選ぶと、そのページを全員に表示します"
                     : "←・→キーでもページを移動できます"}
                 </span>
+                <button
+                  type="button"
+                  aria-pressed={notesOpen}
+                  onClick={() => setNotesOpen((v) => !v)}
+                >
+                  {notesOpen ? "ノートを閉じる" : "ノートを見る"}
+                </button>
                 <button type="button" onClick={() => run(actions.release())}>
                   発表を終える
                 </button>
@@ -248,6 +256,23 @@ export function HostFollowView({
               </span>
             )}
           </div>
+          {amPresenter && notesOpen && (
+            <div className="host-follow-presenter-notes">
+              <strong>
+                スピーカーノート
+                {orderedPages[currentIndex]
+                  ? `（${orderedPages[currentIndex].y + 1}.${orderedPages[currentIndex].x + 1}　${orderedPages[currentIndex].title}）`
+                  : ""}
+              </strong>
+              {orderedPages[currentIndex]?.speakerNotes ? (
+                <p>{orderedPages[currentIndex].speakerNotes}</p>
+              ) : (
+                <p className="host-follow-presenter-notes-empty">
+                  このページにノートはありません。
+                </p>
+              )}
+            </div>
+          )}
         </>
       )}
       {!ready ? (

@@ -888,6 +888,14 @@ test("presenter delegation: a guest presents pages to the class, the host takes 
     await watcher.goto(`/?room=${id}`);
     // The host opens a page and starts following in page mode.
     await page.locator(".thumbnail").nth(4).click();
+    // The host writes speaker notes on this page; the presenter
+    // reads them on their own device while presenting.
+    await page
+      .getByRole("button", { name: "スピーカーノート", exact: true })
+      .click();
+    await page
+      .getByLabel("このスライドのスピーカーノート", { exact: true })
+      .fill("発表のメモ：要点を話す");
     const toggle = page.getByRole("button", {
       name: "全員の画面を同期",
       exact: true,
@@ -926,6 +934,22 @@ test("presenter delegation: a guest presents pages to the class, the host takes 
     await expect(page.locator(".host-follow-presenter-controls")).toContainText(
       "さんが発表中",
     );
+    // The host machine enters the full-screen presentation on its
+    // own when a student starts presenting.
+    await expect(page.locator(".present-mode")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.locator(".present-mode .slide-canvas")).toContainText(
+      "S2.2",
+    );
+    // The presenter can read this page's speaker notes on their
+    // own device.
+    await presenter
+      .getByRole("button", { name: "ノートを見る", exact: true })
+      .click();
+    await expect(
+      presenter.locator(".host-follow-presenter-notes"),
+    ).toContainText("発表のメモ：要点を話す");
     // The presenter moves the class to the next page.
     await presenter
       .getByRole("button", { name: "次のページ", exact: true })
@@ -939,9 +963,16 @@ test("presenter delegation: a guest presents pages to the class, the host takes 
       moved!,
       { timeout: 20_000 },
     );
+    // The notes panel follows the page: the next page has no notes.
+    await expect(
+      presenter.locator(".host-follow-presenter-notes"),
+    ).toContainText("このページにノートはありません");
+    await presenter
+      .getByRole("button", { name: "ノートを閉じる", exact: true })
+      .click();
     // The host's own screen tracks the presenter's page too: the host
     // machine feeds the room monitor, so it must show S2.3 (p21) now.
-    await expect(page.locator(".editor-workspace .slide-canvas")).toContainText("S2.3", {
+    await expect(page.locator(".present-mode .slide-canvas")).toContainText("S2.3", {
       timeout: 20_000,
     });
     // The presenter can also move with the arrow keys.
@@ -956,10 +987,15 @@ test("presenter delegation: a guest presents pages to the class, the host takes 
       "p02",
       { timeout: 20_000 },
     );
-    await expect(page.locator(".editor-workspace .slide-canvas")).toContainText("S3.1", {
+    await expect(page.locator(".present-mode .slide-canvas")).toContainText("S3.1", {
       timeout: 20_000,
     });
-    // The host takes control back simply by moving themselves.
+    // The host leaves the presentation, then takes control back
+    // simply by moving themselves.
+    await page
+      .getByRole("button", { name: "発表をおわる", exact: true })
+      .click();
+    await expect(page.locator(".present-mode")).toHaveCount(0);
     await page
       .getByRole("button", { name: "全体マップへ", exact: true })
       .click();
@@ -1062,8 +1098,10 @@ test("presenter delegation from the map: the presenter picks a page on the share
       "p21",
       { timeout: 20_000 },
     );
-    // The host's own screen steps from the map into the picked page.
-    await expect(page.locator(".editor-workspace .slide-canvas")).toContainText(
+    // The host machine is in the full-screen presentation (it
+    // entered when the student started presenting) and shows the
+    // picked page.
+    await expect(page.locator(".present-mode .slide-canvas")).toContainText(
       "S2.3",
       { timeout: 20_000 },
     );
