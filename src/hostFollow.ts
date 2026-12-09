@@ -94,8 +94,11 @@ export type FollowState =
       /** The guest currently allowed to move the class between
        * pages. Only ever one; page targets only. */
       presenter?: FollowPresenter;
-      /** Server-side only: the presenter's live connection and the
-       * delegation lease. The delegation ends when the lease lapses
+      /** Server-side only: the presenter's current connection and
+       * the delegation lease. The connection rebinds whenever the
+       * same user reconnects — a classroom device dropping its
+       * socket must not lock the presenter out of their own
+       * presentation. The delegation ends when the lease lapses
        * (the presenter heartbeats to renew it), when the host moves
        * or takes the role back, or when the presenter hands it back. */
       presenterConnection?: string;
@@ -454,14 +457,6 @@ export function transitionFollow(
     if (v.action === "present-heartbeat") {
       if (!presenterLive || current.presenter!.id !== actor.user.id)
         throw new FollowError(403, "発表者だけが発表を続けられます。");
-      if (
-        current.presenterConnection &&
-        current.presenterConnection !== actor.connection
-      )
-        throw new FollowError(
-          409,
-          "発表は、発表を始めた画面から続けてください。",
-        );
       return guestResult({
         ...current,
         presenterConnection: actor.connection,
@@ -471,14 +466,6 @@ export function transitionFollow(
     if (v.action === "move") {
       if (!isPresenter)
         throw new FollowError(403, "ページを移動できるのは発表者だけです。");
-      if (
-        current.presenterConnection &&
-        current.presenterConnection !== actor.connection
-      )
-        throw new FollowError(
-          409,
-          "発表は、発表を始めた画面から操作してください。",
-        );
       if (current.target.mode !== "page" && current.target.mode !== "map")
         throw new FollowError(
           400,
@@ -495,7 +482,7 @@ export function transitionFollow(
       return guestResult({
         ...current,
         target,
-        presenterConnection: current.presenterConnection ?? actor.connection,
+        presenterConnection: actor.connection,
         presenterUntil: now + FOLLOW_LEASE_MS,
       });
     }

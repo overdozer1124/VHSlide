@@ -324,18 +324,18 @@ describe("follow presenter delegation", () => {
       3_000,
     ) as typeof state;
     expect(state.presenterConnection).toBe("socket-g2");
-    // A different connection for the same user cannot move.
-    expect(
-      status(() =>
-        transitionFollow(
-          state,
-          { id: "3", action: "move", sessionId: "sess-1", target: pageTarget(1) },
-          { ...guest2, connection: "socket-other" },
-          book,
-          4_000,
-        ),
-      ),
-    ).toBe(409);
+    // A reconnected presenter (same user, new connection — a
+    // dropped socket on a classroom device) rebinds and keeps
+    // driving; they are never locked out of their own presentation.
+    state = transitionFollow(
+      state,
+      { id: "3", action: "move", sessionId: "sess-1", target: pageTarget(1) },
+      { ...guest2, connection: "socket-other" },
+      book,
+      4_000,
+    ) as typeof state;
+    expect(state.target).toEqual(pageTarget(1));
+    expect(state.presenterConnection).toBe("socket-other");
     // Nominating someone else replaces the presenter at once.
     state = transitionFollow(
       state,
@@ -516,6 +516,17 @@ describe("follow gather-and-present (starting the follow from a guest)", () => {
     );
     if (!state.active) throw new Error("must be active");
     expect(state.presenterConnection).toBe("socket-g1");
+    // If their socket drops and reconnects, the heartbeat from the
+    // new connection rebinds instead of locking them out.
+    state = transitionFollow(
+      state,
+      { id: "h2", action: "present-heartbeat", sessionId: "sess-g" },
+      { ...guest, connection: "socket-g1-reconnected" },
+      book,
+      4_500,
+    );
+    if (!state.active) throw new Error("must be active");
+    expect(state.presenterConnection).toBe("socket-g1-reconnected");
     state = transitionFollow(
       state,
       { id: "m", action: "move", sessionId: "sess-g", target: pageTarget(3) },
