@@ -7944,6 +7944,7 @@ button.console-now:hover {border-color:#b9cf9f;background:#f2f7ec;}
 .slide-embed {position:relative;width:100%;height:100%;}
 .slide-embed iframe {display:block;width:100%;height:100%;border:0;background:#fff;}
 .slide-embed-shield {position:absolute;inset:0;cursor:move;background:rgba(244,247,241,0.25);}
+.slide-embed-shield.is-present-guard {cursor:default;background:transparent;}
 .slide-embed-shield-label {position:absolute;left:8px;top:8px;display:inline-flex;align-items:center;gap:5px;background:rgba(23,61,56,0.85);color:#fff;font-size:12px;padding:3px 8px;border-radius:999px;pointer-events:none;}
 .slide-embed-operate {position:absolute;right:8px;bottom:8px;display:inline-flex;align-items:center;gap:5px;background:#2f6a45;color:#fff;border:0;font-size:12.5px;padding:6px 10px;border-radius:8px;cursor:pointer;z-index:2;}
 .slide-embed-operate.is-operating {background:#8a5a18;}
