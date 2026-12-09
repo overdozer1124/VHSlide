@@ -254,6 +254,49 @@ describe("follow presenter delegation", () => {
     expect(state.presenter).toBeUndefined();
   });
 
+  it("lets the presenter pick a page while the class views the map", () => {
+    let state = transitionFollow(
+      idleFollow(),
+      {
+        id: "s",
+        action: "start",
+        target: { mode: "map", sheetId: "main", pageId: book.slides[0].id },
+      },
+      actor,
+      book,
+      1_000,
+      "sess-1",
+    );
+    if (!state.active) throw new Error("not active");
+    state = transitionFollow(
+      state,
+      {
+        id: "n",
+        action: "present-nominate",
+        presenterId: "student-1",
+        presenterName: "生徒1",
+      },
+      actor,
+      book,
+      1_100,
+    );
+    if (!state.active) throw new Error("not active");
+    const moved = transitionFollow(
+      state,
+      {
+        id: "m",
+        action: "move",
+        sessionId: "sess-1",
+        target: pageTarget(2),
+      },
+      guest,
+      book,
+      1_200,
+    );
+    if (!moved.active) throw new Error("not active");
+    expect(moved.target).toEqual(pageTarget(2));
+  });
+
   it("nomination binds on heartbeat; host move and revoke end it; only one presenter", () => {
     let state = start();
     if (!state.active) throw new Error("not active");

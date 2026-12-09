@@ -363,7 +363,7 @@ export function transitionFollow(
           409,
           "発表は、発表を始めた画面から操作してください。",
         );
-      if (current.target.mode !== "page")
+      if (current.target.mode !== "page" && current.target.mode !== "map")
         throw new FollowError(
           400,
           "いま見せている画面では、発表者はページを移動できません。",

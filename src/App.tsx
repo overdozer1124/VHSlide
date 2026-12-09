@@ -3083,6 +3083,9 @@ export default function App() {
     if (activeSheet(book).id !== (target.sheetId ?? "main"))
       setWorkbook({ ...book, activeSheetId: target.sheetId ?? "main" });
     setActiveId(page.id);
+    // From the map, step into the page so the host's own screen (the
+    // monitor feed) shows what the presenter picked, like the class.
+    if (view === "map") setView("editor");
   }, [cloud.follow, cloud.isHost, view]);
   const viewFollowTarget: FollowTarget =
     view === "map"
@@ -3143,11 +3146,8 @@ export default function App() {
       void cloud.syncFollowPresentation().catch(() => {});
   }, [followPresenting, cloud.follow.active, cloud.drivesFollow]);
   const iconSize = 17;
-  const followControls = (
-    <>
-      {cloud.active && cloud.isHost && (
-        <div className="host-follow-controls">
-          <div className="host-follow-buttons">
+  const followButtons = (
+    <div className="host-follow-buttons">
             <button
               className={`button ${cloud.follow.active ? "follow-running" : "outline"}`}
               aria-label="全員の画面を同期"
@@ -3188,16 +3188,18 @@ export default function App() {
                     : "ゲストの画面を固定"}
                 </button>
               )}
-          </div>
-          {cloud.follow.active && (
+    </div>
+  );
+  const followStatus = cloud.follow.active ? (
             <span role="status">
               {cloud.follow.pinned
                 ? "ゲスト画面を固定中・"
                 : "全員に表示中・ゲスト"}
               {cloud.members.filter((m) => m.id !== cloud.user?.id).length}人
             </span>
-          )}
-          {cloud.follow.active && cloud.drivesFollow && (
+  ) : null;
+  const followPresenter =
+    cloud.follow.active && cloud.drivesFollow ? (
             <div className="host-follow-presenter-controls">
               {cloud.follow.presenter ? (
                 <>
@@ -3282,7 +3284,14 @@ export default function App() {
                 </span>
               ))}
             </div>
-          )}
+    ) : null;
+  const followControls = (
+    <>
+      {cloud.active && cloud.isHost && (
+        <div className="host-follow-controls">
+          {followButtons}
+          {followStatus}
+          {followPresenter}
         </div>
       )}
       {cloud.active && cloud.isHost && view !== "present" && (
@@ -3308,6 +3317,46 @@ export default function App() {
         )}
     </>
   );
+  // The workspace header is a fixed 48px strip: only the follow
+  // toggle buttons fit there. The status and the presenter controls
+  // get their own full-width bar under the header while follow runs,
+  // so nothing is clipped (0.191.0's header-growth fix did not apply
+  // to the workspace-mode header).
+  const followHeaderControls = (
+    <>
+      {cloud.active && cloud.isHost && (
+        <div className="host-follow-controls">{followButtons}</div>
+      )}
+      {cloud.active && cloud.isHost && view !== "present" && (
+        <button
+          className="button outline"
+          aria-pressed={view === "console"}
+          onClick={() => setView(view === "console" ? "map" : "console")}
+        >
+          {view === "console" ? "コンソールを閉じる" : "授業コンソール"}
+        </button>
+      )}
+      {cloud.active &&
+        !cloud.isHost &&
+        view !== "present" &&
+        view !== "console" && (
+          <button
+            className="button outline"
+            aria-pressed={view === "record"}
+            onClick={() => setView(view === "record" ? "map" : "record")}
+          >
+            {view === "record" ? "記録を閉じる" : "学びの記録"}
+          </button>
+        )}
+    </>
+  );
+  const followHostBar =
+    cloud.active && cloud.isHost && cloud.follow.active ? (
+      <div className="host-follow-hostbar">
+        {followStatus}
+        {followPresenter}
+      </div>
+    ) : null;
   const undoRedoButtons = (
     <>
       <button
@@ -3704,7 +3753,7 @@ export default function App() {
                   )}
                 </div>
                 <div className="header-pinned">
-                  {followControls}
+                  {followHeaderControls}
                   <div className="split-action present-action">
                     <button
                       className="button primary"
@@ -3794,6 +3843,7 @@ export default function App() {
                 </div>
               </div>
             </header>
+            {followHostBar}
             {cloud.active &&
               !cloud.recoveryOnly &&
               !(cloud.cacheRecovery && !cloud.cacheRecovery.stored) &&

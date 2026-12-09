@@ -984,3 +984,93 @@ test("presenter delegation: a guest presents pages to the class, the host takes 
     await watcherContext.close();
   }
 });
+
+test("presenter delegation from the map: the presenter picks a page on the shared map", async ({
+  page,
+  browser,
+}, info) => {
+  const id = await scopeFixture(page, `${info.project.name}-map-presenter`),
+    presenterName = `${info.project.name}-map-presenter-guest`,
+    watcherName = `${info.project.name}-map-watcher-guest`;
+  for (const name of [presenterName, watcherName]) {
+    expect(
+      (
+        await page.request.post(`/api/decks/${id}/recipients`, {
+          headers: { Origin: scopeOrigin },
+          data: {
+            recipients: [
+              {
+                email: `${name}@example.test`,
+                access: {
+                  mode: "all",
+                  comment: true,
+                  rows: [],
+                  columns: [],
+                  slides: [],
+                },
+              },
+            ],
+          },
+        })
+      ).status(),
+    ).toBe(200);
+  }
+  const presenterContext = await browser.newContext({ baseURL: scopeOrigin }),
+    watcherContext = await browser.newContext({ baseURL: scopeOrigin }),
+    presenter = await presenterContext.newPage(),
+    watcher = await watcherContext.newPage();
+  try {
+    await scopeLogin(presenter, presenterName);
+    await scopeLogin(watcher, watcherName);
+    await presenter.goto(`/?room=${id}`);
+    await watcher.goto(`/?room=${id}`);
+    // The host starts follow straight from the map view (no page open).
+    const toggle = page.getByRole("button", {
+      name: "全員の画面を同期",
+      exact: true,
+    });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(presenter.locator(".host-follow-map")).toBeVisible({
+      timeout: 20_000,
+    });
+    await presenter
+      .getByRole("button", { name: "発表する（先生に許可をもらう）", exact: true })
+      .click();
+    await expect(page.locator(".host-follow-request")).toContainText(
+      "発表を希望しています",
+      { timeout: 20_000 },
+    );
+    await page
+      .getByRole("button", { name: "承認して発表してもらう", exact: true })
+      .click();
+    await expect(presenter.locator(".host-follow-presenter-bar")).toContainText(
+      "マップのページを選ぶと",
+      { timeout: 20_000 },
+    );
+    // The presenter picks the S2.3 page on the shared map.
+    await presenter
+      .locator('.follow-map-card[data-follow-page="p21"]')
+      .click();
+    await expect(presenter.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p21",
+      { timeout: 20_000 },
+    );
+    await expect(watcher.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p21",
+      { timeout: 20_000 },
+    );
+    // The host's own screen steps from the map into the picked page.
+    await expect(page.locator(".editor-workspace .slide-canvas")).toContainText(
+      "S2.3",
+      { timeout: 20_000 },
+    );
+    await toggle.click();
+    await expect(presenter.locator(".host-follow-overlay")).toHaveCount(0);
+  } finally {
+    await presenterContext.close();
+    await watcherContext.close();
+  }
+});

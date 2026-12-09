@@ -6545,6 +6545,8 @@ h1 span {
 .host-follow-buttons {display:flex;align-items:center;gap:4px;}
 .host-follow-presenter-label {font-size:13px;color:#365d50;font-weight:600;}
 .host-follow-presenter-hint {font-size:12.5px;color:#61756b;}
+.host-follow-hostbar {display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:6px 16px;background:#f4f8f1;border-bottom:1px solid #dfe8dc;font-size:13.5px;color:#365d50;}
+.host-follow-hostbar:empty {display:none;}
 .present-top .host-follow-controls {vertical-align:middle;}
 .host-follow-controls [role=status] {font-size:13px;color:#365d50;white-space:nowrap;}
 .host-follow-controls .follow-running {background:#365d50;color:#fff;}
@@ -8806,3 +8808,5 @@ html.embed-screen-capturing .selected-element {outline:none;}
   justify-content: safe center;
   align-items: safe center;
 }
+.follow-map-card.is-pickable {cursor:pointer;}
+.follow-map-card.is-pickable:hover {outline:3px solid #315d4e;outline-offset:2px;}

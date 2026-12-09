@@ -92,7 +92,12 @@ export function HostFollowView({
   // the presenter's arrow keys through for this handler; capturing
   // here keeps the editor behind the overlay from also claiming them.
   useEffect(() => {
-    if (!amPresenter || state.pinned || state.target.mode !== "page") return;
+    if (
+      !amPresenter ||
+      state.pinned ||
+      (state.target.mode !== "page" && state.target.mode !== "map")
+    )
+      return;
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey)
         return;
@@ -156,7 +161,9 @@ export function HostFollowView({
           <div className="host-follow-presenter-bar">
             {amPresenter ? (
               <>
-                {state.target.mode === "page" && !state.pinned && (
+                {(state.target.mode === "page" ||
+                  state.target.mode === "map") &&
+                  !state.pinned && (
                   <span className="host-follow-presenter-nav">
                     <button
                       type="button"
@@ -203,7 +210,9 @@ export function HostFollowView({
                   </span>
                 )}
                 <span className="host-follow-presenter-hint">
-                  ←・→キーでもページを移動できます
+                  {state.target.mode === "map"
+                    ? "マップのページを選ぶと、そのページを全員に表示します"
+                    : "←・→キーでもページを移動できます"}
                 </span>
                 <button type="button" onClick={() => run(actions.release())}>
                   発表を終える
@@ -246,7 +255,13 @@ export function HostFollowView({
           ホストの画面へ切り替えます…
         </div>
       ) : state.target.mode === "map" ? (
-        <FollowMap book={viewBook} state={state} />
+        <FollowMap
+          book={viewBook}
+          state={state}
+          onPickPage={
+            amPresenter && !state.pinned ? (page) => moveTo(page) : undefined
+          }
+        />
       ) : state.target.mode === "group" ? (
         <FollowGroupMap target={state.target} presenting={presenting} />
       ) : state.target.mode === "thinking" ? (
@@ -457,9 +472,11 @@ function FollowThinkingChart({
 function FollowMap({
   book,
   state,
+  onPickPage,
 }: {
   book: Deck;
   state: Extract<PublicFollowState, { active: true }>;
+  onPickPage?: (page: Slide) => void;
 }) {
   const viewport = useRef<HTMLDivElement>(null),
     [view, setView] = useState({ left: 0, top: 0, width: 1400, height: 800 });
@@ -545,10 +562,25 @@ function FollowMap({
           .map((p) => (
             <figure
               key={p.id}
-              className="follow-map-card"
+              className={`follow-map-card${onPickPage ? " is-pickable" : ""}`}
               data-follow-page={p.id}
               data-host-focus={p.id === state.target.pageId}
               style={{ left: 54 + p.x * 240, top: 48 + p.y * 170 }}
+              {...(onPickPage
+                ? {
+                    role: "button",
+                    tabIndex: 0,
+                    "aria-label": `${p.title}を全員に表示`,
+                    title: "このページを全員に表示",
+                    onClick: () => onPickPage(p),
+                    onKeyDown: (event: React.KeyboardEvent) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onPickPage(p);
+                      }
+                    },
+                  }
+                : {})}
             >
               <Canvas slide={p} zoom={220 / 960} />
               <figcaption>
