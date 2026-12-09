@@ -6547,6 +6547,8 @@ h1 span {
 .host-follow-presenter-hint {font-size:12.5px;color:#61756b;}
 .host-follow-hostbar {display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:6px 16px;background:#f4f8f1;border-bottom:1px solid #dfe8dc;font-size:13.5px;color:#365d50;}
 .host-follow-hostbar:empty {display:none;}
+.gather-request-bar {display:flex;flex-direction:column;gap:4px;padding:6px 16px;background:#fdf6e0;border-bottom:1px solid #e8dcb0;font-size:13.5px;color:#5d5236;}
+.gather-request-row {display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
 .present-top .host-follow-controls {vertical-align:middle;}
 .host-follow-controls [role=status] {font-size:13px;color:#365d50;white-space:nowrap;}
 .host-follow-controls .follow-running {background:#365d50;color:#fff;}

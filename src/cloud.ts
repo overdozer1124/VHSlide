@@ -240,7 +240,9 @@ export class CloudWorkspace {
       | "present-approve"
       | "present-deny"
       | "present-nominate"
-      | "present-revoke",
+      | "present-revoke"
+      | "gather-approve"
+      | "gather-deny",
     target?: FollowTarget,
     share?: FollowShare,
     presenter?: { id: string; name?: string },
@@ -261,6 +263,8 @@ export class CloudWorkspace {
       | "present-cancel"
       | "present-release"
       | "present-heartbeat"
+      | "gather-request"
+      | "gather-cancel"
       | "move",
     target?: FollowTarget,
   ): Promise<void> {
@@ -349,6 +353,27 @@ export class CloudWorkspace {
   /** Host: take page movement back from the presenter. */
   presentRevoke() {
     return this.followCommand("present-revoke");
+  }
+  /** Host: approve a gather-and-present request — the follow and
+   * the delegation start together at the page the guest chose. */
+  gatherApprove(userId: string) {
+    return this.followCommand("gather-approve", undefined, undefined, {
+      id: userId,
+    });
+  }
+  /** Host: turn down a gather-and-present request. */
+  gatherDeny(userId: string) {
+    return this.followCommand("gather-deny", undefined, undefined, {
+      id: userId,
+    });
+  }
+  /** Guest: ask the host to gather everyone and let me present. */
+  requestGather(target: FollowTarget) {
+    return this.guestFollowCommand("gather-request", target);
+  }
+  /** Guest: withdraw my gather-and-present request. */
+  cancelGatherRequest() {
+    return this.guestFollowCommand("gather-cancel");
   }
   /** Guest: ask the host to present. */
   requestPresent() {
@@ -1448,7 +1473,11 @@ export class CloudWorkspace {
             if (request) {
               clearTimeout(request.timer);
               this.followRequests.delete(message.requestId);
-              if (request.action === "start" && message.state.active)
+              if (
+                (request.action === "start" ||
+                  request.action === "gather-approve") &&
+                message.state.active
+              )
                 this.followDriver = message.state.sessionId;
               if (request.action === "stop") this.followDriver = undefined;
               request.resolve();

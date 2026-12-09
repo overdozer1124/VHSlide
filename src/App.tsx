@@ -3420,6 +3420,72 @@ export default function App() {
         {followPresenter}
       </div>
     ) : null;
+  // Gather-and-present, while no follow is running: the host sees
+  // each waiting request with its decision buttons; the requesting
+  // student sees that they are waiting, with a way to withdraw.
+  const gatherRequests = !cloud.follow.active
+    ? (cloud.follow.gatherRequests ?? [])
+    : [];
+  const myGatherRequest = gatherRequests.find((r) => r.id === cloud.user?.id);
+  const gatherBar =
+    cloud.active &&
+    !cloud.follow.active &&
+    (cloud.isHost ? gatherRequests.length > 0 : !!myGatherRequest) ? (
+      <div className="gather-request-bar">
+        {cloud.isHost
+          ? gatherRequests.map((r) => (
+              <div className="gather-request-row" key={r.id}>
+                <span>{r.name}さんが集合をかけて発表を求めています</span>
+                <button
+                  className="button primary"
+                  onClick={() => {
+                    // Show the requested page on this machine first:
+                    // the follow is about to start there, and this
+                    // screen's own derived target must already match
+                    // it — otherwise the driver would read the
+                    // difference as the host moving and end the
+                    // delegation on the spot.
+                    if (r.target.sheetId !== currentSheetId)
+                      selectSheet(r.target.sheetId);
+                    if (r.target.pageId) setActiveId(r.target.pageId);
+                    void cloud
+                      .gatherApprove(r.id)
+                      .catch((error: Error) => notify(error.message));
+                  }}
+                >
+                  承認して集合・発表を開始
+                </button>
+                <button
+                  className="button outline"
+                  onClick={() =>
+                    void cloud
+                      .gatherDeny(r.id)
+                      .catch((error: Error) => notify(error.message))
+                  }
+                >
+                  却下
+                </button>
+              </div>
+            ))
+          : myGatherRequest && (
+              <div className="gather-request-row">
+                <span>
+                  先生に「集合をかけて発表」の許可を求めています。このページで待っていてください。
+                </span>
+                <button
+                  className="button outline"
+                  onClick={() =>
+                    void cloud
+                      .cancelGatherRequest()
+                      .catch((error: Error) => notify(error.message))
+                  }
+                >
+                  取り消す
+                </button>
+              </div>
+            )}
+      </div>
+    ) : null;
   const undoRedoButtons = (
     <>
       <button
@@ -3873,6 +3939,28 @@ export default function App() {
                             ) === undefined,
                           action: () => startPresent(actionScope, "row"),
                         },
+                        ...(cloud.active && !cloud.isHost && !cloud.follow.active
+                          ? [
+                              {
+                                label: "集合をかけて発表",
+                                detail: myGatherRequest
+                                  ? "先生の許可を待っています"
+                                  : "先生に許可をもらうと、全員がこのページに集まって発表が始まります",
+                                disabled: !!myGatherRequest,
+                                action: () =>
+                                  void cloud
+                                    .requestGather({
+                                      mode: "page" as const,
+                                      sheetId:
+                                        slide.sheetId ?? currentSheetId,
+                                      pageId: slide.id,
+                                    })
+                                    .catch((error: Error) =>
+                                      notify(error.message),
+                                    ),
+                              },
+                            ]
+                          : []),
                         ...(actionScope.kind === "filter"
                           ? [
                               {
@@ -3907,6 +3995,7 @@ export default function App() {
               </div>
             </header>
             {followHostBar}
+            {gatherBar}
             {cloud.active &&
               !cloud.recoveryOnly &&
               !(cloud.cacheRecovery && !cloud.cacheRecovery.stored) &&

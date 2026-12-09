@@ -54,8 +54,26 @@ export type FollowPresenter = { id: string; name: string };
  * presenter: raising a hand is a public act in class. The requester's
  * connection stays server-side (requestConnections below). */
 export type FollowPresentRequest = { id: string; name: string };
+/** A guest asking the host to start the follow with themselves as
+ * the presenter ("gather and present"), while no follow is running
+ * yet. Carries the page the guest wants to show. Requests lapse
+ * after GATHER_REQUEST_TTL_MS so a forgotten hand does not stay up
+ * forever. Public like the presenter: the class sees who asks. */
+export type FollowGatherRequest = {
+  id: string;
+  name: string;
+  target: FollowTarget;
+  requestedAt: number;
+};
+export const GATHER_REQUEST_TTL_MS = 120_000;
 export type FollowState =
-  | { active: false; revision: number }
+  | {
+      active: false;
+      revision: number;
+      /** Guests waiting for the host to start the follow with them
+       * as presenter. Only present while no follow is running. */
+      gatherRequests?: FollowGatherRequest[];
+    }
   | {
       active: true;
       revision: number;
@@ -253,9 +271,107 @@ export function transitionFollow(
       "present-revoke",
       "present-release",
       "present-heartbeat",
+      "gather-request",
+      "gather-cancel",
+      "gather-approve",
+      "gather-deny",
     ].includes(v.action)
   )
     throw new FollowError(400, "追従の通信形式が正しくありません。");
+  // ---- Gather-and-present: while no follow is running, a guest
+  // asks the host to start one with the guest as presenter. ----
+  if (
+    v.action === "gather-request" ||
+    v.action === "gather-cancel" ||
+    v.action === "gather-approve" ||
+    v.action === "gather-deny"
+  ) {
+    if (v.action === "gather-request") {
+      if (actor.host)
+        throw new FollowError(403, "集合はホストが開始できます。");
+      if (current.active)
+        throw new FollowError(409, "すでに集合中です。");
+      const target = followTarget(v.target, book);
+      if (target.mode !== "page")
+        throw new FollowError(
+          400,
+          "発表したいページを表示してから求めてください。",
+        );
+      const requests = current.active
+        ? []
+        : (current.gatherRequests ?? []);
+      const entry: FollowGatherRequest = {
+        id: actor.user.id,
+        name: actor.user.name,
+        target,
+        requestedAt: now,
+      };
+      const replaced = requests.some((r) => r.id === actor.user.id);
+      if (!replaced && requests.length >= 50)
+        throw new FollowError(409, "いまは求めを受け付けられません。");
+      return {
+        active: false,
+        revision: current.revision + 1,
+        gatherRequests: replaced
+          ? requests.map((r) => (r.id === actor.user.id ? entry : r))
+          : [...requests, entry],
+      };
+    }
+    if (v.action === "gather-cancel") {
+      if (current.active) return current;
+      const requests = (current.gatherRequests ?? []).filter(
+        (r) => r.id !== actor.user.id,
+      );
+      if (requests.length === (current.gatherRequests ?? []).length)
+        return current;
+      return {
+        active: false,
+        revision: current.revision + 1,
+        ...(requests.length ? { gatherRequests: requests } : {}),
+      };
+    }
+    // Host decisions on a pending gather request.
+    if (!actor.host)
+      throw new FollowError(403, "判断できるのはホストだけです。");
+    if (current.active)
+      throw new FollowError(409, "すでに集合中です。");
+    if (
+      typeof v.presenterId !== "string" ||
+      !v.presenterId ||
+      v.presenterId.length > 100
+    )
+      throw new FollowError(400, "発表者の指定が正しくありません。");
+    const requests = current.gatherRequests ?? [];
+    const request = requests.find((r) => r.id === v.presenterId);
+    if (v.action === "gather-deny") {
+      if (!request) return current;
+      const rest = requests.filter((r) => r.id !== v.presenterId);
+      return {
+        active: false,
+        revision: current.revision + 1,
+        ...(rest.length ? { gatherRequests: rest } : {}),
+      };
+    }
+    // gather-approve: the follow and the delegation begin together,
+    // at the page the guest asked to show. The presenter's
+    // connection binds on their first heartbeat or move, exactly
+    // like a nomination.
+    if (!request)
+      throw new FollowError(409, "その申請はもうありません。");
+    return {
+      active: true,
+      revision: current.revision + 1,
+      sessionId,
+      controller: actor.connection,
+      host: { id: actor.user.id, name: actor.user.name },
+      startedAt: now,
+      updatedAt: now,
+      expiresAt: now + FOLLOW_LEASE_MS,
+      target: request.target,
+      presenter: { id: request.id, name: request.name },
+      presenterUntil: now + FOLLOW_LEASE_MS,
+    };
+  }
   if (v.action === "start") {
     if (!actor.host)
       throw new FollowError(403, "追従を操作できるのはホストだけです。");
@@ -515,7 +631,28 @@ export function isPublicFollowState(
     typeof v.active !== "boolean"
   )
     return false;
-  if (!v.active) return true;
+  if (!v.active)
+    return (
+      v.gatherRequests === undefined ||
+      (Array.isArray(v.gatherRequests) &&
+        v.gatherRequests.length <= 50 &&
+        v.gatherRequests.every(
+          (r) =>
+            !!r &&
+            typeof r.id === "string" &&
+            r.id.length <= 100 &&
+            typeof r.name === "string" &&
+            r.name.length <= 100 &&
+            !!r.target &&
+            ["map", "page", "group", "thinking", "editslide"].includes(
+              r.target.mode,
+            ) &&
+            typeof r.target.sheetId === "string" &&
+            (r.target.pageId === undefined ||
+              typeof r.target.pageId === "string") &&
+            Number.isFinite(r.requestedAt),
+        ))
+    );
   return (
     typeof v.sessionId === "string" &&
     v.sessionId.length <= 100 &&
@@ -559,7 +696,20 @@ export function expireFollow(
   state: FollowState,
   now = Date.now(),
 ): FollowState {
-  if (!state.active) return state;
+  if (!state.active) {
+    // Gather requests lapse on their own so a hand raised and
+    // forgotten does not wait for the host forever.
+    if (!state.gatherRequests?.length) return state;
+    const kept = state.gatherRequests.filter(
+      (r) => now - r.requestedAt < GATHER_REQUEST_TTL_MS,
+    );
+    if (kept.length === state.gatherRequests.length) return state;
+    return {
+      active: false,
+      revision: state.revision + 1,
+      ...(kept.length ? { gatherRequests: kept } : {}),
+    };
+  }
   if (!Number.isFinite(state.expiresAt) || state.expiresAt <= now)
     return idleFollow(state.revision + 1);
   // The follow itself continues under the host, but a presenter
