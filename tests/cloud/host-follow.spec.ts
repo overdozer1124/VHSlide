@@ -991,7 +991,15 @@ test("presenter delegation: a guest presents pages to the class, the host takes 
       timeout: 20_000,
     });
     // The host leaves the presentation, then takes control back
-    // simply by moving themselves.
+    // simply by moving themselves. The presentation controls
+    // auto-hide while the pointer rests mid-screen, so reveal
+    // them first (a slow run can otherwise race the hide timer).
+    await page.mouse.move(640, 10);
+    await expect(page.locator(".present-mode")).toHaveAttribute(
+      "data-controls-visible",
+      "true",
+      { timeout: 20_000 },
+    );
     await page
       .getByRole("button", { name: "発表をおわる", exact: true })
       .click();
@@ -1197,6 +1205,14 @@ test("gather-and-present: a guest asks, the host approves, follow and presentati
     await expect(watcher.locator(".host-follow-page")).toHaveAttribute(
       "data-follow-page",
       "p11",
+      { timeout: 20_000 },
+    );
+    // The presenter's connection drops and reconnects (a reload
+    // here): they must land back in their own presentation and
+    // keep driving, never locked out by the earlier connection.
+    await presenter.reload();
+    await expect(presenter.locator(".host-follow-overlay")).toContainText(
+      "あなたが発表中です",
       { timeout: 20_000 },
     );
     // The presenter drives the class from there.

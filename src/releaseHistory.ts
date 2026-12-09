@@ -8,6 +8,15 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "0.193.1",
+    date: "2026-12-09",
+    retrospective: false,
+    title: "発表中に回線がつなぎ直されても、発表者が操作できなくなる問題を直しました",
+    changes: [
+      "発表者の端末の接続が一時的に切れてつなぎ直されると、「発表を始めた画面から操作してください」と出て発表者がページを操作できなくなる問題を直しました。同じ生徒の新しい接続はそのまま発表を続けられます。",
+    ],
+  },
+  {
     version: "0.193.0",
     date: "2026-12-09",
     retrospective: false,
