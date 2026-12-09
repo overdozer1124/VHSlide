@@ -15,7 +15,7 @@ function fixture() {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys=ON");
   db.exec(
-    "CREATE TABLE decks(id TEXT PRIMARY KEY); CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT);",
+    "CREATE TABLE decks(id TEXT PRIMARY KEY); CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT); CREATE TABLE members(deck TEXT, user_id TEXT); CREATE TABLE recipients(deck TEXT, user_id TEXT, rank INTEGER);",
   );
   db.exec(embedStateSchema);
   db.exec(embedStateSchema); // 何度実行しても既存の表を壊さない
@@ -66,6 +66,28 @@ describe("embed states (docs/embed-apps.md §9)", () => {
     // 空文字で消える
     save(sql, "s1", "e1", "");
     expect(read(sql, "s1", "e1")).toEqual({ state: null });
+  });
+
+  it("lists states in the class account order", () => {
+    const { db, sql } = fixture();
+    save(sql, "s1", "e1", "one");
+    save(sql, "s2", "e1", "two");
+    // Accounts were loaded s2 first, then s1: the host list follows
+    // that order, not the author id order.
+    db.prepare("INSERT INTO recipients VALUES('d1','s2',1)").run();
+    db.prepare("INSERT INTO recipients VALUES('d1','s1',2)").run();
+    const list = embedStateCommand(
+      sql,
+      "d1",
+      "teacher",
+      true,
+      "GET",
+      undefined,
+      {},
+    );
+    expect(
+      (list.states as { respondentId: string }[]).map((s) => s.respondentId),
+    ).toEqual(["s2", "s1"]);
   });
 
   it("lets only the host read someone else's state; students cannot", () => {

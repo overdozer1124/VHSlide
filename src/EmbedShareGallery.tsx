@@ -56,7 +56,7 @@ export function useEmbedShared(
 }
 
 /** 画面に入るまでアプリを起動しないタイル。 */
-function LazyTile({ children }: { children: ReactNode }) {
+export function LazyTile({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
