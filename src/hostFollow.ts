@@ -46,6 +46,14 @@ export type FollowShare = {
    * the target's shareId. */
   defId?: string;
 };
+/** A guest the host has handed page movement to (the presenter).
+ * The name and id are public (the class sees who is presenting);
+ * the connection and the lease stay server-side. */
+export type FollowPresenter = { id: string; name: string };
+/** A guest asking the host for the presenter role. Public like the
+ * presenter: raising a hand is a public act in class. The requester's
+ * connection stays server-side (requestConnections below). */
+export type FollowPresentRequest = { id: string; name: string };
 export type FollowState =
   | { active: false; revision: number }
   | {
@@ -65,6 +73,21 @@ export type FollowState =
       /** Thinking targets only: the chart being shown. Server-side
        * only; publicFollow strips it. */
       share?: FollowShare;
+      /** The guest currently allowed to move the class between
+       * pages. Only ever one; page targets only. */
+      presenter?: FollowPresenter;
+      /** Server-side only: the presenter's live connection and the
+       * delegation lease. The delegation ends when the lease lapses
+       * (the presenter heartbeats to renew it), when the host moves
+       * or takes the role back, or when the presenter hands it back. */
+      presenterConnection?: string;
+      presenterUntil?: number;
+      /** Guests waiting for the host to approve their request. */
+      presentRequests?: FollowPresentRequest[];
+      /** Server-side only: requester id -> the connection the
+       * request came from, bound as the presenter connection on
+       * approval. */
+      requestConnections?: Record<string, string>;
     };
 export const idleFollow = (revision = 0): FollowState => ({
   active: false,
@@ -175,6 +198,19 @@ function withShare(
       : undefined;
   return { target: { ...target, shareId: keep ?? crypto.randomUUID() }, share };
 }
+/** The active state without any presenter delegation. */
+function withoutPresenter(
+  state: Extract<FollowState, { active: true }>,
+): Extract<FollowState, { active: true }> {
+  const {
+    presenter: _p,
+    presenterConnection: _c,
+    presenterUntil: _u,
+    ...rest
+  } = state;
+  return rest;
+}
+
 export function transitionFollow(
   current: FollowState,
   value: unknown,
@@ -187,8 +223,6 @@ export function transitionFollow(
   now = Date.now(),
   sessionId: string = crypto.randomUUID(),
 ): FollowState {
-  if (!actor.host)
-    throw new FollowError(403, "追従を操作できるのはホストだけです。");
   const v = value as {
     id: string;
     action: string;
@@ -196,16 +230,35 @@ export function transitionFollow(
     target?: unknown;
     presenting?: unknown;
     share?: unknown;
+    presenterId?: unknown;
+    presenterName?: unknown;
   };
   if (
     !v ||
     typeof v.id !== "string" ||
     !v.id ||
     v.id.length > 80 ||
-    !["start", "move", "stop", "heartbeat", "pin", "resume"].includes(v.action)
+    ![
+      "start",
+      "move",
+      "stop",
+      "heartbeat",
+      "pin",
+      "resume",
+      "present-request",
+      "present-cancel",
+      "present-approve",
+      "present-deny",
+      "present-nominate",
+      "present-revoke",
+      "present-release",
+      "present-heartbeat",
+    ].includes(v.action)
   )
     throw new FollowError(400, "追従の通信形式が正しくありません。");
   if (v.action === "start") {
+    if (!actor.host)
+      throw new FollowError(403, "追従を操作できるのはホストだけです。");
     if (current.active)
       throw new FollowError(
         409,
@@ -231,9 +284,176 @@ export function transitionFollow(
       409,
       "追従の状態が変わりました。現在の状態を確認してください。",
     );
+  const presenterLive =
+    !!current.presenter && (current.presenterUntil ?? 0) > now;
+  const isPresenter =
+    presenterLive && current.presenter!.id === actor.user.id;
+  /** Guest actions never extend the host's follow lease. */
+  const guestResult = (
+    next: Extract<FollowState, { active: true }>,
+  ): FollowState => ({
+    ...next,
+    revision: current.revision + 1,
+    updatedAt: now,
+  });
+
+  if (!actor.host) {
+    // ---- Guest actions: the presenter delegation only. ----
+    if (v.action === "present-request") {
+      if (isPresenter)
+        throw new FollowError(409, "すでに発表者です。");
+      const requests = current.presentRequests ?? [];
+      if (requests.some((r) => r.id === actor.user.id)) return current;
+      return guestResult({
+        ...current,
+        presentRequests: [
+          ...requests,
+          { id: actor.user.id, name: actor.user.name },
+        ],
+        requestConnections: {
+          ...(current.requestConnections ?? {}),
+          [actor.user.id]: actor.connection,
+        },
+      });
+    }
+    if (v.action === "present-cancel") {
+      const requests = (current.presentRequests ?? []).filter(
+        (r) => r.id !== actor.user.id,
+      );
+      if (requests.length === (current.presentRequests ?? []).length)
+        return current;
+      const connections = { ...(current.requestConnections ?? {}) };
+      delete connections[actor.user.id];
+      return guestResult({
+        ...current,
+        presentRequests: requests,
+        requestConnections: connections,
+      });
+    }
+    if (v.action === "present-release") {
+      if (!isPresenter)
+        throw new FollowError(403, "発表者だけが発表を終えられます。");
+      return guestResult(withoutPresenter(current));
+    }
+    if (v.action === "present-heartbeat") {
+      if (!presenterLive || current.presenter!.id !== actor.user.id)
+        throw new FollowError(403, "発表者だけが発表を続けられます。");
+      if (
+        current.presenterConnection &&
+        current.presenterConnection !== actor.connection
+      )
+        throw new FollowError(
+          409,
+          "発表は、発表を始めた画面から続けてください。",
+        );
+      return guestResult({
+        ...current,
+        presenterConnection: actor.connection,
+        presenterUntil: now + FOLLOW_LEASE_MS,
+      });
+    }
+    if (v.action === "move") {
+      if (!isPresenter)
+        throw new FollowError(403, "ページを移動できるのは発表者だけです。");
+      if (
+        current.presenterConnection &&
+        current.presenterConnection !== actor.connection
+      )
+        throw new FollowError(
+          409,
+          "発表は、発表を始めた画面から操作してください。",
+        );
+      if (current.target.mode !== "page")
+        throw new FollowError(
+          400,
+          "いま見せている画面では、発表者はページを移動できません。",
+        );
+      if (current.pinned)
+        throw new FollowError(400, "固定中は発表者はページを移動できません。");
+      const target = followTarget(v.target, book);
+      if (target.mode !== "page")
+        throw new FollowError(
+          400,
+          "発表者が移動できるのはスライドのページだけです。",
+        );
+      return guestResult({
+        ...current,
+        target,
+        presenterConnection: current.presenterConnection ?? actor.connection,
+        presenterUntil: now + FOLLOW_LEASE_MS,
+      });
+    }
+    throw new FollowError(403, "追従を操作できるのはホストだけです。");
+  }
+
+  // ---- Host actions. ----
   if (v.action === "stop") return idleFollow(current.revision + 1);
   if (actor.connection !== current.controller)
     throw new FollowError(409, "追従を開始した画面から操作してください。");
+  if (
+    v.action === "present-approve" ||
+    v.action === "present-deny" ||
+    v.action === "present-nominate" ||
+    v.action === "present-revoke"
+  ) {
+    if (v.action === "present-revoke")
+      return { ...withoutPresenter(current), revision: current.revision + 1, updatedAt: now };
+    if (
+      typeof v.presenterId !== "string" ||
+      !v.presenterId ||
+      v.presenterId.length > 100
+    )
+      throw new FollowError(400, "発表者の指定が正しくありません。");
+    if (v.action === "present-deny") {
+      const connections = { ...(current.requestConnections ?? {}) };
+      delete connections[v.presenterId];
+      return {
+        ...current,
+        revision: current.revision + 1,
+        updatedAt: now,
+        presentRequests: (current.presentRequests ?? []).filter(
+          (r) => r.id !== v.presenterId,
+        ),
+        requestConnections: connections,
+      };
+    }
+    if (v.action === "present-approve") {
+      const request = (current.presentRequests ?? []).find(
+        (r) => r.id === v.presenterId,
+      );
+      if (!request)
+        throw new FollowError(409, "その申請はもうありません。");
+      const { requestConnections: _rc, ...rest } = current;
+      return {
+        ...rest,
+        revision: current.revision + 1,
+        updatedAt: now,
+        presentRequests: [],
+        presenter: { id: request.id, name: request.name },
+        presenterConnection: current.requestConnections?.[request.id],
+        presenterUntil: now + FOLLOW_LEASE_MS,
+      };
+    }
+    // present-nominate: the host names a participant directly. The
+    // name comes from the host's own member list; the connection
+    // binds when the nominee's client heartbeats as presenter.
+    if (
+      typeof v.presenterName !== "string" ||
+      !v.presenterName ||
+      v.presenterName.length > 100
+    )
+      throw new FollowError(400, "発表者の指定が正しくありません。");
+    const { requestConnections: _rc2, ...rest2 } = current;
+    return {
+      ...rest2,
+      revision: current.revision + 1,
+      updatedAt: now,
+      presentRequests: [],
+      presenter: { id: v.presenterId, name: v.presenterName },
+      presenterConnection: undefined,
+      presenterUntil: now + FOLLOW_LEASE_MS,
+    };
+  }
   if (v.action === "pin" && current.target.mode !== "page")
     throw new FollowError(400, "固定するスライドを表示してください。");
   const replaced =
@@ -247,8 +467,14 @@ export function transitionFollow(
       ? { target: current.target, share: current.share }
       : withShare(replaced, v.share, current);
   const { share: _dropped, ...rest } = current;
+  // The host moving (or replacing the target) ends any delegation
+  // on the spot: control is back with the host.
+  const base =
+    v.action === "move" || v.action === "resume"
+      ? withoutPresenter(rest)
+      : rest;
   return {
-    ...rest,
+    ...base,
     revision: current.revision + 1,
     updatedAt: now,
     expiresAt: now + FOLLOW_LEASE_MS,
@@ -267,7 +493,14 @@ export function transitionFollow(
 }
 export function publicFollow(state: FollowState) {
   if (!state.active) return state;
-  const { controller: _, share: _share, ...result } = state;
+  const {
+    controller: _,
+    share: _share,
+    presenterConnection: _pc,
+    presenterUntil: _pu,
+    requestConnections: _rc,
+    ...result
+  } = state;
   return result;
 }
 export type PublicFollowState = ReturnType<typeof publicFollow>;
@@ -294,6 +527,23 @@ export function isPublicFollowState(
     typeof v.target.sheetId === "string" &&
     (v.pinned === undefined || typeof v.pinned === "boolean") &&
     (v.presenting === undefined || typeof v.presenting === "boolean") &&
+    (v.presenter === undefined ||
+      (!!v.presenter &&
+        typeof v.presenter.id === "string" &&
+        v.presenter.id.length <= 100 &&
+        typeof v.presenter.name === "string" &&
+        v.presenter.name.length <= 100)) &&
+    (v.presentRequests === undefined ||
+      (Array.isArray(v.presentRequests) &&
+        v.presentRequests.length <= 100 &&
+        v.presentRequests.every(
+          (r) =>
+            !!r &&
+            typeof r.id === "string" &&
+            r.id.length <= 100 &&
+            typeof r.name === "string" &&
+            r.name.length <= 100,
+        ))) &&
     (v.target.pageId === undefined || typeof v.target.pageId === "string") &&
     (v.target.mapId === undefined || typeof v.target.mapId === "string") &&
     (v.target.groupId === undefined || typeof v.target.groupId === "string") &&
@@ -309,8 +559,17 @@ export function expireFollow(
   state: FollowState,
   now = Date.now(),
 ): FollowState {
-  return state.active &&
-    (!Number.isFinite(state.expiresAt) || state.expiresAt <= now)
-    ? idleFollow(state.revision + 1)
-    : state;
+  if (!state.active) return state;
+  if (!Number.isFinite(state.expiresAt) || state.expiresAt <= now)
+    return idleFollow(state.revision + 1);
+  // The follow itself continues under the host, but a presenter
+  // whose lease lapsed (closed or stalled client) loses the role:
+  // control returns to the host on its own.
+  if (state.presenter && (state.presenterUntil ?? 0) <= now)
+    return {
+      ...withoutPresenter(state),
+      revision: state.revision + 1,
+      updatedAt: now,
+    };
+  return state;
 }

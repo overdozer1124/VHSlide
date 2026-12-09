@@ -3058,6 +3058,7 @@ export default function App() {
           sheetId: followPage?.sheetId ?? currentSheetId,
           pageId: followPage?.id,
         };
+  const [presentNominee, setPresentNominee] = useState("");
   const followTarget: FollowTarget =
     editTarget ?? chartTarget ?? groupShow ?? viewFollowTarget;
   const followShare =
@@ -3155,6 +3156,91 @@ export default function App() {
                 : "全員に表示中・ゲスト"}
               {cloud.members.filter((m) => m.id !== cloud.user?.id).length}人
             </span>
+          )}
+          {cloud.follow.active && cloud.drivesFollow && (
+            <div className="host-follow-presenter-controls">
+              {cloud.follow.presenter ? (
+                <>
+                  <span role="status">
+                    {cloud.follow.presenter.name}さんが発表中
+                  </span>
+                  <button
+                    className="button outline"
+                    disabled={!cloud.followConnected || cloud.followPending}
+                    onClick={() =>
+                      void cloud
+                        .presentRevoke()
+                        .catch((error) => notify(error.message))
+                    }
+                  >
+                    操作を取り戻す
+                  </button>
+                </>
+              ) : (
+                <>
+                  <select
+                    aria-label="発表者を指名"
+                    value={presentNominee}
+                    onChange={(event) => setPresentNominee(event.target.value)}
+                  >
+                    <option value="">発表者を指名…</option>
+                    {cloud.members
+                      .filter((m) => m.id !== cloud.user?.id)
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                  </select>
+                  <button
+                    className="button outline"
+                    disabled={
+                      !presentNominee ||
+                      !cloud.followConnected ||
+                      cloud.followPending
+                    }
+                    onClick={() => {
+                      const member = cloud.members.find(
+                        (m) => m.id === presentNominee,
+                      );
+                      if (member)
+                        void cloud
+                          .presentNominate(member.id, member.name)
+                          .catch((error) => notify(error.message));
+                    }}
+                  >
+                    指名する
+                  </button>
+                </>
+              )}
+              {(cloud.follow.presentRequests ?? []).map((request) => (
+                <span key={request.id} className="host-follow-request">
+                  {request.name}さんが発表を希望しています
+                  <button
+                    className="button outline"
+                    disabled={!cloud.followConnected || cloud.followPending}
+                    onClick={() =>
+                      void cloud
+                        .presentApprove(request.id)
+                        .catch((error) => notify(error.message))
+                    }
+                  >
+                    承認
+                  </button>
+                  <button
+                    className="button outline"
+                    disabled={!cloud.followConnected || cloud.followPending}
+                    onClick={() =>
+                      void cloud
+                        .presentDeny(request.id)
+                        .catch((error) => notify(error.message))
+                    }
+                  >
+                    却下
+                  </button>
+                </span>
+              ))}
+            </div>
           )}
         </div>
       )}
@@ -4820,6 +4906,13 @@ export default function App() {
           book={workbook}
           deckId={cloud.active.id}
           state={cloud.follow}
+          meId={cloud.user?.id ?? ""}
+          actions={{
+            request: () => cloud.requestPresent(),
+            cancelRequest: () => cloud.cancelPresentRequest(),
+            release: () => cloud.releasePresent(),
+            move: (target) => cloud.presentMove(target),
+          }}
         />
       )}
       {historyPending && (
