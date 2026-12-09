@@ -906,13 +906,15 @@ test("presenter delegation: a guest presents pages to the class, the host takes 
     );
     // The guest asks to present; the host approves on their screen.
     await presenter
-      .getByRole("button", { name: "発表する", exact: true })
+      .getByRole("button", { name: "発表する（先生に許可をもらう）", exact: true })
       .click();
     await expect(page.locator(".host-follow-request")).toContainText(
       "発表を希望しています",
       { timeout: 20_000 },
     );
-    await page.getByRole("button", { name: "承認", exact: true }).click();
+    await page
+      .getByRole("button", { name: "承認して発表してもらう", exact: true })
+      .click();
     await expect(presenter.locator(".host-follow-overlay")).toContainText(
       "あなたが発表中です",
       { timeout: 20_000 },
@@ -937,6 +939,26 @@ test("presenter delegation: a guest presents pages to the class, the host takes 
       moved!,
       { timeout: 20_000 },
     );
+    // The host's own screen tracks the presenter's page too: the host
+    // machine feeds the room monitor, so it must show S2.3 (p21) now.
+    await expect(page.locator(".editor-workspace .slide-canvas")).toContainText("S2.3", {
+      timeout: 20_000,
+    });
+    // The presenter can also move with the arrow keys.
+    await presenter.keyboard.press("ArrowRight");
+    await expect(presenter.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p02",
+      { timeout: 20_000 },
+    );
+    await expect(watcher.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p02",
+      { timeout: 20_000 },
+    );
+    await expect(page.locator(".editor-workspace .slide-canvas")).toContainText("S3.1", {
+      timeout: 20_000,
+    });
     // The host takes control back simply by moving themselves.
     await page
       .getByRole("button", { name: "全体マップへ", exact: true })
@@ -947,7 +969,10 @@ test("presenter delegation: a guest presents pages to the class, the host takes 
       { timeout: 20_000 },
     );
     await expect(
-      presenter.getByRole("button", { name: "発表する", exact: true }),
+      presenter.getByRole("button", {
+        name: "発表する（先生に許可をもらう）",
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(
       page.locator(".host-follow-presenter-controls"),
