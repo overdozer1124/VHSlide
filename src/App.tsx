@@ -2737,6 +2737,34 @@ export default function App() {
         : presentationStartId(book, resolved.ids, slide, start);
     beginPresentation(resolved.ids, resolved.label, "spatial", startId, withNotes);
   }
+  // The host's own gather-and-present: start the follow at the
+  // page on screen and enter the presentation at that page in one
+  // action (the mirror of the guests' request flow, without the
+  // request). The fit check is skipped, like the automatic entry
+  // when a student starts presenting — the deck is going live in
+  // front of the class either way.
+  function gatherAndPresent() {
+    const target: FollowTarget = {
+      mode: "page",
+      sheetId: slide.sheetId ?? currentSheetId,
+      pageId: slide.id,
+    };
+    void (async () => {
+      try {
+        await cloud.startFollow(target);
+      } catch (error) {
+        notify((error as Error).message);
+        return;
+      }
+      const book = latestWorkbook.current;
+      const resolved = resolvePageScope(
+        book,
+        { kind: "book" },
+        cloud.active ? cloud.access : hostAccess(),
+      );
+      launchPresentation(resolved.ids, resolved.label, "spatial", slide.id);
+    })();
+  }
   const cloudPresence =
     cloud.active && view !== "present" ? (
       <div className="cloud-presence">
@@ -3959,6 +3987,16 @@ export default function App() {
                                     .catch((error: Error) =>
                                       notify(error.message),
                                     ),
+                              },
+                            ]
+                          : []),
+                        ...(cloud.active && cloud.isHost && !cloud.follow.active
+                          ? [
+                              {
+                                label: "集合をかけて発表",
+                                detail:
+                                  "全員をこのページに集めて、発表を始めます",
+                                action: () => gatherAndPresent(),
                               },
                             ]
                           : []),

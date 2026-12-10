@@ -8,6 +8,15 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "0.195.0",
+    date: "2026-12-10",
+    retrospective: false,
+    title: "先生も「集合をかけて発表」を使えるようにしました",
+    changes: [
+      "先生の「発表方法を選ぶ」メニューにも「集合をかけて発表」を追加しました。押すと、表示しているページへ全員を集めて、そのまま発表が始まります。これまでは「全員を集合」と「発表する」を別々に操作する必要がありました。",
+    ],
+  },
+  {
     version: "0.194.1",
     date: "2026-12-10",
     retrospective: false,
