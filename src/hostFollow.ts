@@ -74,11 +74,11 @@ export type FollowState =
        * as presenter. Only present while no follow is running. */
       gatherRequests?: FollowGatherRequest[];
       /** Set when the follow ended because the presenter finished
-       * their own presentation (present-release): the host's client
-       * leaves the presentation view for the editor, so the next
-       * request meets the host where it can be handled. Endings by
-       * any other route (the host's own stop, a lapsed lease) do
-       * not set this. */
+       * their own presentation (present-release), as opposed to
+       * the host's own stop or a lapsed lease. The host's screen
+       * does not react to the ending itself — a host in the
+       * presentation view simply stays there, presenting on their
+       * own from that slide. */
       endedByPresenter?: boolean;
     }
   | {

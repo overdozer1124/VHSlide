@@ -3049,34 +3049,6 @@ export default function App() {
       setWorkbook({ ...book, activeSheetId: target.sheetId });
     setActiveId(page.id);
   }, [cloud.follow, cloud.active, cloud.isHost]);
-  // When the presenter finishes their own presentation, the
-  // follow ends with it (server-side) and the host leaves the
-  // presentation view for the editor of the slide that was being
-  // shown: the next gather-and-present request is handled there.
-  // Follow endings by any other route leave the host's screen
-  // alone.
-  const hostFollowWasActive = useRef(false);
-  useEffect(() => {
-    const follow = cloud.follow;
-    const was = hostFollowWasActive.current;
-    hostFollowWasActive.current = follow.active;
-    if (
-      !was ||
-      follow.active ||
-      !follow.endedByPresenter ||
-      !cloud.isHost ||
-      view !== "present"
-    )
-      return;
-    const shown = presenting?.slide;
-    exitPresent();
-    if (shown) {
-      if ((shown.sheetId ?? "main") !== currentSheetId)
-        selectSheet(shown.sheetId ?? "main");
-      setActiveId(shown.id);
-    }
-    setView("editor");
-  }, [cloud.follow, cloud.isHost, view, presenting, currentSheetId]);
   // While a presenter drives the follow, the host's own screen tracks
   // the page the presenter shows: the host machine is usually the one
   // feeding the room monitor, so it has to show what the presenter
