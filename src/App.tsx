@@ -3049,6 +3049,34 @@ export default function App() {
       setWorkbook({ ...book, activeSheetId: target.sheetId });
     setActiveId(page.id);
   }, [cloud.follow, cloud.active, cloud.isHost]);
+  // When the presenter finishes their own presentation, the
+  // follow ends with it (server-side) and the host leaves the
+  // presentation view for the editor of the slide that was being
+  // shown: the next gather-and-present request is handled there.
+  // Follow endings by any other route leave the host's screen
+  // alone.
+  const hostFollowWasActive = useRef(false);
+  useEffect(() => {
+    const follow = cloud.follow;
+    const was = hostFollowWasActive.current;
+    hostFollowWasActive.current = follow.active;
+    if (
+      !was ||
+      follow.active ||
+      !follow.endedByPresenter ||
+      !cloud.isHost ||
+      view !== "present"
+    )
+      return;
+    const shown = presenting?.slide;
+    exitPresent();
+    if (shown) {
+      if ((shown.sheetId ?? "main") !== currentSheetId)
+        selectSheet(shown.sheetId ?? "main");
+      setActiveId(shown.id);
+    }
+    setView("editor");
+  }, [cloud.follow, cloud.isHost, view, presenting, currentSheetId]);
   // While a presenter drives the follow, the host's own screen tracks
   // the page the presenter shows: the host machine is usually the one
   // feeding the room monitor, so it has to show what the presenter
@@ -3427,46 +3455,47 @@ export default function App() {
     ? (cloud.follow.gatherRequests ?? [])
     : [];
   const myGatherRequest = gatherRequests.find((r) => r.id === cloud.user?.id);
+  const gatherRequestRow = (r: (typeof gatherRequests)[number]) => (
+    <div className="gather-request-row" key={r.id}>
+      <span>{r.name}さんが集合をかけて発表を求めています</span>
+      <button
+        className="button primary"
+        onClick={() => {
+          // Show the requested page on this machine first:
+          // the follow is about to start there, and this
+          // screen's own derived target must already match
+          // it — otherwise the driver would read the
+          // difference as the host moving and end the
+          // delegation on the spot.
+          if (r.target.sheetId !== currentSheetId)
+            selectSheet(r.target.sheetId);
+          if (r.target.pageId) setActiveId(r.target.pageId);
+          void cloud
+            .gatherApprove(r.id)
+            .catch((error: Error) => notify(error.message));
+        }}
+      >
+        承認して集合・発表を開始
+      </button>
+      <button
+        className="button outline"
+        onClick={() =>
+          void cloud
+            .gatherDeny(r.id)
+            .catch((error: Error) => notify(error.message))
+        }
+      >
+        却下
+      </button>
+    </div>
+  );
   const gatherBar =
     cloud.active &&
     !cloud.follow.active &&
     (cloud.isHost ? gatherRequests.length > 0 : !!myGatherRequest) ? (
       <div className="gather-request-bar">
         {cloud.isHost
-          ? gatherRequests.map((r) => (
-              <div className="gather-request-row" key={r.id}>
-                <span>{r.name}さんが集合をかけて発表を求めています</span>
-                <button
-                  className="button primary"
-                  onClick={() => {
-                    // Show the requested page on this machine first:
-                    // the follow is about to start there, and this
-                    // screen's own derived target must already match
-                    // it — otherwise the driver would read the
-                    // difference as the host moving and end the
-                    // delegation on the spot.
-                    if (r.target.sheetId !== currentSheetId)
-                      selectSheet(r.target.sheetId);
-                    if (r.target.pageId) setActiveId(r.target.pageId);
-                    void cloud
-                      .gatherApprove(r.id)
-                      .catch((error: Error) => notify(error.message));
-                  }}
-                >
-                  承認して集合・発表を開始
-                </button>
-                <button
-                  className="button outline"
-                  onClick={() =>
-                    void cloud
-                      .gatherDeny(r.id)
-                      .catch((error: Error) => notify(error.message))
-                  }
-                >
-                  却下
-                </button>
-              </div>
-            ))
+          ? gatherRequests.map(gatherRequestRow)
           : myGatherRequest && (
               <div className="gather-request-row">
                 <span>
@@ -4670,6 +4699,20 @@ export default function App() {
               }
               onCancelLink={() => setPendingPresentationLink(undefined)}
             />
+          )}
+        {view === "present" &&
+          cloud.isHost &&
+          gatherRequests.length > 0 && (
+            <div
+              className="gather-request-popup"
+              role="dialog"
+              aria-label="集合をかけて発表の申請"
+            >
+              <p className="gather-request-popup-title">
+                発表の申請が届いています
+              </p>
+              {gatherRequests.map(gatherRequestRow)}
+            </div>
           )}
         {view !== "present" && view !== "console" && (
           <SheetTabs

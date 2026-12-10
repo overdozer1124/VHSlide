@@ -73,6 +73,13 @@ export type FollowState =
       /** Guests waiting for the host to start the follow with them
        * as presenter. Only present while no follow is running. */
       gatherRequests?: FollowGatherRequest[];
+      /** Set when the follow ended because the presenter finished
+       * their own presentation (present-release): the host's client
+       * leaves the presentation view for the editor, so the next
+       * request meets the host where it can be handled. Endings by
+       * any other route (the host's own stop, a lapsed lease) do
+       * not set this. */
+      endedByPresenter?: boolean;
     }
   | {
       active: true;
@@ -452,7 +459,18 @@ export function transitionFollow(
     if (v.action === "present-release") {
       if (!isPresenter)
         throw new FollowError(403, "発表者だけが発表を終えられます。");
-      return guestResult(withoutPresenter(current));
+      // Finishing your own presentation ends the gathering too:
+      // the class is released and the next student can ask to
+      // present right away. This is the ONLY presenter-side ending
+      // that stops the follow — the host taking the role back
+      // (present-revoke, a host move) and the presenter dropping
+      // off (lease lapse) end just the delegation, and the
+      // gathering itself continues under the host.
+      return {
+        active: false,
+        revision: current.revision + 1,
+        endedByPresenter: true,
+      };
     }
     if (v.action === "present-heartbeat") {
       if (!presenterLive || current.presenter!.id !== actor.user.id)
@@ -620,7 +638,9 @@ export function isPublicFollowState(
     return false;
   if (!v.active)
     return (
-      v.gatherRequests === undefined ||
+      (v.endedByPresenter === undefined ||
+        typeof v.endedByPresenter === "boolean") &&
+      (v.gatherRequests === undefined ||
       (Array.isArray(v.gatherRequests) &&
         v.gatherRequests.length <= 50 &&
         v.gatherRequests.every(
@@ -638,7 +658,7 @@ export function isPublicFollowState(
             (r.target.pageId === undefined ||
               typeof r.target.pageId === "string") &&
             Number.isFinite(r.requestedAt),
-        ))
+        )))
     );
   return (
     typeof v.sessionId === "string" &&
