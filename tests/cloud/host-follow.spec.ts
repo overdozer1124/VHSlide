@@ -1229,8 +1229,8 @@ test("gather-and-present: a guest asks, the host approves, follow and presentati
       { timeout: 20_000 },
     );
     // The presenter finishing ends the gathering too: everyone is
-    // released, and the host leaves the presentation view for the
-    // editor of the slide that was being shown.
+    // released — but the host STAYS in the presentation view, on
+    // the slide that was being shown, now presenting on their own.
     await presenter
       .getByRole("button", { name: "発表を終える", exact: true })
       .click();
@@ -1240,26 +1240,29 @@ test("gather-and-present: a guest asks, the host approves, follow and presentati
     await expect(watcher.locator(".host-follow-overlay")).toHaveCount(0, {
       timeout: 20_000,
     });
-    await expect(page.locator(".present-mode")).toHaveCount(0, {
+    await expect(page.locator(".present-mode")).toBeVisible({
       timeout: 20_000,
     });
-    await expect(
-      page.locator(".editor-workspace .slide-canvas"),
-    ).toContainText("S2.3", { timeout: 20_000 });
+    await expect(page.locator(".present-mode .slide-canvas")).toContainText(
+      "S2.3",
+      { timeout: 20_000 },
+    );
     // The next student can ask right away: the watcher stayed on
-    // the shown page, asks from there, and the host approves in
-    // the editor's request bar.
+    // the shown page, asks from there, and the request pops up
+    // over the host's ongoing presentation; the host approves
+    // from the popup.
     await watcher
       .getByRole("button", { name: "発表方法を選ぶ", exact: true })
       .click();
     await watcher
       .getByRole("menuitem", { name: /^集合をかけて発表/ })
       .click();
-    await expect(page.locator(".gather-request-bar")).toContainText(
+    const popup = page.locator(".gather-request-popup");
+    await expect(popup).toContainText(
       "さんが集合をかけて発表を求めています",
       { timeout: 20_000 },
     );
-    await page
+    await popup
       .getByRole("button", { name: "承認して集合・発表を開始", exact: true })
       .click();
     await expect(watcher.locator(".host-follow-overlay")).toContainText(

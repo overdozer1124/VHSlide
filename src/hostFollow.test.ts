@@ -243,8 +243,8 @@ describe("follow presenter delegation", () => {
         ),
       ),
     ).toBe(403);
-    // The presenter finishing ends the whole follow (the marker
-    // tells the host's client to leave the presentation view).
+    // The presenter finishing ends the whole follow, marked as
+    // ended by the presenter.
     const ended = transitionFollow(
       state,
       { id: "8", action: "present-release", sessionId: "sess-1" },
