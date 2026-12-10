@@ -243,15 +243,18 @@ describe("follow presenter delegation", () => {
         ),
       ),
     ).toBe(403);
-    // The presenter hands the role back.
-    state = transitionFollow(
+    // The presenter finishing ends the whole follow (the marker
+    // tells the host's client to leave the presentation view).
+    const ended = transitionFollow(
       state,
       { id: "8", action: "present-release", sessionId: "sess-1" },
       guest,
       book,
       6_000,
-    ) as typeof state;
-    expect(state.presenter).toBeUndefined();
+    );
+    expect(ended.active).toBe(false);
+    if (ended.active) throw new Error("follow must have ended");
+    expect(ended.endedByPresenter).toBe(true);
   });
 
   it("lets the presenter pick a page while the class views the map", () => {
@@ -381,6 +384,9 @@ describe("follow presenter delegation", () => {
       book,
       8_000,
     ) as typeof state;
+    // Taking the role back ends only the delegation: the
+    // gathering itself continues under the host.
+    expect(state.active).toBe(true);
     expect(state.presenter).toBeUndefined();
   });
 
@@ -615,5 +621,32 @@ describe("follow gather-and-present (starting the follow from a guest)", () => {
     const lapsed = expireFollow(state, 121_001);
     if (lapsed.active) throw new Error("must stay idle");
     expect(lapsed.gatherRequests).toBeUndefined();
+  });
+
+  it("the presenter finishing ends the gathering; the next student can ask at once", () => {
+    let state = ask();
+    state = transitionFollow(
+      state,
+      { id: "a", action: "gather-approve", presenterId: "student-1" },
+      actor,
+      book,
+      2_000,
+      "sess-g",
+    );
+    if (!state.active) throw new Error("must be active");
+    state = transitionFollow(
+      state,
+      { id: "r", action: "present-release", sessionId: "sess-g" },
+      guest,
+      book,
+      3_000,
+    );
+    if (state.active) throw new Error("the gathering must have ended");
+    expect(state.endedByPresenter).toBe(true);
+    // On the very state the release produced, another student's
+    // request is collected as usual.
+    state = ask(state, guest2, pageTarget(1), 4_000);
+    if (state.active) throw new Error("must stay idle");
+    expect(state.gatherRequests?.map((r) => r.id)).toEqual(["student-2"]);
   });
 });

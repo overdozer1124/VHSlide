@@ -1228,8 +1228,143 @@ test("gather-and-present: a guest asks, the host approves, follow and presentati
       "S2.3",
       { timeout: 20_000 },
     );
+    // The presenter finishing ends the gathering too: everyone is
+    // released, and the host leaves the presentation view for the
+    // editor of the slide that was being shown.
+    await presenter
+      .getByRole("button", { name: "発表を終える", exact: true })
+      .click();
+    await expect(presenter.locator(".host-follow-overlay")).toHaveCount(0, {
+      timeout: 20_000,
+    });
+    await expect(watcher.locator(".host-follow-overlay")).toHaveCount(0, {
+      timeout: 20_000,
+    });
+    await expect(page.locator(".present-mode")).toHaveCount(0, {
+      timeout: 20_000,
+    });
+    await expect(
+      page.locator(".editor-workspace .slide-canvas"),
+    ).toContainText("S2.3", { timeout: 20_000 });
+    // The next student can ask right away: the watcher stayed on
+    // the shown page, asks from there, and the host approves in
+    // the editor's request bar.
+    await watcher
+      .getByRole("button", { name: "発表方法を選ぶ", exact: true })
+      .click();
+    await watcher
+      .getByRole("menuitem", { name: /^集合をかけて発表/ })
+      .click();
+    await expect(page.locator(".gather-request-bar")).toContainText(
+      "さんが集合をかけて発表を求めています",
+      { timeout: 20_000 },
+    );
+    await page
+      .getByRole("button", { name: "承認して集合・発表を開始", exact: true })
+      .click();
+    await expect(watcher.locator(".host-follow-overlay")).toContainText(
+      "あなたが発表中です",
+      { timeout: 20_000 },
+    );
+    await expect(page.locator(".present-mode .slide-canvas")).toContainText(
+      "S2.3",
+      { timeout: 20_000 },
+    );
   } finally {
     await presenterContext.close();
     await watcherContext.close();
+  }
+});
+
+test("gather requests reach the host over the presentation view", async ({
+  page,
+  browser,
+}, info) => {
+  const id = await scopeFixture(page, `${info.project.name}-gather-popup`),
+    guestName = `${info.project.name}-gather-popup-guest`;
+  expect(
+    (
+      await page.request.post(`/api/decks/${id}/recipients`, {
+        headers: { Origin: scopeOrigin },
+        data: {
+          recipients: [
+            {
+              email: `${guestName}@example.test`,
+              access: {
+                mode: "all",
+                comment: true,
+                rows: [],
+                columns: [],
+                slides: [],
+              },
+            },
+          ],
+        },
+      })
+    ).status(),
+  ).toBe(200);
+  const guestContext = await browser.newContext({ baseURL: scopeOrigin }),
+    guest = await guestContext.newPage();
+  try {
+    await scopeLogin(guest, guestName);
+    await guest.goto(`/?room=${id}`);
+    await guest.locator(".thumbnail").nth(4).click();
+    await expect(
+      guest.locator(".editor-workspace .slide-canvas"),
+    ).toContainText("S2.2", { timeout: 20_000 });
+    // The host starts their own presentation first.
+    await page.locator(".thumbnail").nth(0).click();
+    await page
+      .getByRole("button", { name: "発表する", exact: true })
+      .click();
+    await expect(page.locator(".present-mode")).toBeVisible({
+      timeout: 20_000,
+    });
+    // The guest asks; the request pops up over the presentation.
+    await guest
+      .getByRole("button", { name: "発表方法を選ぶ", exact: true })
+      .click();
+    await guest
+      .getByRole("menuitem", { name: /^集合をかけて発表/ })
+      .click();
+    const popup = page.locator(".gather-request-popup");
+    await expect(popup).toContainText(
+      "さんが集合をかけて発表を求めています",
+      { timeout: 20_000 },
+    );
+    // Denying clears the popup; the host keeps presenting and no
+    // follow starts.
+    await popup
+      .getByRole("button", { name: "却下", exact: true })
+      .click();
+    await expect(popup).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.locator(".present-mode")).toBeVisible();
+    await expect(guest.locator(".host-follow-overlay")).toHaveCount(0);
+    // The guest asks again; approving from the popup starts the
+    // follow and the delegation at the guest's page, and the
+    // host's presentation shows that page.
+    await guest
+      .getByRole("button", { name: "発表方法を選ぶ", exact: true })
+      .click();
+    await guest
+      .getByRole("menuitem", { name: /^集合をかけて発表/ })
+      .click();
+    await expect(popup).toContainText(
+      "さんが集合をかけて発表を求めています",
+      { timeout: 20_000 },
+    );
+    await popup
+      .getByRole("button", { name: "承認して集合・発表を開始", exact: true })
+      .click();
+    await expect(guest.locator(".host-follow-overlay")).toContainText(
+      "あなたが発表中です",
+      { timeout: 20_000 },
+    );
+    await expect(page.locator(".present-mode .slide-canvas")).toContainText(
+      "S2.2",
+      { timeout: 20_000 },
+    );
+  } finally {
+    await guestContext.close();
   }
 });
