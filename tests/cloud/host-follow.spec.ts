@@ -1371,3 +1371,83 @@ test("gather requests reach the host over the presentation view", async ({
     await guestContext.close();
   }
 });
+
+test("host gather-and-present: one action starts the follow and the presentation together", async ({
+  page,
+  browser,
+}, info) => {
+  const id = await scopeFixture(page, `${info.project.name}-host-gather`),
+    guestName = `${info.project.name}-host-gather-guest`;
+  expect(
+    (
+      await page.request.post(`/api/decks/${id}/recipients`, {
+        headers: { Origin: scopeOrigin },
+        data: {
+          recipients: [
+            {
+              email: `${guestName}@example.test`,
+              access: {
+                mode: "all",
+                comment: true,
+                rows: [],
+                columns: [],
+                slides: [],
+              },
+            },
+          ],
+        },
+      })
+    ).status(),
+  ).toBe(200);
+  const guestContext = await browser.newContext({ baseURL: scopeOrigin }),
+    guest = await guestContext.newPage();
+  try {
+    await scopeLogin(guest, guestName);
+    await guest.goto(`/?room=${id}`);
+    await expect(guest.locator(".thumbnail").first()).toBeVisible({
+      timeout: 20_000,
+    });
+    // The host opens the page to start from and picks
+    // "gather-and-present" from the presentation menu.
+    await page.locator(".thumbnail").nth(4).click();
+    await expect(
+      page.locator(".editor-workspace .slide-canvas"),
+    ).toContainText("S2.2", { timeout: 20_000 });
+    await page
+      .getByRole("button", { name: "発表方法を選ぶ", exact: true })
+      .click();
+    await page
+      .getByRole("menuitem", { name: /^集合をかけて発表/ })
+      .click();
+    // The host is presenting that page full-screen, and the
+    // guest is gathered onto it in the slide-only view.
+    await expect(page.locator(".present-mode")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.locator(".present-mode .slide-canvas")).toContainText(
+      "S2.2",
+      { timeout: 20_000 },
+    );
+    await expect(
+      guest.locator(".host-follow-overlay.is-presenting"),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(guest.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p11",
+      { timeout: 20_000 },
+    );
+    // The class follows the host's presentation as it advances.
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator(".present-mode .slide-canvas")).toContainText(
+      "S2.3",
+      { timeout: 20_000 },
+    );
+    await expect(guest.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p21",
+      { timeout: 20_000 },
+    );
+  } finally {
+    await guestContext.close();
+  }
+});
