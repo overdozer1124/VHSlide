@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>軽量化シミュレーター</title>
+<style>
+  :root { --ink:#3a2e22; --sub:#7a6a58; --woodLine:#c9a46a; --pri:#5b7f3a; --acc:#c0502e; --soft:#f6efe2; --blue:#2f5f8a; }
+  html,body { margin:0; height:100%; background:#fffaf2; overflow:hidden; font-family:"BIZ UDPGothic","Hiragino Sans","Yu Gothic",sans-serif; color:var(--ink); }
+  #stage { position:absolute; left:0; top:0; width:920px; height:440px; transform-origin:0 0; }
+  h1 { margin:0; font-size:20px; padding:10px 16px 6px; color:var(--pri); }
+  .row { display:flex; gap:12px; padding:0 16px; }
+  .panel { background:#fff; border:2px solid var(--woodLine); border-radius:12px; padding:10px 12px; box-sizing:border-box; height:368px; }
+  #left { width:318px; }
+  #right { width:558px; padding:6px; }
+  .ctl { margin:2px 0 4px; }
+  .ctl label { display:flex; justify-content:space-between; font-size:15px; font-weight:700; }
+  .ctl label span { color:var(--blue); font-size:18px; }
+  input[type=range] { width:100%; accent-color:var(--pri); margin:2px 0; }
+  .mode { display:flex; gap:6px; margin:2px 0 4px; }
+  .mode button { flex:1; font-size:14px; padding:6px 4px; border:2px solid var(--woodLine); background:#fff; border-radius:8px; color:var(--ink); cursor:pointer; }
+  .mode button.on { background:var(--pri); color:#fff; border-color:var(--pri); }
+  .calc { font-size:12.5px; line-height:1.45; background:var(--soft); border-radius:8px; padding:6px 8px; }
+  .calc b { color:var(--acc); }
+  .warn { margin-top:4px; font-size:12px; color:#fff; background:var(--acc); border-radius:8px; padding:5px 8px; display:none; }
+  .good { margin-top:4px; font-size:12px; color:#fff; background:var(--pri); border-radius:8px; padding:5px 8px; display:none; }
+  .ro { position:absolute; right:12px; top:8px; font-size:13px; background:#fde8d8; color:var(--acc); padding:3px 10px; border-radius:12px; display:none; }
+  canvas { display:block; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <h1>作業4　脚材Aを15%軽くするには？（体積で考えよう）</h1>
+  <div class="ro" id="ro">見るだけ</div>
+  <div class="row">
+    <div class="panel" id="left">
+      <div class="ctl"><label>脚材Aの長さ（作業1の結果）<span id="vL"></span></label><input type="range" id="L" min="300" max="440" step="1" value="380"></div>
+      <div class="mode"><button id="m1" class="on">片側を三角に切る</button><button id="m2">両側を切る（V字）</button></div>
+      <div class="ctl"><label>下の端で切り取る幅<span id="vW"></span></label><input type="range" id="W" min="0" max="40" step="1" value="30"></div>
+      <div class="ctl"><label>切り取る高さ（下から）<span id="vH"></span></label><input type="range" id="H" min="0" max="320" step="5" value="200"></div>
+      <div class="calc" id="calc"></div>
+      <div class="warn" id="warn"></div>
+      <div class="good" id="good"></div>
+    </div>
+    <div class="panel" id="right"><canvas id="cv" width="1092" height="704" style="width:546px;height:352px"></canvas></div>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var stage = document.getElementById("stage");
+  function fit() { var k = Math.min(window.innerWidth / 920, window.innerHeight / 440); stage.style.transform = "scale(" + k + ")"; stage.style.left = Math.max(0, (window.innerWidth - 920 * k) / 2) + "px"; stage.style.top = Math.max(0, (window.innerHeight - 440 * k) / 2) + "px"; }
+  window.addEventListener("resize", fit); fit();
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $("cv"), g = cv.getContext("2d");
+  var mode = 1, readonly = false;
+  var T = 20, Wd = 60, TARGET = 0.15;
+
+  function n(x) { return Math.round(x).toLocaleString("ja-JP"); }
+
+  function state() {
+    var L = +$("L").value, w = +$("W").value, h = Math.min(+$("H").value, L - 60);
+    var vol = T * Wd * L;
+    var cut = mode * (w * h / 2) * T;          // triangular prism(s)
+    return { L: L, w: w, h: h, mode: mode, vol: vol, cut: cut, pct: cut / vol, rest: Wd - mode * w };
+  }
+
+  function draw(s) {
+    g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+    // leg drawn lying down: left = top (基準面), right = bottom
+    var x0 = 30, y0 = 90, len = 930, k = len / s.L, hh = Wd * 2.6;
+    var xb = x0 + s.L * k;
+    g.fillStyle = "#efdcb4"; g.strokeStyle = "#6a4a2a"; g.lineWidth = 3;
+    // outline of remaining shape
+    var cx = s.h * k, cw = s.w * 2.6;
+    g.beginPath(); g.moveTo(x0, y0);
+    if (s.mode === 2) { g.lineTo(xb - cx, y0); g.lineTo(xb, y0 + cw); } else { g.lineTo(xb, y0); }
+    g.lineTo(xb, y0 + hh - cw); g.lineTo(xb - cx, y0 + hh); g.lineTo(x0, y0 + hh); g.closePath(); g.fill(); g.stroke();
+    // cut-off triangles
+    g.fillStyle = "rgba(192,80,46,.28)"; g.strokeStyle = "#c0502e"; g.setLineDash([10, 6]);
+    g.beginPath(); g.moveTo(xb - cx, y0 + hh); g.lineTo(xb, y0 + hh - cw); g.lineTo(xb, y0 + hh); g.closePath(); g.fill(); g.stroke();
+    if (s.mode === 2) { g.beginPath(); g.moveTo(xb - cx, y0); g.lineTo(xb, y0 + cw); g.lineTo(xb, y0); g.closePath(); g.fill(); g.stroke(); }
+    g.setLineDash([]);
+    // mortise + screw holes near the top end
+    g.strokeStyle = "#3a2e22"; g.lineWidth = 2; g.strokeRect(x0 + 20 * k, y0 + 20 * 2.6, 20 * k, 20 * 2.6);
+    [10, 50].forEach(function (d) { g.beginPath(); g.arc(x0 + d * k, y0 + 30 * 2.6, 8, 0, 7); g.stroke(); });
+    g.strokeStyle = "#e0a800"; g.lineWidth = 7; g.beginPath(); g.moveTo(x0, y0 - 6); g.lineTo(x0, y0 + hh + 6); g.stroke();
+    g.fillStyle = "#3a2e22"; g.font = "bold 24px sans-serif"; g.textAlign = "left";
+    g.fillText("上（座板側・基準面）", x0, y0 - 18); g.textAlign = "right"; g.fillText("下（床側）", xb, y0 - 18);
+    // dimensions: length and cut height with extension lines
+    function dimH(a, b, y, t, c) { g.strokeStyle = c; g.fillStyle = c; g.lineWidth = 2; g.beginPath(); g.moveTo(a, y); g.lineTo(b, y); g.stroke();
+      [[a, 1], [b, -1]].forEach(function (p) { g.beginPath(); g.moveTo(p[0], y); g.lineTo(p[0] + 12 * p[1], y - 6); g.lineTo(p[0] + 12 * p[1], y + 6); g.closePath(); g.fill(); });
+      g.font = "bold 24px sans-serif"; g.textAlign = "center"; g.fillText(t, (a + b) / 2, y - 8); }
+    function ext(x, a, b) { g.strokeStyle = "#6a5a48"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, a); g.lineTo(x, b); g.stroke(); }
+    var yb = y0 + hh;
+    ext(x0, yb, yb + 104); ext(xb, yb, yb + 104); ext(xb - cx, yb, yb + 56);
+    if (s.h > 0) dimH(xb - cx, xb, yb + 48, s.h + "mm", "#c0502e");
+    dimH(x0, xb, yb + 96, s.L + "mm", "#3a2e22");
+    // width marks at the bottom end
+    if (s.w > 0) { g.fillStyle = "#c0502e"; g.font = "bold 22px sans-serif"; g.textAlign = "left"; g.fillText(s.w + "mm", xb + 6, yb - cw / 2 + 8); }
+    // bar: cut % vs 15%
+    var bx = 40, by = 520, bw = 1000, bh = 46, max = 0.25;
+    g.fillStyle = "#f6efe2"; g.fillRect(bx, by, bw, bh);
+    g.fillStyle = s.pct > max ? "#c0502e" : "#c0502e"; g.fillRect(bx, by, Math.min(1, s.pct / max) * bw, bh);
+    var tx = bx + TARGET / max * bw;
+    g.strokeStyle = "#2f5f8a"; g.lineWidth = 4; g.beginPath(); g.moveTo(tx, by - 12); g.lineTo(tx, by + bh + 12); g.stroke();
+    g.fillStyle = "#2f5f8a"; g.font = "bold 22px sans-serif"; g.textAlign = "center"; g.fillText("目標15%", tx, by + bh + 36);
+    g.fillStyle = "#3a2e22"; g.textAlign = "left"; g.font = "bold 26px sans-serif";
+    g.fillText("切り取った体積：" + (Math.round(s.pct * 1000) / 10) + "%（1本あたり）", bx, by - 18);
+    [0, 5, 10, 20, 25].forEach(function (p) { g.fillStyle = "#7a6a58"; g.font = "20px sans-serif"; g.textAlign = "center"; g.fillText(p + "%", bx + p / 100 / max * bw, by + bh + 36); });
+  }
+
+  function update(quiet) {
+    $("H").max = +$("L").value - 60;
+    var s = state();
+    $("vL").textContent = s.L + "mm"; $("vW").textContent = s.w + "mm" + (s.mode === 2 ? "×2" : ""); $("vH").textContent = s.h + "mm";
+    var rest = TARGET * s.vol - s.cut;
+    $("calc").innerHTML = "脚材Aの体積＝20×60×" + s.L + "＝<b>" + n(s.vol) + "mm³</b><br>" +
+      "15%は " + n(s.vol) + "×0.15＝<b>" + n(TARGET * s.vol) + "mm³</b><br>" +
+      "三角柱＝（底辺×高さ÷2）×厚さ<br>＝（" + s.w + "×" + s.h + "÷2）×20" + (s.mode === 2 ? "×2" : "") + "＝<b>" + n(s.cut) + "mm³</b><br>" +
+      (rest > 0 ? "あと <b>" + n(rest) + "mm³</b>（" + (Math.round(rest / s.vol * 1000) / 10) + "%）はサンダー・かんなで" : "15%以上を切り取っている");
+    var warn = [], ok = "";
+    if (s.rest < 26) warn.push("下の端の残りが" + s.rest + "mm。細すぎると耐久性・安全性に問題が出ます。");
+    if (s.h > s.L - 100) warn.push("切る高さがほぞ穴・ネジ穴に近すぎます（上から100mm以内は残そう）。");
+    if (s.pct > 0.2) warn.push("切り取りすぎ（20%以上）。");
+    if (!warn.length && s.pct >= 0.12 && s.pct <= 0.16) ok = "よい案です。残りはやすりで15%に近づけよう。図にかいて先生に確認しよう。";
+    $("warn").textContent = warn.join(" "); $("warn").style.display = warn.length ? "block" : "none";
+    $("good").textContent = ok; $("good").style.display = ok ? "block" : "none";
+    draw(s);
+    if (!quiet) report(s);
+  }
+  ["L", "W", "H"].forEach(function (id) { $(id).addEventListener("input", function () { update(); }); });
+  $("m1").addEventListener("click", function () { if (readonly) return; mode = 1; $("m1").className = "on"; $("m2").className = ""; update(); });
+  $("m2").addEventListener("click", function () { if (readonly) return; mode = 2; $("m2").className = "on"; $("m1").className = ""; if (+$("W").value > 20) $("W").value = 15; update(); });
+
+  // ---- VHSlide の回答欄への保存（埋め込みアプリの約束 第1版） ----
+  var bridge = window.VHSlideEmbed && window.VHSlideEmbed.embedded ? window.VHSlideEmbed : null;
+  if (bridge) {
+    try {
+      bridge.declare({ app: { name: "軽量化シミュレーター" }, outputs: [
+        { key: "summary", label: "軽量化の案（文章）", type: "text" },
+        { key: "picture", label: "軽量化の案（図）", type: "image" }
+      ], wantsState: true });
+      bridge.onReady(function (info) {
+        if (info.state) { try { var s = JSON.parse(info.state); $("L").value = s.L; $("W").value = s.w; $("H").value = s.h; mode = s.mode || 1; $("m1").className = mode === 1 ? "on" : ""; $("m2").className = mode === 2 ? "on" : ""; update(true); } catch (e) {} }
+        if (info.readonly) { readonly = true; ["L", "W", "H"].forEach(function (id) { $(id).disabled = true; }); $("ro").style.display = "block"; }
+      });
+    } catch (e) { bridge = null; }
+  }
+  function report(s) {
+    if (!bridge || readonly) return;
+    try {
+      bridge.send("summary", "脚材A " + s.L + "mm・" + (s.mode === 2 ? "両側（V字）" : "片側") + "を幅" + s.w + "mm×高さ" + s.h + "mmの三角に切る → 切り取り" + n(s.cut) + "mm³（" + (Math.round(s.pct * 1000) / 10) + "%）。下の端の残り" + s.rest + "mm。");
+      var sm = document.createElement("canvas"); sm.width = 546; sm.height = 352; sm.getContext("2d").drawImage(cv, 0, 0, 546, 352); bridge.send("picture", sm.toDataURL("image/jpeg", 0.82));
+      bridge.saveState(JSON.stringify({ L: s.L, w: s.w, h: s.h, mode: s.mode }));
+    } catch (e) { }
+  }
+  update(true);
+})();
+</script>
+</body>
+</html>

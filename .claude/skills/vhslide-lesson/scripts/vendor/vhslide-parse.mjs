@@ -1,4 +1,4 @@
-// Bundled from VHSlide 0.181.0 (3b6eb7a): parseDeck and worksheet adoption.
+// Bundled from VHSlide 0.195.0 (442a2d4): parseDeck and worksheet adoption.
 // Regenerate with: node scripts/update-vendor.mjs <vhslide checkout>
 // src/featureVersions.ts
 var featureVersionSchema = `
@@ -801,6 +801,84 @@ function parsePrevAnswerBindingLenient(value) {
 }
 
 // src/embedBinding.ts
+var EMBED_VALUE_TYPES = [
+  "text",
+  "image",
+  "choice",
+  "choices",
+  "check",
+  "order",
+  "numbers"
+];
+var EMBED_MAX_OUTPUTS = 10;
+var EMBED_LABEL_MAX = 60;
+var EMBED_MAX_LINKS = 20;
+var OUTPUT_KEY = /^[A-Za-z0-9_-]{1,40}$/;
+var UUID2 = /^[a-f0-9-]{36}$/;
+var FIELD_ID = /^[a-zA-Z0-9_-]{1,60}$/;
+function isEmbedOutputKey(value) {
+  return typeof value === "string" && OUTPUT_KEY.test(value);
+}
+function isEmbedValueType(value) {
+  return typeof value === "string" && EMBED_VALUE_TYPES.includes(value);
+}
+function parseDeclLabels(value, maxCount, maxLength) {
+  if (!Array.isArray(value)) return void 0;
+  const out = [];
+  for (const item of value) {
+    if (out.length >= maxCount) break;
+    if (typeof item !== "string") continue;
+    const text = item.trim().slice(0, maxLength);
+    if (text && !out.includes(text)) out.push(text);
+  }
+  return out.length ? out : void 0;
+}
+function parseEmbedDeclarations(value) {
+  if (!Array.isArray(value)) return [];
+  const result = [];
+  for (const item of value) {
+    if (result.length >= EMBED_MAX_OUTPUTS) break;
+    const d = item;
+    if (!d || typeof d !== "object" || !isEmbedOutputKey(d.key) || !isEmbedValueType(d.type) || result.some((x) => x.key === d.key))
+      continue;
+    const label = typeof d.label === "string" && d.label.trim() ? d.label.trim().slice(0, EMBED_LABEL_MAX) : d.key;
+    const decl = { key: d.key, label, type: d.type };
+    if (d.type === "choice" || d.type === "choices" || d.type === "order") {
+      const options = parseDeclLabels(d.options, 10, EMBED_LABEL_MAX);
+      if (options && options.length >= 2) decl.options = options;
+    } else if (d.type === "numbers") {
+      const axes = parseDeclLabels(d.axes, 10, 80);
+      if (axes && axes.length >= 3) decl.axes = axes;
+      const series = parseDeclLabels(d.series, 4, 80);
+      if (series) decl.series = series;
+      if (Number.isInteger(d.min) && Number.isInteger(d.max) && d.min >= 0 && d.max <= 100 && d.min < d.max) {
+        decl.min = d.min;
+        decl.max = d.max;
+      }
+    }
+    result.push(decl);
+  }
+  return result;
+}
+function parseEmbedOutputs(value) {
+  if (!Array.isArray(value)) return [];
+  const result = [];
+  for (const item of value) {
+    if (result.length >= EMBED_MAX_LINKS) break;
+    const l = item;
+    if (!l || typeof l !== "object" || !isEmbedOutputKey(l.key) || typeof l.deckId !== "string" || !UUID2.test(l.deckId) || typeof l.worksheetId !== "string" || !UUID2.test(l.worksheetId) || typeof l.fieldId !== "string" || !FIELD_ID.test(l.fieldId) || result.some(
+      (x) => x.deckId === l.deckId && x.worksheetId === l.worksheetId && x.fieldId === l.fieldId
+    ))
+      continue;
+    result.push({
+      key: l.key,
+      deckId: l.deckId,
+      worksheetId: l.worksheetId,
+      fieldId: l.fieldId
+    });
+  }
+  return result;
+}
 var EMBED_POSTER_MAX_CHARS = 54e4;
 var POSTER_PATTERN = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
 var EMBED_ERROR = "\u57CB\u3081\u8FBC\u3080\u30A2\u30D7\u30EA\u306EURL\u304C\u6B63\u3057\u304F\u3042\u308A\u307E\u305B\u3093\u3002";
@@ -826,6 +904,11 @@ function parseEmbedBinding(value) {
       throw new Error(EMBED_ERROR);
     binding.poster = v.poster;
   }
+  const outputs = parseEmbedOutputs(v.outputs);
+  if (outputs.length) binding.outputs = outputs;
+  const declared = parseEmbedDeclarations(v.declared);
+  if (declared.length) binding.declared = declared;
+  if (v.keepState === true) binding.keepState = true;
   return binding;
 }
 
