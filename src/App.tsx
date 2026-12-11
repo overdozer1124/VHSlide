@@ -27,6 +27,8 @@ import {
 } from "./ResponseFieldLauncher";
 import { PrevAnswerCreator } from "./PrevAnswerTools";
 import { WorksheetPanel } from "./WorksheetPanel";
+import { QuestionCreate } from "./QuestionCreate";
+import { QuestionResults } from "./QuestionResults";
 import { WorksheetProvider } from "./WorksheetContext";
 import type { WorksheetHandle } from "./WorksheetContext";
 import { EditSlideProvider } from "./EditSlideContext";
@@ -4959,6 +4961,16 @@ export default function App() {
               setView("editor");
             }}
           />
+        }
+        create={
+          cloud.isHost ? (
+            <QuestionCreate deckId={cloud.active?.id ?? ""} />
+          ) : null
+        }
+        results={
+          cloud.isHost ? (
+            <QuestionResults deckId={cloud.active?.id ?? ""} />
+          ) : null
         }
         editslide={
           <EditSlidePanel

@@ -9,7 +9,7 @@ import {
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { useWorksheets } from "./WorksheetContext";
-type Kind = "survey" | "worksheet" | "gallery" | "fields" | "apps" | "thinking" | "prevanswer" | "editslide";
+type Kind = "survey" | "worksheet" | "gallery" | "fields" | "apps" | "thinking" | "prevanswer" | "editslide" | "create" | "results";
 type Group = "create" | "view" | "share" | "work" | "gallery";
 const Context = createContext({
   open: false,
@@ -76,9 +76,9 @@ const HOST_GROUPS: { id: Group; label: string; kinds: Kind[] }[] = [
   {
     id: "create",
     label: "作成・編集",
-    kinds: ["fields", "survey", "thinking", "prevanswer", "apps", "editslide", "worksheet"],
+    kinds: ["create", "fields", "survey", "thinking", "prevanswer", "apps", "editslide", "worksheet"],
   },
-  { id: "view", label: "回答・集計", kinds: ["worksheet", "survey", "thinking"] },
+  { id: "view", label: "回答・集計", kinds: ["results", "worksheet", "survey", "thinking"] },
   {
     id: "share",
     label: "共有・提示",
@@ -90,6 +90,8 @@ const STUDENT_GROUPS: { id: Group; label: string; kinds: Kind[] }[] = [
   { id: "gallery", label: "みんなの回答", kinds: ["gallery"] },
 ];
 const HOST_PRIMARY: Record<Kind, Group> = {
+  create: "create",
+  results: "view",
   fields: "create",
   survey: "create",
   thinking: "create",
@@ -100,6 +102,8 @@ const HOST_PRIMARY: Record<Kind, Group> = {
   gallery: "share",
 };
 const STUDENT_PRIMARY: Record<Kind, Group> = {
+  create: "work",
+  results: "work",
   worksheet: "work",
   survey: "work",
   gallery: "gallery",
@@ -118,6 +122,8 @@ export function ActivitiesPanel({
   thinking,
   prevanswer,
   editslide,
+  create,
+  results,
   onOpenConsole,
   hasSurveys,
 }: {
@@ -129,6 +135,8 @@ export function ActivitiesPanel({
   thinking: ReactNode;
   prevanswer: ReactNode;
   editslide: ReactNode;
+  create: ReactNode;
+  results: ReactNode;
   onOpenConsole?: () => void;
   hasSurveys?: boolean;
 }) {
@@ -168,6 +176,8 @@ export function ActivitiesPanel({
     thinking: "思考ツール",
     prevanswer: "前の回答",
     editslide: "生徒の編集用",
+    create: "設問を作る",
+    results: "集計・一人ずつ",
   };
   const title = labels[active];
   const guide = ctx.host
@@ -422,6 +432,24 @@ export function ActivitiesPanel({
             hidden={active !== "editslide"}
           >
             {editslide}
+          </div>
+          <div
+            className="activity-content"
+            role="tabpanel"
+            id={`${id}-create-pane`}
+            aria-labelledby={subtabId("create")}
+            hidden={active !== "create"}
+          >
+            {create}
+          </div>
+          <div
+            className="activity-content"
+            role="tabpanel"
+            id={`${id}-results-pane`}
+            aria-labelledby={subtabId("results")}
+            hidden={active !== "results"}
+          >
+            {results}
           </div>
           <div
             className="activity-content"
