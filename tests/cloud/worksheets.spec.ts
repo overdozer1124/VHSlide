@@ -1215,13 +1215,17 @@ test("survey and worksheet share one wide dialog, select defaults and preserve d
   ).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowRight");
   await expect(
-    window.getByRole("tab", { name: "回答欄を追加", exact: true }),
+    window.getByRole("tab", { name: "設問を作る", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowLeft");
   await expect(
     window.getByRole("tab", { name: "ワークシート", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    window.getByRole("tab", { name: "回答欄を追加", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowRight");
   await expect(surveyTab).toHaveAttribute("aria-selected", "true");
   await expect(surveyTab).toHaveCSS("background-color", "rgb(49, 93, 78)");
