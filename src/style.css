@@ -7401,6 +7401,10 @@ h1 span {
 .activity-tabs [role=tab] { min-height:44px;padding:10px 14px;border:1px solid #bfd1c3;border-radius:9px;background:#fff;color:#315b4c;font:inherit;font-size:14px;font-weight:700;cursor:pointer; }
 @media(max-width:900px) { .activity-panel>header .activity-close { order:2; } .activity-tabs { order:3;flex-basis:100%; } }
 .activity-tabs [role=tab][aria-selected=true] { background:#365d50;color:#fff;border-color:#365d50; }
+.activity-subtabs { display:flex;gap:6px;flex-wrap:wrap;padding:0 0 10px;border-bottom:1px solid #edf0ed;margin-bottom:14px;flex-shrink:0; }
+.activity-subtabs [role=tab] { min-height:38px;padding:7px 12px;border:1px solid #d5dfd7;border-radius:999px;background:#f4f7f4;color:#315b4c;font:inherit;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px; }
+.activity-subtabs [role=tab][aria-selected=true] { background:#315d4e;color:#fff;border-color:#315d4e; }
+.activity-tab-note { font-size:11px;font-weight:600;opacity:.85; }
 .activity-content { display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden; }
 .activity-content>p,.activity-content>.worksheet-feedback { flex-shrink:0; }
 .activity-content>p { margin:0 0 12px; }

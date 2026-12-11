@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { useWorksheets } from "./WorksheetContext";
 type Kind = "survey" | "worksheet" | "gallery" | "fields" | "apps" | "thinking" | "prevanswer" | "editslide";
+type Group = "create" | "view" | "share" | "work" | "gallery";
 const Context = createContext({
   open: false,
   active: "worksheet" as Kind,
@@ -63,6 +64,51 @@ export function ActivityPanelProvider({ children }: { children: ReactNode }) {
     </Context.Provider>
   );
 }
+// The form panel is grouped by what the teacher or student wants
+// to do (verbs), not by feature kind: the host gets 作成・編集 /
+// 回答・集計 / 共有・提示 and participants get 取り組む /
+// みんなの回答. Each group holds the existing per-kind screens as
+// sub-entries; the screens themselves (and all saved data) are
+// unchanged. A kind can appear in several host groups — the same
+// screen entered with a different intent — and every kind has one
+// primary group, which is where launches from slides land.
+const HOST_GROUPS: { id: Group; label: string; kinds: Kind[] }[] = [
+  {
+    id: "create",
+    label: "作成・編集",
+    kinds: ["fields", "survey", "thinking", "prevanswer", "apps", "editslide", "worksheet"],
+  },
+  { id: "view", label: "回答・集計", kinds: ["worksheet", "survey", "thinking"] },
+  {
+    id: "share",
+    label: "共有・提示",
+    kinds: ["worksheet", "survey", "thinking", "editslide", "gallery"],
+  },
+];
+const STUDENT_GROUPS: { id: Group; label: string; kinds: Kind[] }[] = [
+  { id: "work", label: "取り組む", kinds: ["worksheet", "survey"] },
+  { id: "gallery", label: "みんなの回答", kinds: ["gallery"] },
+];
+const HOST_PRIMARY: Record<Kind, Group> = {
+  fields: "create",
+  survey: "create",
+  thinking: "create",
+  prevanswer: "create",
+  apps: "create",
+  editslide: "create",
+  worksheet: "create",
+  gallery: "share",
+};
+const STUDENT_PRIMARY: Record<Kind, Group> = {
+  worksheet: "work",
+  survey: "work",
+  gallery: "gallery",
+  fields: "work",
+  apps: "work",
+  thinking: "work",
+  prevanswer: "work",
+  editslide: "work",
+};
 export function ActivitiesPanel({
   survey,
   worksheet,
@@ -73,6 +119,7 @@ export function ActivitiesPanel({
   prevanswer,
   editslide,
   onOpenConsole,
+  hasSurveys,
 }: {
   survey: ReactNode;
   worksheet: ReactNode;
@@ -83,22 +130,39 @@ export function ActivitiesPanel({
   prevanswer: ReactNode;
   editslide: ReactNode;
   onOpenConsole?: () => void;
+  hasSurveys?: boolean;
 }) {
   const ctx = useWorksheets();
   const { open, active, close, busy, select } = useActivityPanel();
   const modal = useRef<HTMLElement>(null);
   const id = useId();
-  // The host manages answer-slide sharing from the teacher console
-  // (生徒のスライド mode); the gallery tab remains for participants,
-  // whose only action there is opening the shared slides.
-  const kinds: Kind[] =
-    ctx.enabled && !ctx.host
-      ? ["worksheet", "survey", "gallery"]
-      : ["worksheet", "survey", "thinking", "fields", "prevanswer", "editslide", "apps"];
+  const student = ctx.enabled && !ctx.host;
+  const groups = student ? STUDENT_GROUPS : HOST_GROUPS;
+  const primary = student ? STUDENT_PRIMARY : HOST_PRIMARY;
+  const [group, setGroup] = useState<Group>(() => primary[active]);
+  const activeGroup =
+    groups.find((g) => g.id === group) ?? groups[0];
+  // A launch or an external select can move to a kind outside the
+  // current group; follow it to that kind's primary group.
+  useEffect(() => {
+    if (!activeGroup.kinds.includes(active)) setGroup(primary[active]);
+  }, [active, activeGroup, primary]);
+  // For a participant with only one kind of work waiting, open the
+  // panel on that kind instead of an empty list.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const justOpened = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (!justOpened || !student) return;
+    if (active === "worksheet" && ctx.sheets.length === 0 && hasSurveys)
+      select("survey");
+    else if (active === "survey" && !hasSurveys && ctx.sheets.length > 0)
+      select("worksheet");
+  }, [open, student, active, ctx.sheets.length, hasSurveys, select]);
   const labels: Record<Kind, string> = {
     survey: "アンケート",
     worksheet: "ワークシート",
-    gallery: "回答スライド",
+    gallery: ctx.host ? "回答スライド" : "みんなの回答",
     fields: "回答欄の追加",
     apps: "アプリ",
     thinking: "思考ツール",
@@ -107,11 +171,42 @@ export function ActivitiesPanel({
   };
   const title = labels[active];
   const guide = ctx.host
-    ? "生徒に書いてもらうもの・考えてもらうものを、作ってスライドに置く入口です。"
-    : "先生から共有された回答スライドなどを見る入口です。";
+    ? "作って置く・集まった回答を見る・生徒に出す、の3つの入口です。"
+    : "今のスライドで取り組むものと、みんなの回答を見る入口です。";
   useEffect(() => {
     if (open) modal.current?.focus();
-  }, [open]);
+  }, [open ]);
+  const tabListKeyDown =
+    <T extends string>(items: T[], current: T, pick: (item: T) => void) =>
+    (e: React.KeyboardEvent) => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key))
+        return;
+      e.preventDefault();
+      if (busy) return;
+      const next =
+        items[
+          e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? items.length - 1
+              : (items.indexOf(current) +
+                  (e.key === "ArrowRight" ? 1 : items.length - 1)) %
+                items.length
+        ];
+      pick(next);
+      e.currentTarget
+        .querySelector<HTMLButtonElement>(`[data-kind="${next}"],[data-group="${next}"]`)
+        ?.focus();
+    };
+  const pickGroup = (next: Group) => {
+    setGroup(next);
+    const def = groups.find((g) => g.id === next) ?? groups[0];
+    if (!def.kinds.includes(active)) select(def.kinds[0]);
+  };
+  const subtabId = (kind: Kind) =>
+    activeGroup.kinds.length > 1
+      ? `${id}-${kind}-tab`
+      : `${id}-group-${activeGroup.id}-tab`;
   return (
     <>
       <div
@@ -173,49 +268,30 @@ export function ActivitiesPanel({
             <div
             className="activity-tabs"
             role="tablist"
-            aria-label={`フォームの切替：${kinds.map((k) => labels[k]).join("・")}`}
-            onKeyDown={(e) => {
-              if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key))
-                return;
-              e.preventDefault();
-              if (busy) return;
-              const next =
-                kinds[
-                  e.key === "Home"
-                    ? 0
-                    : e.key === "End"
-                      ? kinds.length - 1
-                      : (kinds.indexOf(active) +
-                          (e.key === "ArrowRight" ? 1 : kinds.length - 1)) %
-                        kinds.length
-                ];
-              select(next);
-              e.currentTarget
-                .querySelector<HTMLButtonElement>(`[data-kind="${next}"]`)
-                ?.focus();
-            }}
+            aria-label={`フォームの切替：${groups.map((g) => g.label).join("・")}`}
+            onKeyDown={tabListKeyDown(
+              groups.map((g) => g.id),
+              activeGroup.id,
+              pickGroup,
+            )}
           >
-            {kinds.map((kind) => (
+            {groups.map((g) => (
               <button
-                key={kind}
-                id={`${id}-${kind}-tab`}
-                data-kind={kind}
+                key={g.id}
+                id={`${id}-group-${g.id}-tab`}
+                data-group={g.id}
                 role="tab"
-                aria-selected={active === kind}
-                aria-controls={`${id}-${kind}-pane`}
-                tabIndex={active === kind ? 0 : -1}
+                aria-selected={activeGroup.id === g.id}
+                aria-controls={`${id}-${active}-pane`}
+                tabIndex={activeGroup.id === g.id ? 0 : -1}
                 disabled={busy}
-                onClick={() => select(kind)}
+                onClick={() => pickGroup(g.id)}
               >
-                {kind === "fields" ? "回答欄を追加" : labels[kind]}
+                {g.label}
               </button>
             ))}
             </div>
-            {ctx.host &&
-              onOpenConsole &&
-              ["worksheet", "survey", "thinking", "editslide"].includes(
-                active,
-              ) && (
+            {ctx.host && onOpenConsole && (
                 <button
                   type="button"
                   className="button outline activity-console-button"
@@ -237,16 +313,48 @@ export function ActivitiesPanel({
               <X size={18} />
             </button>
           </header>
+          {activeGroup.kinds.length > 1 && (
+            <div
+              className="activity-subtabs"
+              role="tablist"
+              aria-label={`${activeGroup.label}の項目`}
+              onKeyDown={tabListKeyDown(activeGroup.kinds, active, select)}
+            >
+              {activeGroup.kinds.map((kind) => (
+                <button
+                  key={kind}
+                  id={`${id}-${kind}-tab`}
+                  data-kind={kind}
+                  role="tab"
+                  aria-selected={active === kind}
+                  aria-controls={`${id}-${kind}-pane`}
+                  aria-label={
+                    kind === "survey" && student ? "アンケート" : undefined
+                  }
+                  tabIndex={active === kind ? 0 : -1}
+                  disabled={busy}
+                  onClick={() => select(kind)}
+                >
+                  {kind === "fields" ? "回答欄を追加" : labels[kind]}
+                  {kind === "survey" && student && (
+                    <small className="activity-tab-note">
+                      集計では名前は出ません
+                    </small>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
           <div
             className="activity-content"
             role="tabpanel"
             id={`${id}-survey-pane`}
-            aria-labelledby={`${id}-survey-tab`}
+            aria-labelledby={subtabId("survey")}
             hidden={active !== "survey"}
           >
-            {ctx.enabled && !ctx.host && (
+            {student && (
               <p className="activity-guest-purpose">
-                先生のアンケートに答える場所です。
+                先生のアンケートに答える場所です。集計では名前は出ません。
               </p>
             )}
             {survey}
@@ -255,10 +363,10 @@ export function ActivitiesPanel({
             className="activity-content"
             role="tabpanel"
             id={`${id}-worksheet-pane`}
-            aria-labelledby={`${id}-worksheet-tab`}
+            aria-labelledby={subtabId("worksheet")}
             hidden={active !== "worksheet"}
           >
-            {ctx.enabled && !ctx.host && (
+            {student && (
               <p className="activity-guest-purpose">
                 先生のワークシートに答える場所です。自分の回答の確認もできます。
               </p>
@@ -269,7 +377,7 @@ export function ActivitiesPanel({
             className="activity-content"
             role="tabpanel"
             id={`${id}-fields-pane`}
-            aria-labelledby={`${id}-fields-tab`}
+            aria-labelledby={subtabId("fields")}
             hidden={active !== "fields"}
           >
             {fields}
@@ -278,10 +386,10 @@ export function ActivitiesPanel({
             className="activity-content activity-gallery-content"
             role="tabpanel"
             id={`${id}-gallery-pane`}
-            aria-labelledby={`${id}-gallery-tab`}
+            aria-labelledby={subtabId("gallery")}
             hidden={active !== "gallery"}
           >
-            {ctx.enabled && !ctx.host && (
+            {student && (
               <p className="activity-guest-purpose">
                 先生が共有した、みんなの回答スライドを見る場所です。
               </p>
@@ -292,7 +400,7 @@ export function ActivitiesPanel({
             className="activity-content"
             role="tabpanel"
             id={`${id}-apps-pane`}
-            aria-labelledby={`${id}-apps-tab`}
+            aria-labelledby={subtabId("apps")}
             hidden={active !== "apps"}
           >
             {apps}
@@ -301,7 +409,7 @@ export function ActivitiesPanel({
             className="activity-content"
             role="tabpanel"
             id={`${id}-thinking-pane`}
-            aria-labelledby={`${id}-thinking-tab`}
+            aria-labelledby={subtabId("thinking")}
             hidden={active !== "thinking"}
           >
             {thinking}
@@ -310,7 +418,7 @@ export function ActivitiesPanel({
             className="activity-content"
             role="tabpanel"
             id={`${id}-editslide-pane`}
-            aria-labelledby={`${id}-editslide-tab`}
+            aria-labelledby={subtabId("editslide")}
             hidden={active !== "editslide"}
           >
             {editslide}
@@ -319,7 +427,7 @@ export function ActivitiesPanel({
             className="activity-content"
             role="tabpanel"
             id={`${id}-prevanswer-pane`}
-            aria-labelledby={`${id}-prevanswer-tab`}
+            aria-labelledby={subtabId("prevanswer")}
             hidden={active !== "prevanswer"}
           >
             {prevanswer}

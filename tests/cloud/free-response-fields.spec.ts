@@ -310,7 +310,7 @@ test("free input creation, blur/idle autosave, pending recovery, read-only anony
       ).status(),
     ).toBe(200);
     await launcher(guest).click();
-    await guest.getByRole("tab", { name: "回答スライド", exact: true }).click();
+    await guest.getByRole("tab", { name: "みんなの回答", exact: true }).click();
     const openShared = guest.getByRole("button", {
       name: "共有された回答を開く",
     });

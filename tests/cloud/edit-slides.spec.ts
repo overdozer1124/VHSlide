@@ -482,7 +482,7 @@ test("free-edit shares: gallery publishing and follow showing", async ({
     .getByRole("button", { name: "フォーム", exact: true })
     .click();
   const panel2 = student2.locator(".activity-panel");
-  await panel2.getByRole("tab", { name: "回答スライド" }).click();
+  await panel2.getByRole("tab", { name: "みんなの回答" }).click();
   await panel2
     .getByRole("button", { name: "共有された回答を開く" })
     .click();
