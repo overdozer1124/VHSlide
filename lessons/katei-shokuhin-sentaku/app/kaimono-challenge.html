@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>おつかいチャレンジ｜食品の選択と購入</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #fbf4e8;
+    font-family: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Noto Sans JP", "Meiryo", sans-serif; color: #3b2f25; }
+  #stage { position: absolute; left: 0; top: 0; width: 920px; height: 440px; transform-origin: 0 0; background: #fbf4e8; overflow: hidden; }
+  .screen { position: absolute; inset: 0; display: none; }
+  .screen.on { display: block; }
+  button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+  .btn { border: 0; border-radius: 14px; background: #d9643a; color: #fff; font-weight: 700; font-size: 22px; padding: 12px 30px; box-shadow: 0 4px 0 #a8462a; }
+  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #a8462a; }
+  .btn.sub { background: #fff; color: #a8462a; box-shadow: 0 4px 0 #e2c9b4; border: 2px solid #e2c9b4; }
+
+  /* はじめ */
+  #start h1 { margin: 0; position: absolute; left: 40px; top: 34px; font-size: 40px; color: #c9532f; letter-spacing: 2px; }
+  #start .lead { position: absolute; left: 40px; top: 96px; width: 560px; margin: 0; font-size: 20px; line-height: 1.6; }
+  #start .rules { position: absolute; left: 40px; top: 236px; width: 520px; margin: 0; padding: 0; list-style: none; font-size: 17px; line-height: 1.6; }
+  #start .rules li::before { content: "●"; color: #d9643a; margin-right: 6px; }
+  #start .go { position: absolute; left: 40px; top: 352px; }
+  #start .basket { position: absolute; right: 40px; top: 70px; width: 300px; height: 300px; }
+  .note { position: absolute; right: 16px; bottom: 8px; font-size: 12px; color: #8a7867; }
+
+  /* お題 */
+  #play .top { position: absolute; left: 16px; right: 16px; top: 12px; height: 74px; background: #fff; border-radius: 16px; border: 3px solid #f0c9a8; display: flex; align-items: center; padding: 0 16px; gap: 14px; }
+  #play .num { flex: none; width: 56px; height: 56px; border-radius: 50%; background: #d9643a; color: #fff; font-weight: 800; font-size: 15px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+  #play .num b { font-size: 24px; }
+  #play .odai { font-size: 21px; font-weight: 700; line-height: 1.35; }
+  #play .odai small { display: block; font-size: 14px; font-weight: 400; color: #7a6656; }
+  #play .stars { margin-left: auto; flex: none; font-size: 22px; color: #e9b949; letter-spacing: 2px; }
+  #cards { position: absolute; left: 16px; right: 16px; top: 98px; height: 300px; display: flex; gap: 14px; }
+  .card { flex: 1; background: #fff; border: 3px solid #ead8c6; border-radius: 18px; padding: 10px 14px 12px; display: flex; flex-direction: column; text-align: left; position: relative; }
+  .card:active { transform: scale(.98); }
+  .card .ab { position: absolute; left: 10px; top: 8px; width: 34px; height: 34px; border-radius: 50%; background: #f6e3d2; color: #a8462a; font-weight: 800; font-size: 19px; display: flex; align-items: center; justify-content: center; }
+  .card svg { display: block; width: 210px; height: 128px; margin: 4px auto 6px; }
+  .card .name { font-size: 21px; font-weight: 700; text-align: center; margin-bottom: 6px; min-height: 26px; }
+  .card dl { margin: 0; display: grid; grid-template-columns: 62px 1fr; row-gap: 6px; font-size: 18px; line-height: 1.35; }
+  .card dt { color: #9a8170; font-size: 15px; padding-top: 2px; }
+  .card dd { margin: 0; }
+  .badge { display: inline-block; border-radius: 999px; padding: 0 9px; font-size: 15px; font-weight: 700; border: 2px solid; }
+  .b-yuki { color: #3d8a3f; border-color: #3d8a3f; } .b-toku { color: #333; border-color: #333; }
+  .b-e { color: #d9443a; border-color: #d9443a; } .b-none { color: #9a8170; border-color: #ddd; font-weight: 400; }
+  .card.ok { border-color: #4caf6a; background: #f0fbf3; }
+  .card.ng { border-color: #e06b5a; background: #fdf1ef; }
+  .card.dim { opacity: .55; }
+  #play .foot { position: absolute; left: 16px; bottom: 10px; font-size: 13px; color: #8a7867; }
+
+  /* ふり返りの吹き出し */
+  #fb { position: absolute; left: 110px; right: 110px; bottom: 34px; background: #fff; border-radius: 20px; border: 4px solid #4caf6a; padding: 18px 24px 16px; box-shadow: 0 10px 30px rgba(60,40,20,.25); display: none; }
+  #fb.on { display: block; }
+  #fb.miss { border-color: #e06b5a; }
+  #fb .res { font-size: 28px; font-weight: 800; color: #2f8a4c; }
+  #fb.miss .res { color: #c9452f; }
+  #fb .why { font-size: 18px; line-height: 1.6; margin: 8px 0 10px; }
+  #fb .keys { font-size: 15px; margin-bottom: 12px; }
+  .chip { display: inline-block; background: #fff2d8; border: 2px solid #f0c66a; color: #8a5a00; border-radius: 999px; padding: 2px 12px; margin: 2px 4px 2px 0; font-weight: 700; font-size: 15px; }
+  #fb .row { display: flex; justify-content: flex-end; }
+
+  /* 結果 */
+  #end h2 { position: absolute; left: 40px; top: 26px; margin: 0; font-size: 32px; color: #c9532f; }
+  #end .score { position: absolute; left: 40px; top: 84px; font-size: 22px; }
+  #end .score b { font-size: 54px; color: #d9643a; margin: 0 4px; }
+  #end .used { position: absolute; left: 40px; top: 170px; width: 540px; font-size: 18px; line-height: 1.6; }
+  #end .used .chip { font-size: 16px; }
+  #end .tip { position: absolute; left: 40px; top: 296px; width: 560px; font-size: 16px; line-height: 1.6; background: #fff; border-radius: 14px; padding: 10px 16px; border: 2px dashed #e2c9b4; }
+  #end .again { position: absolute; right: 40px; bottom: 40px; display: flex; flex-direction: column; gap: 14px; }
+  #end .medal { position: absolute; right: 70px; top: 40px; width: 200px; height: 200px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- はじめ -->
+  <section id="start" class="screen on">
+    <h1>おつかいチャレンジ</h1>
+    <p class="lead">お題（買う目的）に合う食品を、3つの中から1つ選ぼう。<br>価格・産地・状態・マークなど、<b>どの情報で選んだか</b>を考えながら進めよう。</p>
+    <ul class="rules">
+      <li>全部で6問。選んだらすぐに答え合わせ。</li>
+      <li>正解すると★がもらえる。</li>
+      <li>最後に、役に立った情報をふり返ろう。</li>
+    </ul>
+    <button class="btn go" id="goBtn">スタート</button>
+    <svg class="basket" viewBox="0 0 300 300" aria-hidden="true">
+      <ellipse cx="150" cy="262" rx="120" ry="16" fill="#ead8c6"/>
+      <path d="M70 120 Q150 20 230 120" fill="none" stroke="#b9774a" stroke-width="12" stroke-linecap="round"/>
+      <rect x="92" y="70" width="40" height="70" rx="6" fill="#fff" stroke="#9fb7d8" stroke-width="4" transform="rotate(-12 112 105)"/>
+      <path d="M150 60 q20 40 6 90" stroke="#4f9a4f" stroke-width="22" stroke-linecap="round" fill="none"/>
+      <path d="M190 80 l18 70 l-24 0 z" fill="#ef8a3c"/><path d="M196 80 l-8 -16 M200 80 l6 -16" stroke="#4f9a4f" stroke-width="5"/>
+      <path d="M40 130 h220 l-24 120 h-172 z" fill="#d9a066" stroke="#b9774a" stroke-width="6" stroke-linejoin="round"/>
+      <path d="M58 160 h184 M64 190 h172 M70 220 h160" stroke="#b9774a" stroke-width="4" opacity=".6"/>
+    </svg>
+    <div class="note">商品の値段・産地などは、きゅうりの問題（教科書の例）以外はゲーム用の例です。</div>
+  </section>
+
+  <!-- お題 -->
+  <section id="play" class="screen">
+    <div class="top">
+      <div class="num"><span>お題</span><b id="qn">1</b></div>
+      <div class="odai" id="odai"></div>
+      <div class="stars" id="stars"></div>
+    </div>
+    <div id="cards"></div>
+    <div class="foot" id="foot">カードをタップして選ぼう</div>
+    <div id="fb">
+      <div class="res" id="fbRes"></div>
+      <div class="why" id="fbWhy"></div>
+      <div class="keys">決め手になった情報：<span id="fbKeys"></span></div>
+      <div class="row"><button class="btn" id="nextBtn">つぎへ</button></div>
+    </div>
+  </section>
+
+  <!-- 結果 -->
+  <section id="end" class="screen">
+    <h2>チャレンジ終了！</h2>
+    <div class="score">6問中 <b id="sc">0</b> 問正解</div>
+    <div class="used">決め手になった情報<br><span id="usedChips"></span></div>
+    <div class="tip">同じきゅうりでも、<b>目的</b>によって選ぶ物が変わったね。<br>スライドの回答欄に、選ぶときに役に立った情報を記録しよう。</div>
+    <svg class="medal" viewBox="0 0 200 200" aria-hidden="true">
+      <path d="M70 10 l30 70 l30 -70" fill="none" stroke="#d9643a" stroke-width="18"/>
+      <circle cx="100" cy="125" r="62" fill="#f4c64e" stroke="#d99a1e" stroke-width="8"/>
+      <path d="M100 88 l11 24 l26 3 l-19 18 l5 26 l-23 -13 l-23 13 l5 -26 l-19 -18 l26 -3 z" fill="#fff6d6"/>
+    </svg>
+    <div class="again">
+      <button class="btn" id="againBtn">もう一度</button>
+      <button class="btn sub" id="topBtn">はじめにもどる</button>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var W = 920, H = 440;
+  var stage = document.getElementById("stage");
+  function fit() {
+    var s = Math.min(window.innerWidth / W, window.innerHeight / H);
+    stage.style.transform = "scale(" + s + ")";
+    stage.style.left = Math.max(0, (window.innerWidth - W * s) / 2) + "px";
+    stage.style.top = Math.max(0, (window.innerHeight - H * s) / 2) + "px";
+  }
+  window.addEventListener("resize", fit); fit();
+
+  // ---- 絵（文字やロゴは入れない、単純な形だけ） ----
+  var ART = {
+    kyuri: '<path d="M24 62 Q75 50 126 34" stroke="#3f8f3f" stroke-width="18" stroke-linecap="round" fill="none"/><path d="M36 56 Q75 46 114 35" stroke="#7cc06a" stroke-width="4" fill="none" stroke-linecap="round"/>',
+    kyuriOld: '<path d="M30 66 Q60 40 85 52 T125 40" stroke="#8aa25a" stroke-width="14" stroke-linecap="round" fill="none"/><path d="M50 58 q10 -6 20 -2 M90 50 q10 -4 18 -6" stroke="#6b7d44" stroke-width="2" fill="none"/>',
+    kyuriDull: '<path d="M24 62 Q75 50 126 34" stroke="#7c8a5a" stroke-width="18" stroke-linecap="round" fill="none"/><path d="M70 40 l10 8 M95 32 l8 9" stroke="#5b4a30" stroke-width="3"/>',
+    kyuri3: '<path d="M50 14 h50 l8 70 q-33 12 -66 0 z" fill="#eef6fb" stroke="#a9c7dc" stroke-width="3"/><path d="M58 78 Q50 45 68 22 M75 80 Q86 50 76 22 M92 78 Q104 50 90 24" stroke="#3f8f3f" stroke-width="9" stroke-linecap="round" fill="none"/>',
+    pork: '<rect x="25" y="24" width="100" height="56" rx="8" fill="#f3f3f3" stroke="#bbb" stroke-width="3"/><path d="M38 40 q20 -10 40 0 q20 10 34 0 M38 54 q20 -10 40 0 q20 10 34 0 M38 68 q20 -10 40 0 q20 10 34 0" stroke="#e59a9a" stroke-width="9" fill="none" stroke-linecap="round"/>',
+    porkThick: '<rect x="25" y="24" width="100" height="56" rx="8" fill="#f3f3f3" stroke="#bbb" stroke-width="3"/><rect x="38" y="34" width="34" height="36" rx="8" fill="#e59a9a"/><rect x="78" y="34" width="34" height="36" rx="8" fill="#e59a9a"/>',
+    tofu: '<rect x="30" y="26" width="90" height="56" rx="8" fill="#e6f0f6" stroke="#9fb7d8" stroke-width="3"/><rect x="40" y="36" width="70" height="38" rx="4" fill="#fffdf6" stroke="#e6e0cc" stroke-width="2"/>',
+    tofuTorn: '<rect x="30" y="26" width="90" height="56" rx="8" fill="#e6f0f6" stroke="#9fb7d8" stroke-width="3"/><rect x="40" y="36" width="70" height="38" rx="4" fill="#fffdf6" stroke="#e6e0cc" stroke-width="2"/><path d="M84 26 l6 12 l-8 6 l10 10" stroke="#c9452f" stroke-width="3" fill="none"/><circle cx="96" cy="88" r="4" fill="#9fc6e6"/>',
+    can: '<rect x="50" y="20" width="50" height="66" rx="6" fill="#d9a066" stroke="#9a6a3a" stroke-width="3"/><ellipse cx="75" cy="20" rx="25" ry="6" fill="#e8c08a" stroke="#9a6a3a" stroke-width="3"/><rect x="50" y="40" width="50" height="24" fill="#fff4e0"/>',
+    canBulge: '<path d="M50 26 q-10 30 0 58 h50 q10 -28 0 -58 z" fill="#d9a066" stroke="#9a6a3a" stroke-width="3"/><ellipse cx="75" cy="24" rx="26" ry="9" fill="#e8c08a" stroke="#9a6a3a" stroke-width="3"/><rect x="44" y="44" width="62" height="22" fill="#fff4e0"/>',
+    canDent: '<path d="M50 20 h50 v66 h-50 v-26 l10 -6 l-10 -6 z" fill="#d9a066" stroke="#9a6a3a" stroke-width="3"/><ellipse cx="75" cy="20" rx="25" ry="6" fill="#e8c08a" stroke="#9a6a3a" stroke-width="3"/>',
+    carrot: '<path d="M40 40 L120 60 L44 66 z" fill="#ef8a3c" stroke="#c96a22" stroke-width="2"/><path d="M40 46 l-16 -10 M40 52 l-18 0 M40 58 l-16 10" stroke="#4f9a4f" stroke-width="5" stroke-linecap="round"/><path d="M60 50 l6 2 M80 56 l6 2" stroke="#c96a22" stroke-width="2"/>',
+    bottle: '<rect x="60" y="14" width="30" height="12" rx="3" fill="#7aa6c9"/><path d="M58 26 h34 l6 14 v46 h-46 v-46 z" fill="#eef6fb" stroke="#7aa6c9" stroke-width="3"/><rect x="52" y="48" width="46" height="22" fill="#cfe7d2"/>',
+    box: '<rect x="28" y="34" width="94" height="50" rx="6" fill="#f6e3d2" stroke="#c9a283" stroke-width="3"/><path d="M75 34 v50 M28 52 h94" stroke="#d9643a" stroke-width="6"/><path d="M62 34 q-10 -18 13 -6 q23 -12 13 6" fill="none" stroke="#d9643a" stroke-width="5"/>'
+  };
+  function art(k) { return '<svg viewBox="0 0 150 92" aria-hidden="true">' + (ART[k] || "") + "</svg>"; }
+  var BADGE = {
+    yuki: '<span class="badge b-yuki">有機JASマーク</span>',
+    toku: '<span class="badge b-toku">特定保健用食品マーク</span>',
+    e: '<span class="badge b-e">ふるさと認証食品マーク（Eマーク）</span>',
+    none: '<span class="badge b-none">なし</span>'
+  };
+
+  // ---- お題（answer は正解の番号） ----
+  var ROUNDS = [
+    { odai: "サラダにきゅうりを<b>1本</b>だけ使う。地元でとれた物を選びたい。", sub: "教科書のきゅうりA・B・C",
+      items: [
+        { name: "きゅうりA", art: "kyuri", info: [["価格", "1本 60円"], ["産地", "○○県産（遠い地域）"], ["その他", "まっすぐな形"]] },
+        { name: "きゅうりB", art: "kyuri", info: [["価格", "1本 80円"], ["産地", "地元産"], ["その他", "まっすぐな形"]] },
+        { name: "きゅうりC", art: "kyuri3", info: [["価格", "3本 160円"], ["産地", "地元産"], ["その他", "曲がっている"]] }],
+      answer: 1, keys: ["目的", "必要量", "産地"],
+      why: "1本だけ使うなら、3本入りのCは余るかも。地元産で1本のBが目的に合う。遠くから運ばない地元産は、環境への影響も考えた選び方。" },
+    { odai: "家族でサラダや漬物にして、きゅうりを<b>3本</b>使い切る。", sub: "同じきゅうりA・B・Cでも、目的が変わると？",
+      items: [
+        { name: "きゅうりA", art: "kyuri", info: [["価格", "1本 60円"], ["産地", "○○県産（遠い地域）"], ["その他", "まっすぐな形"]] },
+        { name: "きゅうりB", art: "kyuri", info: [["価格", "1本 80円"], ["産地", "地元産"], ["その他", "まっすぐな形"]] },
+        { name: "きゅうりC", art: "kyuri3", info: [["価格", "3本 160円"], ["産地", "地元産"], ["その他", "曲がっている"]] }],
+      answer: 2, keys: ["目的", "必要量", "価格"],
+      why: "3本ならAは180円、Bは240円、Cは160円。切って使うなら、曲がっていても困らない。必要な量と価格を合わせて考えよう。" },
+    { odai: "家族4人分のしょうが焼き。ぶた肉（薄切り）が<b>320g</b>必要。", sub: "献立に必要な材料と分量を確かめてから買おう",
+      items: [
+        { name: "ぶた肉 薄切り", art: "pork", info: [["内容量", "150g"], ["状態", "色がよい"], ["期限", "期限内"]] },
+        { name: "ぶた肉 薄切り", art: "pork", info: [["内容量", "330g"], ["状態", "色がよい"], ["期限", "期限内"]] },
+        { name: "ぶた肉 厚切り", art: "porkThick", info: [["内容量", "330g"], ["状態", "色がよい"], ["期限", "期限内"]] }],
+      answer: 1, keys: ["目的", "必要量"],
+      why: "しょうが焼きに使う薄切りで、320g以上あるのはまん中だけ。150gでは足りず、厚切りは料理に合わない。" },
+    { odai: "今日のサラダに使う、<b>新鮮な</b>きゅうりを選ぼう。", sub: "生鮮食品は、見た目や手ざわりで確かめる",
+      items: [
+        { name: "きゅうり", art: "kyuriOld", info: [["見た目", "しなびて、やわらかい"], ["張り", "ない"]] },
+        { name: "きゅうり", art: "kyuri", info: [["見た目", "色がよく、艶がある"], ["張り", "ある・みずみずしい"]] },
+        { name: "きゅうり", art: "kyuriDull", info: [["見た目", "色がくすみ、傷がある"], ["張り", "少ない"]] }],
+      answer: 1, keys: ["鮮度", "品質"],
+      why: "生鮮食品は、色や艶、みずみずしさ、張りなどを確かめて、新鮮な物を選ぶ。" },
+    { odai: "みそ汁に使う<b>豆腐</b>を買う。", sub: "加工食品は、表示や包装を確かめる",
+      items: [
+        { name: "豆腐", art: "tofuTorn", info: [["包装", "破れている"], ["期限", "期限内"]] },
+        { name: "豆腐", art: "tofu", info: [["包装", "破れていない"], ["期限", "期限内"]] },
+        { name: "豆腐", art: "tofu", info: [["包装", "破れていない"], ["期限", "過ぎている"]] }],
+      answer: 1, keys: ["品質", "表示（期限）"],
+      why: "包装材が破れている物は避ける。表示を見て、期限も確かめよう。" },
+    { odai: "非常用にとっておく<b>缶詰</b>を選ぼう。", sub: "加工食品も、外観から品質を判断できる",
+      items: [
+        { name: "缶詰", art: "canBulge", info: [["形", "缶がふくらんでいる"]] },
+        { name: "缶詰", art: "canDent", info: [["形", "大きくへこんで、崩れている"]] },
+        { name: "缶詰", art: "can", info: [["形", "ふくらみ・へこみなし"]] }],
+      answer: 2, keys: ["品質", "安全"],
+      why: "缶詰が膨張していたり、形が崩れていたりする物は避ける。" },
+    { odai: "<b>農薬や化学肥料にできるだけ頼らず</b>に作られたにんじんがほしい。", sub: "マークにも、品質に関する情報がある",
+      items: [
+        { name: "にんじん", art: "carrot", info: [["マーク", BADGE.none], ["その他", "3本入り"]] },
+        { name: "にんじん", art: "carrot", info: [["マーク", BADGE.e], ["その他", "地域の特産品"]] },
+        { name: "にんじん", art: "carrot", info: [["マーク", BADGE.yuki], ["その他", "3本入り"]] }],
+      answer: 2, keys: ["マーク", "目的"],
+      why: "有機JASマークは、日本農林規格に基づき、農薬や化学肥料にできるだけ頼らずに生産された有機農産物などに付けられる。" },
+    { odai: "<b>おなかの調子を整える</b>など、保健の効果が期待できる飲み物を選びたい。", sub: "マークの意味を思い出そう",
+      items: [
+        { name: "飲み物", art: "bottle", info: [["マーク", BADGE.toku]] },
+        { name: "飲み物", art: "bottle", info: [["マーク", BADGE.none]] },
+        { name: "飲み物", art: "bottle", info: [["マーク", BADGE.yuki]] }],
+      answer: 0, keys: ["マーク"],
+      why: "特定保健用食品マークは、おなかの調子を整えるなど、特定の保健効果が期待できる食品に付けられる（トクホ）。" },
+    { odai: "<b>地域の原材料や技術を生かした特産品</b>を、おみやげに選びたい。", sub: "マークの意味を思い出そう",
+      items: [
+        { name: "おみやげ", art: "box", info: [["マーク", BADGE.none]] },
+        { name: "おみやげ", art: "box", info: [["マーク", BADGE.e]] },
+        { name: "おみやげ", art: "box", info: [["マーク", BADGE.toku]] }],
+      answer: 1, keys: ["マーク", "産地"],
+      why: "ふるさと認証食品マーク（Eマーク）は、地域の原材料や技術を生かして作られた特産品に、都道府県が付ける。" }
+  ];
+
+  var order = [], idx = 0, score = 0, keyCount = {}, locked = false;
+  var $ = function (id) { return document.getElementById(id); };
+  function show(id) {
+    ["start", "play", "end"].forEach(function (s) { $(s).classList.toggle("on", s === id); });
+  }
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function start() {
+    // きゅうりの2問（目的で答えが変わる）は必ず入れ、続けて出す
+    var rest = shuffle([2, 3, 4, 5, 6, 7, 8]).slice(0, 4);
+    order = [0, 1].concat(rest);
+    idx = 0; score = 0; keyCount = {};
+    show("play"); draw();
+  }
+  function draw() {
+    var r = ROUNDS[order[idx]];
+    locked = false;
+    $("qn").textContent = idx + 1;
+    $("odai").innerHTML = r.odai + "<small>" + r.sub + "</small>";
+    $("stars").textContent = "★".repeat(score) + "☆".repeat(order.length - score);
+    $("fb").className = "";
+    var box = $("cards"); box.innerHTML = "";
+    r.items.forEach(function (it, i) {
+      var b = document.createElement("button");
+      b.className = "card";
+      var dl = it.info.map(function (p) { return "<dt>" + p[0] + "</dt><dd>" + p[1] + "</dd>"; }).join("");
+      b.innerHTML = '<span class="ab">' + "ABC"[i] + "</span>" + art(it.art) + '<div class="name">' + it.name + "</div><dl>" + dl + "</dl>";
+      b.addEventListener("click", function () { choose(i); });
+      box.appendChild(b);
+    });
+  }
+  function choose(i) {
+    if (locked) return; locked = true;
+    var r = ROUNDS[order[idx]];
+    var ok = i === r.answer;
+    if (ok) score++;
+    r.keys.forEach(function (k) { keyCount[k] = (keyCount[k] || 0) + 1; });
+    var cards = $("cards").children;
+    for (var c = 0; c < cards.length; c++) {
+      cards[c].classList.add(c === r.answer ? "ok" : (c === i ? "ng" : "dim"));
+    }
+    $("stars").textContent = "★".repeat(score) + "☆".repeat(order.length - score);
+    setTimeout(function () {
+      $("fb").className = "on" + (ok ? "" : " miss");
+      $("fbRes").textContent = ok ? "正解！ ★" : "おしい！ 正解は " + "ABC"[r.answer];
+      $("fbWhy").textContent = r.why;
+      $("fbKeys").innerHTML = r.keys.map(function (k) { return '<span class="chip">' + k + "</span>"; }).join("");
+      $("nextBtn").textContent = idx + 1 < order.length ? "つぎへ" : "結果を見る";
+    }, 450);
+  }
+  function next() {
+    idx++;
+    if (idx < order.length) { draw(); return; }
+    $("sc").textContent = score;
+    var ks = Object.keys(keyCount).sort(function (a, b) { return keyCount[b] - keyCount[a]; });
+    $("usedChips").innerHTML = ks.map(function (k) { return '<span class="chip">' + k + "（" + keyCount[k] + "）</span>"; }).join("");
+    show("end");
+    report();
+  }
+  // ---- VHSlide の回答欄への保存（埋め込みアプリの約束 第1版）。橋渡しスクリプトが無いときは何もしない ----
+  var KEY_NAMES = ["目的", "必要量", "価格", "産地", "鮮度", "品質", "表示（期限）", "安全", "マーク"];
+  var SCORE_NAMES = ["0問", "1問", "2問", "3問", "4問", "5問", "6問"];
+  var bridge = window.VHSlideEmbed && window.VHSlideEmbed.embedded ? window.VHSlideEmbed : null;
+  if (bridge) {
+    try {
+      bridge.declare({
+        app: { name: "おつかいチャレンジ" },
+        outputs: [
+          { key: "score", label: "正解した数", type: "choice", options: SCORE_NAMES },
+          { key: "keys", label: "決め手になった情報", type: "choices", options: KEY_NAMES }
+        ],
+        wantsState: false
+      });
+    } catch (e) { bridge = null; }
+  }
+  function report() {
+    if (!bridge) return;
+    try {
+      bridge.send("score", SCORE_NAMES[score]);
+      bridge.send("keys", KEY_NAMES.filter(function (k) { return keyCount[k]; }));
+    } catch (e) { /* 保存できなくてもゲームは続ける */ }
+  }
+
+  $("goBtn").addEventListener("click", start);
+  $("nextBtn").addEventListener("click", next);
+  $("againBtn").addEventListener("click", start);
+  $("topBtn").addEventListener("click", function () { show("start"); });
+})();
+</script>
+</body>
+</html>

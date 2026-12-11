@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>デザイン検討（座板・脚材B）</title>
+<style>
+  :root { --ink:#3a2e22; --sub:#7a6a58; --woodLine:#c9a46a; --pri:#5b7f3a; --acc:#c0502e; --soft:#f6efe2; --blue:#2f5f8a; }
+  html,body { margin:0; height:100%; background:#fffaf2; overflow:hidden; font-family:"BIZ UDPGothic","Hiragino Sans","Yu Gothic",sans-serif; color:var(--ink); }
+  #stage { position:absolute; left:0; top:0; width:920px; height:440px; transform-origin:0 0; }
+  .top { display:flex; align-items:center; gap:10px; padding:8px 16px 6px; }
+  h1 { margin:0; font-size:19px; color:var(--pri); flex:1; }
+  .tabs button { font-size:15px; font-weight:700; padding:5px 14px; border:2px solid var(--pri); background:#fff; color:var(--pri); border-radius:18px; cursor:pointer; margin-left:4px; }
+  .tabs button.on { background:var(--pri); color:#fff; }
+  .row { display:flex; gap:12px; padding:0 16px; }
+  .panel { background:#fff; border:2px solid var(--woodLine); border-radius:12px; padding:8px 12px; box-sizing:border-box; height:370px; }
+  #left { width:318px; overflow:hidden; }
+  #right { width:558px; padding:6px; }
+  .ctl { margin:3px 0 7px; }
+  .ctl label { display:flex; justify-content:space-between; font-size:14.5px; font-weight:700; }
+  .ctl label span { color:var(--blue); font-size:17px; }
+  input[type=range] { width:100%; accent-color:var(--pri); margin:1px 0; }
+  .holes { display:flex; gap:6px; margin:2px 0 6px; }
+  .holes button { flex:1; font-size:14px; padding:5px 2px; border:2px solid var(--woodLine); background:#fff; border-radius:8px; color:var(--ink); cursor:pointer; }
+  .holes button.on { border-color:var(--blue); background:#e8f0f8; font-weight:700; }
+  .info { font-size:13px; line-height:1.5; background:var(--soft); border-radius:8px; padding:5px 8px; }
+  .msg { margin-top:4px; font-size:12px; line-height:1.4; color:#fff; border-radius:8px; padding:4px 8px; }
+  .msg.w { background:var(--acc); } .msg.ok { background:var(--pri); } .msg.i { background:#8a6a3a; }
+  .ro { font-size:13px; background:#fde8d8; color:var(--acc); padding:3px 10px; border-radius:12px; display:none; }
+  .hide { display:none; }
+  canvas { display:block; touch-action:none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="top"><h1 id="ttl">作業3　座板の形を考えよう</h1><span class="ro" id="ro">見るだけ</span>
+    <span class="tabs"><button id="tSeat" class="on">座板</button><button id="tLeg">脚材Bの穴</button></span></div>
+  <div class="row">
+    <div class="panel" id="left">
+      <div id="pSeat">
+        <div class="ctl"><label>後ろの角を切る幅（片側）<span id="vA"></span></label><input type="range" id="A" min="0" max="100" step="5" value="80"></div>
+        <div class="ctl"><label>前から、まっすぐ残す長さ<span id="vB"></span></label><input type="range" id="B" min="40" max="220" step="5" value="80"></div>
+        <div class="info" id="seatInfo"></div>
+        <div id="seatMsg"></div>
+      </div>
+      <div id="pLeg" class="hide">
+        <div class="holes"><button id="h0" class="on">穴1</button><button id="h1">穴2</button><button id="h2">穴3</button></div>
+        <div class="ctl"><label>この穴を<span><input type="checkbox" id="use" checked> 使う</span></label></div>
+        <div class="ctl"><label>直径<span id="vD"></span></label><input type="range" id="D" min="10" max="30" step="5" value="20"></div>
+        <div class="ctl"><label>横の位置（左から中心まで）<span id="vX"></span></label><input type="range" id="X" min="0" max="60" step="1" value="20"></div>
+        <div class="ctl"><label>たての位置（上から中心まで）<span id="vY"></span></label><input type="range" id="Y" min="0" max="90" step="1" value="20"></div>
+        <div style="font-size:11.5px;color:#7a6a58;margin:-2px 0 2px">図の中の穴を指でドラッグしても動かせます。</div><div id="legMsg"></div>
+      </div>
+    </div>
+    <div class="panel" id="right"><canvas id="cv" width="1092" height="708" style="width:546px;height:354px"></canvas></div>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var stage = document.getElementById("stage");
+  function fit() { var k = Math.min(window.innerWidth / 920, window.innerHeight / 440); stage.style.transform = "scale(" + k + ")"; stage.style.left = Math.max(0, (window.innerWidth - 920 * k) / 2) + "px"; stage.style.top = Math.max(0, (window.innerHeight - 440 * k) / 2) + "px"; }
+  window.addEventListener("resize", fit); fit();
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $("cv"), g = cv.getContext("2d");
+  var tab = "seat", readonly = false, sel = 0;
+  // 脚材Bの上の部分。座板の上面は上から70mm、座板の下面は90mm（脚材B＝脚材A＋90、座面＝脚材A＋20）。
+  var SEAT_TOP = 70, SEAT_BOTTOM = 90;
+  var holes = [{ on: true, d: 20, x: 20, y: 20 }, { on: true, d: 20, x: 40, y: 40 }, { on: false, d: 15, x: 30, y: 58 }];
+
+  // ---------- geometry ----------
+  function area(p) { var s = 0; for (var i = 0; i < p.length; i++) { var a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; }
+  function clip(subject, clipper) { // Sutherland–Hodgman (clipper convex, counter-clockwise)
+    var out = subject;
+    for (var i = 0; i < clipper.length; i++) {
+      var A = clipper[i], B = clipper[(i + 1) % clipper.length], inp = out; out = [];
+      if (!inp.length) break;
+      var inside = function (p) { return (B[0] - A[0]) * (p[1] - A[1]) - (B[1] - A[1]) * (p[0] - A[0]) >= -1e-9; };
+      var inter = function (p, q) { var a1 = B[1] - A[1], b1 = A[0] - B[0], c1 = a1 * A[0] + b1 * A[1], a2 = q[1] - p[1], b2 = p[0] - q[0], c2 = a2 * p[0] + b2 * p[1], det = a1 * b2 - a2 * b1; return [(b2 * c1 - b1 * c2) / det, (a1 * c2 - a2 * c1) / det]; };
+      for (var j = 0; j < inp.length; j++) { var P = inp[j], Q = inp[(j + 1) % inp.length];
+        if (inside(Q)) { if (!inside(P)) out.push(inter(P, Q)); out.push(Q); } else if (inside(P)) out.push(inter(P, Q)); }
+    }
+    return out;
+  }
+  // seat coordinates (mm): x left→right, y front(0)→back(220)
+  function seatPoly(a, b) {
+    if (a <= 0 || b >= 220) return [[0, 0], [220, 0], [220, 220], [0, 220]];
+    return [[0, 0], [220, 0], [220, b], [220 - a, 220], [a, 220], [0, b]];
+  }
+  var LEGS = [[0, 0, 20, 60], [200, 0, 220, 60], [80, 200, 140, 220]];       // footprints (x1,y1,x2,y2)
+  var SUPPORT = [[0, 0], [220, 0], [220, 60], [140, 220], [80, 220], [0, 60]]; // convex hull of the legs
+
+  function seatState() {
+    var a = +$("A").value, b = +$("B").value, poly = seatPoly(a, b);
+    var full = 220 * 220, ar = area(poly), inSup = area(clip(poly, SUPPORT));
+    var msgs = [];
+    if (a <= 0 || b >= 220) msgs.push(["i", "四角のまま：踏み台として乗ると、後ろの角で倒れる・転倒するおそれ。どう改善する？"]);
+    if (a > 80) msgs.push(["w", "後ろの幅が" + (220 - 2 * a) + "mmで、脚材B（幅60mm）より狭くなります。"]);
+    if (b < 60) msgs.push(["w", "切る線が脚材Aの上（前から60mm）にかかります。脚の上面がはみ出します。"]);
+    var out = (ar - inSup) / ar;
+    if (!msgs.length && out < 0.03) msgs.push(["ok", "座る面のほとんどが脚の支えの内側です。紙にかいて先生に確認しよう。"]);
+    return { a: a, b: b, poly: poly, ar: ar, full: full, out: out, msgs: msgs };
+  }
+
+  function legState() {
+    var msgs = [], list = holes.filter(function (h) { return h.on; });
+    list.forEach(function (h, i) {
+      var r = h.d / 2, n = "穴" + (holes.indexOf(h) + 1);
+      var edge = Math.min(h.x - r, 60 - h.x - r, h.y - r);
+      if (edge < 0) msgs.push(["w", n + "：材の外にはみ出しています。"]);
+      else if (edge < 10) msgs.push(["w", n + "：端からの残りが" + Math.round(edge) + "mm。10mmより少ないと割れやすい（目安）。"]);
+      if (h.y + r > SEAT_TOP) msgs.push(["w", n + "：座板の上面（上から70mm）より下にかかります。座板に隠れます。"]);
+      if (h.d >= 25) msgs.push(["i", n + "：穴が大きいほど、難しく危険が高まります。十分注意。"]);
+      list.forEach(function (o, j) { if (j <= i) return; var gap = Math.hypot(h.x - o.x, h.y - o.y) - r - o.d / 2;
+        if (gap < 6) msgs.push(["w", n + "と穴" + (holes.indexOf(o) + 1) + "：穴どうしの間が" + Math.max(0, Math.round(gap)) + "mm。近すぎて割れやすい（目安6mm以上）。"]); });
+    });
+    if (!list.length) msgs.push(["i", "穴を1つ以上「使う」にしよう。指が入る大きさの穴があると、椅子を少しずらしたいときに便利かも。"]);
+    else if (!msgs.some(function (m) { return m[0] === "w"; })) msgs.push(["ok", "よい案です。加工する前に、必ず先生に確認しよう。"]);
+    return { list: list, msgs: msgs };
+  }
+
+  // ---------- drawing ----------
+  function arrowDim(x1, y1, x2, y2, t, c, horiz) {
+    g.save(); g.strokeStyle = c; g.fillStyle = c; g.lineWidth = 2; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+    var ang = Math.atan2(y2 - y1, x2 - x1);
+    [[x1, y1, ang], [x2, y2, ang + Math.PI]].forEach(function (p) { g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(p[0] + 12 * Math.cos(p[2] - 0.4), p[1] + 12 * Math.sin(p[2] - 0.4)); g.lineTo(p[0] + 12 * Math.cos(p[2] + 0.4), p[1] + 12 * Math.sin(p[2] + 0.4)); g.closePath(); g.fill(); });
+    g.font = "bold 22px sans-serif"; g.textAlign = "center";
+    if (horiz) g.fillText(t, (x1 + x2) / 2, y1 - 8); else { g.translate((x1 + x2) / 2 - 10, (y1 + y2) / 2); g.rotate(-Math.PI / 2); g.fillText(t, 0, 0); }
+    g.restore();
+  }
+  function ext(x1, y1, x2, y2) { g.save(); g.strokeStyle = "#6a5a48"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); g.restore(); }
+
+  function drawSeat(s) {
+    g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+    var k = 2.45, ox = 130, oy = 600; // y: front at bottom
+    var P = function (p) { return [ox + p[0] * k, oy - p[1] * k]; };
+    // original square (ghost)
+    g.setLineDash([8, 6]); g.strokeStyle = "#b9a58a"; g.lineWidth = 2; g.strokeRect(ox, oy - 220 * k, 220 * k, 220 * k); g.setLineDash([]);
+    // seat
+    g.beginPath(); s.poly.forEach(function (p, i) { var q = P(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath();
+    g.fillStyle = "#f0dcb2"; g.fill(); g.strokeStyle = "#6a4a2a"; g.lineWidth = 3; g.stroke();
+    // part of the seat outside the support (overhang) in red
+    var inside = clip(s.poly, SUPPORT);
+    g.save(); g.beginPath(); s.poly.forEach(function (p, i) { var q = P(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); g.clip();
+    g.fillStyle = "rgba(192,80,46,.35)"; g.fillRect(0, 0, cv.width, cv.height);
+    g.beginPath(); inside.forEach(function (p, i) { var q = P(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); g.fillStyle = "#f0dcb2"; g.fill();
+    g.restore();
+    g.beginPath(); s.poly.forEach(function (p, i) { var q = P(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); g.strokeStyle = "#6a4a2a"; g.lineWidth = 3; g.stroke();
+    // support line + legs + rails (under the seat, dashed)
+    g.setLineDash([6, 6]); g.strokeStyle = "#2f5f8a"; g.lineWidth = 2; g.beginPath(); SUPPORT.forEach(function (p, i) { var q = P(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); g.closePath(); g.stroke(); g.setLineDash([]);
+    g.fillStyle = "rgba(47,95,138,.25)"; g.strokeStyle = "#2f5f8a";
+    [[0, 20, 220, 40], [100, 0, 120, 220]].forEach(function (r) { var a = P([r[0], r[3]]); g.fillRect(a[0], a[1], (r[2] - r[0]) * k, (r[3] - r[1]) * k); });
+    g.fillStyle = "#2f5f8a";
+    LEGS.forEach(function (r) { var a = P([r[0], r[3]]); g.fillRect(a[0], a[1], (r[2] - r[0]) * k, (r[3] - r[1]) * k); });
+    // labels
+    g.font = "bold 22px sans-serif"; g.textAlign = "center"; g.fillStyle = "#3a2e22";
+    g.fillText("前（座る人の足側）", ox + 110 * k, oy + 90); g.fillText("後ろ（脚材B）", ox + 110 * k, oy - 220 * k - 14);
+    // dimensions: a (top), b (right side)
+    if (s.a > 0 && s.b < 220) {
+      var t0 = P([0, 220]), t1 = P([s.a, 220]);
+      ext(t1[0], t1[1], t1[0], t1[1] - 44);
+      arrowDim(t0[0], t0[1] - 36, t1[0], t1[1] - 36, s.a + "", "#c0502e", true);
+      var r0 = P([220, 0]), r1 = P([220, s.b]);
+      ext(r1[0], r1[1], r1[0] + 70, r1[1]); ext(r0[0], r0[1], r0[0] + 70, r0[1]);
+      arrowDim(r0[0] + 56, r0[1], r1[0] + 56, r1[1], s.b + "", "#c0502e", false);
+    }
+    var b0 = P([0, 0]), b1 = P([220, 0]); ext(b0[0], b0[1], b0[0], b0[1] + 36); ext(b1[0], b1[1], b1[0], b1[1] + 36);
+    arrowDim(b0[0], b0[1] + 28, b1[0], b1[1] + 28, "220", "#3a2e22", true);
+    // legend
+    var lx = 760, ly = 140; g.textAlign = "left"; g.font = "21px sans-serif";
+    g.fillStyle = "#2f5f8a"; g.fillRect(lx, ly - 16, 22, 22); g.fillStyle = "#3a2e22"; g.fillText("脚の上面", lx + 32, ly + 2);
+    g.fillStyle = "rgba(47,95,138,.25)"; g.fillRect(lx, ly + 24, 22, 22); g.fillStyle = "#3a2e22"; g.fillText("ヌキ（座板の下）", lx + 32, ly + 42);
+    g.setLineDash([6, 6]); g.strokeStyle = "#2f5f8a"; g.lineWidth = 2; g.strokeRect(lx, ly + 64, 22, 22); g.setLineDash([]); g.fillText("脚の支えの範囲", lx + 32, ly + 82);
+    g.fillStyle = "rgba(192,80,46,.35)"; g.fillRect(lx, ly + 104, 22, 22); g.fillStyle = "#3a2e22"; g.fillText("支えの外", lx + 32, ly + 122); g.fillText("（乗ると倒れやすい）", lx + 32, ly + 148);
+    g.font = "bold 22px sans-serif"; g.fillText("座る面の広さ", lx, ly + 220); g.font = "21px sans-serif";
+    g.fillText(Math.round(s.ar / 100) + "cm²（元の" + Math.round(s.ar / s.full * 100) + "%）", lx, ly + 250);
+    g.font = "bold 22px sans-serif"; g.fillText("支えの外", lx, ly + 296); g.font = "21px sans-serif"; g.fillText(Math.round(s.out * 1000) / 10 + "%", lx, ly + 326);
+  }
+
+  function drawLeg(st) {
+    g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+    var k = 3.9, ox = 330, oy = 60, H = 160; // show the top 160mm of 脚材B
+    var X = function (x) { return ox + x * k; }, Y = function (y) { return oy + y * k; };
+    // seat section and rail
+    g.fillStyle = "#e6cfa0"; g.fillRect(X(-80), Y(SEAT_TOP), 220 * k, (SEAT_BOTTOM - SEAT_TOP) * k);
+    g.fillStyle = "#3a2e22"; g.font = "20px sans-serif"; g.textAlign = "right"; g.fillText("座板", X(-6), Y(SEAT_TOP) + 30);
+    // leg
+    g.fillStyle = "#f0dcb2"; g.strokeStyle = "#6a4a2a"; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(X(0), Y(H)); g.lineTo(X(0), Y(0)); g.lineTo(X(60), Y(0)); g.lineTo(X(60), Y(H)); g.fill(); g.stroke();
+    g.fillStyle = "rgba(230,207,160,.85)"; g.fillRect(X(0), Y(SEAT_TOP), 60 * k, (SEAT_BOTTOM - SEAT_TOP) * k);
+    g.strokeStyle = "#8a6a3a"; g.lineWidth = 1.5; g.strokeRect(X(-80), Y(SEAT_TOP), 220 * k, (SEAT_BOTTOM - SEAT_TOP) * k);
+    // mortise + screw holes (already made in 作業2)
+    g.strokeStyle = "#3a2e22"; g.lineWidth = 2; g.strokeRect(X(20), Y(110), 20 * k, 20 * k);
+    [100, 140].forEach(function (y) { g.beginPath(); g.arc(X(30), Y(y), 4 * k, 0, 7); g.stroke(); });
+    g.fillStyle = "#7a6a58"; g.font = "19px sans-serif"; g.textAlign = "left"; g.fillText("ほぞ穴・ネジ穴（作業2）", X(64), Y(122));
+    // holes
+    st.list.forEach(function (h) {
+      var bad = st.msgs.some(function (m) { return m[0] === "w" && m[1].indexOf("穴" + (holes.indexOf(h) + 1)) === 0; });
+      g.beginPath(); g.arc(X(h.x), Y(h.y), h.d / 2 * k, 0, 7); g.fillStyle = "#fff"; g.fill();
+      g.lineWidth = holes.indexOf(h) === sel ? 5 : 3; g.strokeStyle = bad ? "#c0502e" : "#2f5f8a"; g.stroke();
+      g.fillStyle = bad ? "#c0502e" : "#2f5f8a"; g.font = "bold 20px sans-serif"; g.textAlign = "center"; g.fillText("Φ" + h.d, X(h.x), Y(h.y) + 7);
+    });
+    // dimensions for the selected hole (extension lines from the edges)
+    var h = holes[sel];
+    if (h.on) {
+      ext(X(0), Y(0), X(0), Y(-14)); ext(X(h.x), Y(h.y), X(h.x), Y(-14));
+      if (h.x > 0) arrowDim(X(0), Y(-8), X(h.x), Y(-8), h.x + "", "#c0502e", true);
+      ext(X(60), Y(0), X(60) + 120, Y(0)); ext(X(h.x), Y(h.y), X(60) + 120, Y(h.y));
+      if (h.y > 0) arrowDim(X(60) + 110, Y(0), X(60) + 110, Y(h.y), h.y + "", "#c0502e", false);
+    }
+    // seat level dims
+    ext(X(0), Y(0), X(0) - 110, Y(0)); ext(X(0), Y(SEAT_TOP), X(0) - 110, Y(SEAT_TOP));
+    arrowDim(X(0) - 96, Y(0), X(0) - 96, Y(SEAT_TOP), "70", "#3a2e22", false);
+    g.fillStyle = "#3a2e22"; g.font = "bold 22px sans-serif"; g.textAlign = "left"; g.fillText("脚材B（上の部分・幅60mm）", 30, 30);
+    
+  }
+
+  function msgsHtml(ms) { return ms.map(function (m) { return '<div class="msg ' + m[0] + '">' + m[1] + "</div>"; }).join(""); }
+
+  function update(quiet) {
+    var data;
+    if (tab === "seat") {
+      var s = seatState(); data = s;
+      $("vA").textContent = s.a + "mm"; $("vB").textContent = s.b + "mm";
+      $("seatInfo").innerHTML = "後ろの幅：" + (s.a > 0 && s.b < 220 ? 220 - 2 * s.a : 220) + "mm<br>座る面：元の正方形の" + Math.round(s.ar / s.full * 100) + "%<br>赤い部分＝脚の支えの外（" + Math.round(s.out * 1000) / 10 + "%）";
+      $("seatMsg").innerHTML = msgsHtml(s.msgs); drawSeat(s);
+    } else {
+      var h = holes[sel]; $("use").checked = h.on; $("D").value = h.d; $("X").value = h.x; $("Y").value = h.y;
+      $("vD").textContent = "Φ" + h.d + "mm"; $("vX").textContent = h.x + "mm"; $("vY").textContent = h.y + "mm";
+      var st = legState(); data = st; $("legMsg").innerHTML = msgsHtml(st.msgs); drawLeg(st);
+    }
+    if (!quiet) report();
+  }
+  function setTab(t) {
+    tab = t; $("tSeat").className = t === "seat" ? "on" : ""; $("tLeg").className = t === "leg" ? "on" : "";
+    $("pSeat").className = t === "seat" ? "" : "hide"; $("pLeg").className = t === "leg" ? "" : "hide";
+    $("ttl").textContent = t === "seat" ? "作業3　座板の形を考えよう" : "作業5　脚材Bに穴をあけるデザインを考えよう";
+    update(true);
+  }
+  $("tSeat").addEventListener("click", function () { setTab("seat"); });
+  $("tLeg").addEventListener("click", function () { setTab("leg"); });
+  ["A", "B"].forEach(function (id) { $(id).addEventListener("input", function () { update(); }); });
+  [0, 1, 2].forEach(function (i) { $("h" + i).addEventListener("click", function () { sel = i; [0, 1, 2].forEach(function (j) { $("h" + j).className = j === i ? "on" : ""; }); update(true); }); });
+  $("use").addEventListener("change", function () { holes[sel].on = $("use").checked; update(); });
+  [["D", "d"], ["X", "x"], ["Y", "y"]].forEach(function (p) { $(p[0]).addEventListener("input", function () { holes[sel][p[1]] = +$(p[0]).value; update(); }); });
+  // drag holes on the canvas
+  var dragging = false;
+  function toMm(e) { var r = cv.getBoundingClientRect(), sx = cv.width / r.width, sy = cv.height / r.height; return [((e.clientX - r.left) * sx - 330) / 3.9, ((e.clientY - r.top) * sy - 60) / 3.9]; }
+  cv.addEventListener("pointerdown", function (e) { if (tab !== "leg" || readonly) return; var p = toMm(e), best = -1, bd = 1e9;
+    holes.forEach(function (h, i) { if (!h.on) return; var d = Math.hypot(h.x - p[0], h.y - p[1]); if (d < h.d / 2 + 8 && d < bd) { bd = d; best = i; } });
+    if (best >= 0) { sel = best; [0, 1, 2].forEach(function (j) { $("h" + j).className = j === best ? "on" : ""; }); dragging = true; cv.setPointerCapture(e.pointerId); update(true); } });
+  cv.addEventListener("pointermove", function (e) { if (!dragging) return; var p = toMm(e), h = holes[sel]; h.x = Math.max(0, Math.min(60, Math.round(p[0]))); h.y = Math.max(0, Math.min(90, Math.round(p[1]))); update(true); });
+  cv.addEventListener("pointerup", function () { if (dragging) { dragging = false; update(); } });
+
+  // ---- VHSlide の回答欄への保存（埋め込みアプリの約束 第1版） ----
+  var bridge = window.VHSlideEmbed && window.VHSlideEmbed.embedded ? window.VHSlideEmbed : null;
+  var img = document.createElement("canvas");
+  function snap(which) { // draw the requested tab off-screen and return a small JPEG
+    var keep = tab; tab = which; var data = which === "seat" ? seatState() : legState();
+    which === "seat" ? drawSeat(data) : drawLeg(data);
+    img.width = 546; img.height = 354; var c = img.getContext("2d"); c.drawImage(cv, 0, 0, 546, 354);
+    tab = keep; keep === "seat" ? drawSeat(seatState()) : drawLeg(legState());
+    return img.toDataURL("image/jpeg", 0.82);
+  }
+  function summary() {
+    var s = seatState(), l = legState();
+    var seat = s.a > 0 && s.b < 220 ? "座板：後ろの角を片側" + s.a + "mm切り、前から" + s.b + "mmはまっすぐ（後ろの幅" + (220 - 2 * s.a) + "mm、支えの外" + Math.round(s.out * 1000) / 10 + "%）" : "座板：四角のまま";
+    var leg = "脚材Bの穴：" + (l.list.length ? l.list.map(function (h) { return "Φ" + h.d + "（左から" + h.x + "・上から" + h.y + "）"; }).join("、") : "なし");
+    var warn = s.msgs.concat(l.msgs).filter(function (m) { return m[0] === "w"; }).length;
+    return seat + "。" + leg + "。" + (warn ? "注意 " + warn + "件。" : "注意なし。");
+  }
+  if (bridge) {
+    try {
+      bridge.declare({ app: { name: "デザイン検討（座板・脚材B）" }, outputs: [
+        { key: "summary", label: "デザインの案（文章）", type: "text" },
+        { key: "seat", label: "座板の形（図）", type: "image" },
+        { key: "leg", label: "脚材Bの穴（図）", type: "image" }
+      ], wantsState: true });
+      bridge.onReady(function (info) {
+        if (info.state) { try { var s = JSON.parse(info.state); $("A").value = s.a; $("B").value = s.b; if (s.holes) holes = s.holes; } catch (e) {} }
+        if (info.readonly) { readonly = true; ["A", "B", "D", "X", "Y", "use"].forEach(function (id) { $(id).disabled = true; }); $("ro").style.display = "inline-block"; }
+        update(true);
+      });
+    } catch (e) { bridge = null; }
+  }
+  function report() {
+    if (!bridge || readonly) return;
+    try {
+      bridge.send("summary", summary());
+      bridge.send(tab === "seat" ? "seat" : "leg", snap(tab));
+      bridge.saveState(JSON.stringify({ a: +$("A").value, b: +$("B").value, holes: holes }));
+    } catch (e) { }
+  }
+  update(true);
+})();
+</script>
+</body>
+</html>
