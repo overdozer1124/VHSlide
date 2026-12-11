@@ -4892,6 +4892,12 @@ export default function App() {
       )}
       <ActivitiesPanel
         onOpenConsole={() => setView("console")}
+        hasSurveys={
+          surveyData.deckId === cloud.active?.id &&
+          surveyData.userId === cloud.user?.id
+            ? surveyData.surveys.some((s) => s.status !== "draft")
+            : false
+        }
         apps={
           <EmbedPanel
             signedIn={!!cloud.user}

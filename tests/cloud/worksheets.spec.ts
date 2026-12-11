@@ -1208,24 +1208,23 @@ test("survey and worksheet share one wide dialog, select defaults and preserve d
   });
   await surveyTab.focus();
   await page.keyboard.press("End");
-  // The last host tab is アプリ (the ウェブマップ tab was removed in
-  // trial #5; webbing lives inside the thinking tab), and the arrow
-  // keys wrap around the tab list.
-  await expect(
-    window.getByRole("tab", { name: "アプリ", exact: true }),
-  ).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("ArrowRight");
+  // Inside the 作成・編集 group the last sub-entry is ワークシート,
+  // and the arrow keys wrap around the sub-entry list.
   await expect(
     window.getByRole("tab", { name: "ワークシート", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    window.getByRole("tab", { name: "回答欄を追加", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowLeft");
   await expect(
-    window.getByRole("tab", { name: "アプリ", exact: true }),
+    window.getByRole("tab", { name: "ワークシート", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Home");
   await page.keyboard.press("ArrowRight");
   await expect(surveyTab).toHaveAttribute("aria-selected", "true");
-  await expect(surveyTab).toHaveCSS("background-color", "rgb(54, 93, 80)");
+  await expect(surveyTab).toHaveCSS("background-color", "rgb(49, 93, 78)");
   await page.screenshot({
     path: info.outputPath("unified-activities.png"),
     fullPage: true,
