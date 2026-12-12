@@ -36,7 +36,6 @@ import { EmbedShareGallery, useEmbedShared } from "./EmbedShareGallery";
 export function SlideEmbed({
   element,
   interactive = false,
-  guarded = false,
   onMoveStart,
   onPoster,
   onDeclared,
@@ -44,14 +43,6 @@ export function SlideEmbed({
 }: {
   element: Element;
   interactive?: boolean;
-  /**
-   * 発表画面用。アプリを直接さわれるのは「アプリを操作する」を押した
-   * 間だけにし、それ以外は透明な板で覆って、キー・スワイプ・クリックを
-   * 発表側（スライド移動や発表の終了）に残す。アプリに一度さわると
-   * キーボードの受け手がアプリ側へ移り、矢印キーもEscも発表側に
-   * 届かなくなるための対策（編集画面の覆いと同じ考え方）。
-   */
-  guarded?: boolean;
   /** 先生が生徒の状態を見るだけで開くとき（授業コンソール）。 */
   review?: EmbedReview;
   onMoveStart?: (event: PointerEvent<HTMLElement>) => void;
@@ -177,13 +168,6 @@ export function SlideEmbed({
     );
   }
   const editing = !!onMoveStart;
-  const guardedView = guarded && !editing;
-  const endOperation = () => {
-    setOperating(false);
-    // キーボードの受け手を発表側へ戻す（ボタンに移った受け手でも
-    // 矢印キー・Escは効くが、アプリ側に残さないよう明示的に外す）。
-    iframeRef.current?.blur();
-  };
   return (
     <div
       className="slide-embed"
@@ -226,30 +210,6 @@ export function SlideEmbed({
           element={element}
           onClose={() => setGalleryOpen(false)}
         />
-      )}
-      {guardedView && !operating && (
-        <>
-          <div className="slide-embed-shield is-present-guard" />
-          <button
-            type="button"
-            className="slide-embed-operate"
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={() => setOperating(true)}
-          >
-            <MousePointer2 size={14} aria-hidden="true" />
-            アプリを操作する
-          </button>
-        </>
-      )}
-      {guardedView && operating && (
-        <button
-          type="button"
-          className="slide-embed-operate is-operating"
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={endOperation}
-        >
-          操作を終わる（スライド移動に戻る）
-        </button>
       )}
       {editing && !operating && (
         <>

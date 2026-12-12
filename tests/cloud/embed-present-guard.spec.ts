@@ -17,10 +17,12 @@ async function signIn(page: Page, name: string) {
   ).toBe(200);
 }
 
-// A plain framed app (no bridge): a counter button. Clicking it gives
-// the frame keyboard focus, which is exactly the reported failure:
-// once the app has focus, the presentation's arrow keys and Escape
-// stop arriving.
+// A plain framed app (no bridge): a counter button. In presentation
+// the app is directly operable (owner's decision, 0.199.1): no shield
+// and no "operate" button — a click on the app reaches the app at
+// once. The trade-off is accepted: while the app holds keyboard
+// focus, arrow keys and Escape go to the app; slide movement then
+// uses the on-screen buttons.
 const framedApp = `<!doctype html><html><head><meta charset="utf-8">
 <style>body{margin:0;font-family:sans-serif}h1{background:#2f6a45;color:#ffffff;padding:24px;margin:0}p{padding:16px;font-size:20px;color:#263d39}</style>
 </head><body><h1>テストアプリ</h1>
@@ -28,7 +30,7 @@ const framedApp = `<!doctype html><html><head><meta charset="utf-8">
 <script>document.getElementById("inc").addEventListener("click",()=>{var c=document.getElementById("count");c.textContent=String(Number(c.textContent)+1);});</script>
 </body></html>`;
 
-test("presentation guards the embedded app until operated, and navigation always recovers", async ({
+test("presentation leaves the embedded app directly operable", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -61,7 +63,7 @@ test("presentation guards the embedded app until operated, and navigation always
   const second = { ...blank(1, 0), title: "次のページ", elements: [] };
   const created = await page.request.post("/api/decks", {
     headers,
-    data: { version: 1, title: "発表ガード検証", slides: [first, second] },
+    data: { version: 1, title: "発表アプリ直接操作の検証", slides: [first, second] },
   });
   expect(created.status()).toBe(201);
   const { id } = await created.json();
@@ -76,47 +78,17 @@ test("presentation guards the embedded app until operated, and navigation always
     "アプリのページ",
   );
   const embed = present.locator(".slide-embed");
-  const shield = embed.locator(".slide-embed-shield.is-present-guard");
-  const operate = embed.getByRole("button", { name: "アプリを操作する" });
-  await expect(shield).toBeVisible();
-  await expect(operate).toBeVisible();
+  // No shield, no operate/end buttons in presentation.
+  await expect(embed.locator(".slide-embed-shield")).toHaveCount(0);
+  await expect(
+    embed.getByRole("button", { name: "アプリを操作する" }),
+  ).toHaveCount(0);
   const frame = page.frameLocator(".present-mode .slide-embed iframe");
   await expect(frame.locator("#count")).toHaveText("0");
 
-  // Guarded: touches on the app area stay with the presentation — the
-  // app does not receive the click, and the arrow keys still move.
-  await shield.click();
-  await expect(frame.locator("#count")).toHaveText("0");
-  await page.keyboard.press("ArrowRight");
-  await expect(present.locator(".present-caption")).toContainText(
-    "次のページ",
-  );
-  await page.keyboard.press("ArrowLeft");
-  await expect(present.locator(".present-caption")).toContainText(
-    "アプリのページ",
-  );
-
-  // Operate: the app receives clicks. While it has focus, the arrow
-  // keys go to the app (the slide must not move behind it).
-  await operate.click();
-  await expect(shield).toHaveCount(0);
+  // The app receives clicks directly, without any mode switch.
   await frame.getByRole("button", { name: "増やす" }).click();
   await expect(frame.locator("#count")).toHaveText("1");
-  await page.keyboard.press("ArrowRight");
-  await page.waitForTimeout(400);
-  await expect(present.locator(".present-caption")).toContainText(
-    "アプリのページ",
-  );
-
-  // End operation: navigation recovers without a reload, and Escape
-  // exits the presentation again.
-  await embed
-    .getByRole("button", { name: "操作を終わる（スライド移動に戻る）" })
-    .click();
-  await page.keyboard.press("ArrowRight");
-  await expect(present.locator(".present-caption")).toContainText(
-    "次のページ",
-  );
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".present-mode")).toHaveCount(0);
+  await frame.getByRole("button", { name: "増やす" }).click();
+  await expect(frame.locator("#count")).toHaveText("2");
 });
