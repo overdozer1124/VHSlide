@@ -8,6 +8,16 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "0.199.0",
+    date: "2026-12-12",
+    retrospective: false,
+    title: "右の設定バーの幅を変えられるようにしました",
+    changes: [
+      "編集画面の右側にある設定バーの左端をドラッグすると、幅を変えられるようにしました。キーボードの左右キーでも調整でき、ダブルクリックで標準の幅に戻ります。",
+      "変えた幅は次に開いたときも覚えています。あわせて標準の幅をこれまで（280px固定）より広げ、設定の項目が見渡しやすくなるようにしました。",
+    ],
+  },
+  {
     version: "0.198.1",
     date: "2026-12-12",
     retrospective: false,

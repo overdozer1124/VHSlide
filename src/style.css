@@ -1361,6 +1361,41 @@ h1 span {
   border-left: 1px solid #e1e7de;
   padding: 24px 20px;
   overflow: auto;
+  position: relative;
+}
+.inspector-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 7px;
+  z-index: 4;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+.inspector-resize-handle::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: transparent;
+}
+.inspector-resize-handle:hover::after,
+.inspector-resize-handle:focus-visible::after,
+.inspector[data-resizing="true"] .inspector-resize-handle::after {
+  background: #759865;
+}
+.inspector-resize-handle:focus-visible {
+  outline: 2px solid #315d4e;
+  outline-offset: -2px;
+}
+.editor-layout:has(.inspector[data-resizing="true"]),
+.editor-layout:has(.inspector[data-resizing="true"]) * {
+  cursor: ew-resize;
+  user-select: none;
 }
 .inspector h2 {
   font-size: 15px;
@@ -1930,6 +1965,9 @@ h1 span {
     padding: 18px;
     display: block;
     max-height: none;
+  }
+  .inspector-resize-handle {
+    display: none;
   }
   .inspector h2 {
     margin-bottom: 14px;
@@ -5985,12 +6023,13 @@ h1 span {
 
 /* Editor settings are task-oriented, with one independently scrolling panel. */
 #editor-inspector {
+  --inspector-base-width: 280px;
   padding: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   min-height: 0;
-  width: 280px;
+  width: calc(var(--inspector-base-width) * var(--inspector-scale, 1.15));
 }
 .editor-inspector-heading {
   display: flex;
@@ -6280,7 +6319,7 @@ h1 span {
 }
 @media (max-width: 1150px) and (min-width: 761px) {
   #editor-inspector {
-    width: 252px;
+    --inspector-base-width: 252px;
   }
   .editor-inspector-heading,
   .inspector-scroll {

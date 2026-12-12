@@ -42,6 +42,12 @@ import type { Arrange } from "./objectEditing";
 import type { MatchSize } from "./structuredEditing";
 import { TableInsert, TableControls } from "./TableTools";
 import { useContext, useEffect, useRef, useState } from "react";
+import {
+  clampInspectorScale,
+  DEFAULT_INSPECTOR_SCALE,
+  MAX_INSPECTOR_SCALE,
+  MIN_INSPECTOR_SCALE,
+} from "./workspacePreferences";
 import type { ReactNode } from "react";
 import {
   NotebookPen,
@@ -170,6 +176,8 @@ interface EditorProps {
   onToggleRailNumbers: () => void;
   onRailScale: (scale: number) => void;
   inspectorCollapsed: boolean;
+  inspectorScale: number;
+  onInspectorScale: (scale: number) => void;
   onToggleRail: () => void;
   onToggleInspector: () => void;
 }
@@ -233,6 +241,8 @@ export function Editor({
   onToggleRailNumbers,
   onRailScale,
   inspectorCollapsed,
+  inspectorScale,
+  onInspectorScale,
   onToggleRail,
   onToggleInspector,
 }: EditorProps) {
@@ -243,6 +253,28 @@ export function Editor({
   const [formSaving, setFormSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [separatingWorksheet, setSeparatingWorksheet] = useState(false);
+  const [inspectorDraft, setInspectorDraft] = useState<number>();
+  const inspectorResize = useRef<{
+    id: number;
+    x: number;
+    scale: number;
+    baseWidth: number;
+    next: number;
+  }>(undefined);
+  const inspectorRef = useRef<HTMLElement>(null);
+  const displayedInspectorScale = inspectorDraft ?? inspectorScale;
+  function finishInspectorResize(
+    event: React.PointerEvent<HTMLDivElement>,
+    cancel = false,
+  ) {
+    const drag = inspectorResize.current;
+    if (!drag || event.pointerId !== drag.id) return;
+    inspectorResize.current = undefined;
+    setInspectorDraft(undefined);
+    if (!cancel) onInspectorScale(drag.next);
+    if (event.currentTarget.hasPointerCapture(event.pointerId))
+      event.currentTarget.releasePointerCapture(event.pointerId);
+  }
   async function separateCurrentWorksheet(element: Element) {
     if (!element.worksheet || separatingWorksheet) return;
     setSeparatingWorksheet(true);
@@ -1131,7 +1163,76 @@ export function Editor({
             {panelToggle("inspector")}
           </aside>
         ) : (
-          <aside className="inspector" id="editor-inspector">
+          <aside
+            className="inspector"
+            id="editor-inspector"
+            ref={inspectorRef}
+            style={
+              {
+                "--inspector-scale": displayedInspectorScale / 100,
+              } as React.CSSProperties
+            }
+            data-resizing={inspectorDraft !== undefined}
+          >
+            <div
+              className="inspector-resize-handle"
+              role="separator"
+              tabIndex={0}
+              aria-label="設定バーの幅"
+              aria-orientation="vertical"
+              aria-controls="editor-inspector"
+              aria-valuemin={MIN_INSPECTOR_SCALE}
+              aria-valuemax={MAX_INSPECTOR_SCALE}
+              aria-valuenow={displayedInspectorScale}
+              aria-valuetext={`${displayedInspectorScale}%`}
+              title={`幅 ${displayedInspectorScale}%：ドラッグで変更・ダブルクリックで${DEFAULT_INSPECTOR_SCALE}%に戻す`}
+              onPointerDown={(event) => {
+                if (!event.isPrimary || event.button !== 0) return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.currentTarget.focus({ preventScroll: true });
+                inspectorResize.current = {
+                  id: event.pointerId,
+                  x: event.clientX,
+                  scale: inspectorScale,
+                  baseWidth:
+                    inspectorRef.current!.getBoundingClientRect().width /
+                    (inspectorScale / 100),
+                  next: inspectorScale,
+                };
+                setInspectorDraft(inspectorScale);
+                event.currentTarget.setPointerCapture(event.pointerId);
+              }}
+              onPointerMove={(event) => {
+                const drag = inspectorResize.current;
+                if (!drag || event.pointerId !== drag.id) return;
+                drag.next = clampInspectorScale(
+                  drag.scale +
+                    ((drag.x - event.clientX) / drag.baseWidth) * 100,
+                );
+                setInspectorDraft(drag.next);
+              }}
+              onPointerUp={finishInspectorResize}
+              onPointerCancel={(event) => finishInspectorResize(event, true)}
+              onLostPointerCapture={(event) => finishInspectorResize(event)}
+              onDoubleClick={() => onInspectorScale(DEFAULT_INSPECTOR_SCALE)}
+              onKeyDown={(event) => {
+                const next =
+                  event.key === "ArrowLeft"
+                    ? displayedInspectorScale + 5
+                    : event.key === "ArrowRight"
+                      ? displayedInspectorScale - 5
+                      : event.key === "Home"
+                        ? MIN_INSPECTOR_SCALE
+                        : event.key === "End"
+                          ? MAX_INSPECTOR_SCALE
+                          : undefined;
+                if (next === undefined) return;
+                event.preventDefault();
+                event.stopPropagation();
+                onInspectorScale(clampInspectorScale(next));
+              }}
+            />
             <div className="inspector-prelude">
               {editable && element?.responseField && (
                 <ResponseFieldAppearance
