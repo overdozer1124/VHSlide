@@ -179,6 +179,66 @@ const POSTER_PATTERN = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
 
 const EMBED_ERROR = "埋め込むアプリのURLが正しくありません。";
 
+const YOUTUBE_HOSTS = new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "music.youtube.com",
+  "youtu.be",
+  "www.youtu.be",
+  "youtube-nocookie.com",
+  "www.youtube-nocookie.com",
+]);
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+
+function youtubeStartSeconds(url: URL): number | undefined {
+  const raw = url.searchParams.get("start") ?? url.searchParams.get("t");
+  if (!raw) return undefined;
+  if (/^\d+$/.test(raw)) return Number(raw) || undefined;
+  const m = raw.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/);
+  if (!m || (!m[1] && !m[2] && !m[3])) return undefined;
+  return (
+    Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) ||
+    undefined
+  );
+}
+
+/**
+ * YouTube の視聴ページ・共有リンクは、他のサイトの枠の中への表示を
+ * YouTube 側が拒否するため（「接続が拒否されました」になる）、
+ * 埋め込み専用の URL へ変換して返す。埋め込み専用URLと対象外の
+ * URLはそのまま返す。開始位置（t / start）だけは引き継ぐ。
+ */
+export function toEmbeddableUrl(url: URL): string {
+  const host = url.hostname.toLowerCase();
+  if (!YOUTUBE_HOSTS.has(host)) return url.toString();
+  if (url.pathname.startsWith("/embed/")) return url.toString();
+  let id: string | null = null;
+  if (host === "youtu.be" || host === "www.youtu.be") {
+    id = url.pathname.split("/").filter(Boolean)[0] ?? null;
+  } else if (url.pathname === "/watch") {
+    id = url.searchParams.get("v");
+  } else {
+    const m = url.pathname.match(/^\/(?:shorts|live)\/([^/]+)/);
+    if (m) id = m[1];
+  }
+  if (!id || !YOUTUBE_ID.test(id)) return url.toString();
+  const start = youtubeStartSeconds(url);
+  return (
+    `https://www.youtube.com/embed/${id}` +
+    (start ? `?start=${start}` : "")
+  );
+}
+
+/** 保存済みのURLを表示用に直す（変換できなければ元の文字列を返す）。 */
+export function embedDisplayUrl(raw: string): string {
+  try {
+    return toEmbeddableUrl(new URL(raw));
+  } catch {
+    return raw;
+  }
+}
+
 /** http/https のURLだけを許可し、正規化して返す。 */
 export function normalizeEmbedUrl(raw: string): string {
   const text = typeof raw === "string" ? raw.trim() : "";
@@ -191,7 +251,7 @@ export function normalizeEmbedUrl(raw: string): string {
   }
   if (url.protocol !== "https:" && url.protocol !== "http:")
     throw new Error(EMBED_ERROR);
-  return url.toString();
+  return toEmbeddableUrl(url);
 }
 
 export function parseEmbedBinding(value: unknown): EmbedBinding {

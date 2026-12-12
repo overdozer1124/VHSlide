@@ -31,6 +31,45 @@ describe("normalizeEmbedUrl", () => {
     ])
       expect(() => normalizeEmbedUrl(bad)).toThrow();
   });
+
+  it("converts YouTube watch/share/shorts links to the embed form", () => {
+    expect(
+      normalizeEmbedUrl("https://www.youtube.com/watch?v=RnaRqQIMjf4"),
+    ).toBe("https://www.youtube.com/embed/RnaRqQIMjf4");
+    expect(
+      normalizeEmbedUrl("https://youtu.be/RnaRqQIMjf4?si=tmKrAzSizU8ZfSjS"),
+    ).toBe("https://www.youtube.com/embed/RnaRqQIMjf4");
+    expect(normalizeEmbedUrl("https://www.youtube.com/shorts/RnaRqQIMjf4")).toBe(
+      "https://www.youtube.com/embed/RnaRqQIMjf4",
+    );
+    expect(normalizeEmbedUrl("https://m.youtube.com/watch?v=RnaRqQIMjf4")).toBe(
+      "https://www.youtube.com/embed/RnaRqQIMjf4",
+    );
+  });
+
+  it("carries the YouTube start position over as start seconds", () => {
+    expect(normalizeEmbedUrl("https://youtu.be/RnaRqQIMjf4?t=1m30s")).toBe(
+      "https://www.youtube.com/embed/RnaRqQIMjf4?start=90",
+    );
+    expect(
+      normalizeEmbedUrl("https://www.youtube.com/watch?v=RnaRqQIMjf4&t=45"),
+    ).toBe("https://www.youtube.com/embed/RnaRqQIMjf4?start=45");
+  });
+
+  it("leaves embed URLs, other sites and unknown YouTube paths untouched", () => {
+    expect(
+      normalizeEmbedUrl("https://www.youtube.com/embed/RnaRqQIMjf4?rel=0"),
+    ).toBe("https://www.youtube.com/embed/RnaRqQIMjf4?rel=0");
+    expect(normalizeEmbedUrl("https://www.youtube.com/@somechannel")).toBe(
+      "https://www.youtube.com/@somechannel",
+    );
+    expect(normalizeEmbedUrl("https://youtu.be/too-short")).toBe(
+      "https://youtu.be/too-short",
+    );
+    expect(normalizeEmbedUrl("https://vimeo.com/123456789")).toBe(
+      "https://vimeo.com/123456789",
+    );
+  });
 });
 
 describe("parseEmbedBinding", () => {
