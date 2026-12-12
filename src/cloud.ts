@@ -1,4 +1,5 @@
 import { idleFollow, isPublicFollowState } from "./hostFollow";
+import { saveLocalDeckCopy } from "./localDeckCache";
 import type {
   PublicFollowState,
   FollowTarget,
@@ -1200,14 +1201,13 @@ export class CloudWorkspace {
         }
         finalDeck = rewriteImageSources(finalDeck, uploaded).deck;
       }
-      try {
-        localStorage.setItem(
-          `vhslide-cloud-deck:${result.id}`,
-          JSON.stringify(finalDeck),
-        );
-      } catch {
-        /* The document still lives on the server. */
-      }
+      // The document still lives on the server even if the local copy
+      // cannot be kept; saveLocalDeckCopy makes room by clearing other
+      // decks' cached copies before giving up.
+      saveLocalDeckCopy(
+        `vhslide-cloud-deck:${result.id}`,
+        JSON.stringify(finalDeck),
+      );
       await this.open(result.id);
       if (finalDeck !== portable && this.doc)
         this.apply(readSharedDeck(this.doc), finalDeck);
