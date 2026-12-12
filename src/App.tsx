@@ -135,6 +135,7 @@ import {
   studentDeck,
 } from "./hiddenSlides";
 import { saveLocalVersion } from "./localHistory";
+import { saveLocalDeckCopy } from "./localDeckCache";
 import { CloudRecoveryNotice } from "./CloudRecoveryNotice";
 import { useEffect, useRef, useState, useMemo, lazy, Suspense } from "react";
 import { flushSync } from "react-dom";
@@ -1706,16 +1707,17 @@ export default function App() {
       setSaveStatus("自動保存を保留中");
       return;
     }
-    try {
-      localStorage.setItem(
+    if (
+      saveLocalDeckCopy(
         cloud.active ? `vhslide-cloud-deck:${cloud.active.id}` : KEY,
         JSON.stringify(workbook),
-      );
+      )
+    ) {
       setSaveStatus("この端末に保存済み（自動保存）");
-    } catch {
+    } else {
       setSaveStatus("端末の保存容量が不足");
       setNotice(
-        "自動保存できません。画像を減らすか、JSONファイルを保存してください。",
+        "この端末への自動保存ができませんでした。端末の保存容量が不足しています。念のため、ファイルメニューからJSONファイルに保存してください。",
       );
     }
   }, [workbook, protectSaved]);
