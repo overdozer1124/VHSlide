@@ -5,12 +5,21 @@ export const MIN_RAIL_SCALE = 80;
 export const MAX_RAIL_SCALE = 150;
 export const clampRailScale = (value: number) =>
   Math.max(MIN_RAIL_SCALE, Math.min(MAX_RAIL_SCALE, Math.round(value)));
+export const MIN_INSPECTOR_SCALE = 80;
+export const MAX_INSPECTOR_SCALE = 200;
+export const DEFAULT_INSPECTOR_SCALE = 115;
+export const clampInspectorScale = (value: number) =>
+  Math.max(
+    MIN_INSPECTOR_SCALE,
+    Math.min(MAX_INSPECTOR_SCALE, Math.round(value)),
+  );
 const KEY = "vhslide-workspace-preferences-v1";
 type Preferences = {
   zoomSteps: number[];
   railCollapsed: boolean;
   inspectorCollapsed: boolean;
   railScale: number;
+  inspectorScale: number;
   railNumbers: boolean;
 };
 export function parseZoomSteps(text: string): number[] {
@@ -41,6 +50,7 @@ function initial(): Preferences {
     railCollapsed: false,
     inspectorCollapsed: false,
     railScale: 100,
+    inspectorScale: DEFAULT_INSPECTOR_SCALE,
     railNumbers: false,
   };
   try {
@@ -61,6 +71,11 @@ function initial(): Preferences {
         Number.isFinite(stored.railScale)
           ? clampRailScale(stored.railScale)
           : 100,
+      inspectorScale:
+        typeof stored.inspectorScale === "number" &&
+        Number.isFinite(stored.inspectorScale)
+          ? clampInspectorScale(stored.inspectorScale)
+          : DEFAULT_INSPECTOR_SCALE,
     };
   } catch {
     return fallback;

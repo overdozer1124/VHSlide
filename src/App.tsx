@@ -4811,6 +4811,10 @@ export default function App() {
               setPreferences((previous) => ({ ...previous, railScale }))
             }
             inspectorCollapsed={preferences.inspectorCollapsed}
+            inspectorScale={preferences.inspectorScale}
+            onInspectorScale={(inspectorScale) =>
+              setPreferences((previous) => ({ ...previous, inspectorScale }))
+            }
             onToggleRail={() =>
               setPreferences((previous) => ({
                 ...previous,
