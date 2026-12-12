@@ -54,6 +54,16 @@ import { SurveyPanel } from "./SurveyPanel";
 import { insertSurveyResults } from "./surveySlides";
 import { importPptx, dataUrlToFile } from "./pptx";
 import { importPdf } from "./pdfImport";
+import { LessonImportDialog } from "./LessonImportDialog";
+import type { LessonImportState } from "./LessonImportDialog";
+import {
+  LESSONSPEC_FORMAT,
+  LessonSpecError,
+  importSpecText,
+  importSpecValue,
+  readLessonPackage,
+  validateSpec,
+} from "./lessonEngine";
 import { axisIndex } from "./axes";
 import { ImportRowChoiceDialog } from "./ImportRowChoiceDialog";
 import { prepareImportedForms } from "./importForms";
@@ -484,6 +494,9 @@ export default function App() {
   const [objectTrail, setObjectTrail] = useState<{ slideId: string }[]>([]);
   const [notice, setNotice] = useState(boot.error ?? "");
   const [noticeLibrary, setNoticeLibrary] = useState(false);
+  const [lessonImport, setLessonImport] = useState<LessonImportState | null>(
+    null,
+  );
   const [cloudInitialTab, setCloudInitialTab] = useState<
     "library" | undefined
   >();
@@ -2208,6 +2221,67 @@ export default function App() {
       );
     }
   }
+  /** Shared tail of every "open a deck built from a file" path:
+   * guards against the workbook changing mid-load, then swaps the
+   * opened deck in as a local (detached) workbook. */
+  async function finishOpenDeck(
+    next: Deck,
+    epoch: number,
+    kindLabel: string,
+    extraNote = "",
+  ) {
+    serializeDeck(next);
+    const previous = latestWorkbook.current,
+      source = cloud.active?.id,
+      doc = cloud.doc;
+    if (source) await cloud.prepareBackup();
+    else await saveLocalVersion(previous, "ファイルを開く前");
+    if (
+      epoch !== fileOpenEpoch.current ||
+      previous !== latestWorkbook.current ||
+      source !== cloud.active?.id ||
+      doc !== cloud.doc
+    )
+      throw new Error(
+        "読み込み中に作品が変わりました。もう一度ファイルを開いてください。",
+      );
+    setViewFilters({});
+    setFitRequest(undefined);
+    setDeferredFit(undefined);
+    setPdfResume(undefined);
+    setMapReturnScroll(undefined);
+    if (source) {
+      cloud.detach();
+      setPast([]);
+      setFuture([]);
+      latestDeck.current = next;
+      setWorkbook(next);
+    } else if (!commitWorkbook(next, previous, true)) return;
+    setProtectSaved(false);
+    setActiveId(next.slides[0].id);
+    setView("map");
+    setMoving(undefined);
+    const opened = source
+      ? `${kindLabel}を端末の作品として開きました。元のクラウド作品は作品一覧から開けます。`
+      : "ファイルを開きました。前の作品へは「もとに戻す」で戻れます。";
+    notify(extraNote ? `${opened} ${extraNote}` : opened);
+    setNoticeLibrary(!!source);
+  }
+
+  async function openLessonDeck(next: Deck) {
+    const epoch = ++fileOpenEpoch.current;
+    try {
+      await finishOpenDeck(
+        next,
+        epoch,
+        "教材スペック",
+        "スペックから組み立て直しました。クラウドに保存すると作品として登録されます。",
+      );
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "読み込めませんでした。");
+    }
+  }
+
   async function openFile(file?: File) {
     if (!file) return;
     const epoch = ++fileOpenEpoch.current;
@@ -2217,51 +2291,118 @@ export default function App() {
           `ファイルは${MAX_FILE_BYTES / 1_000_000}MBまでです。`,
         );
       const isPptx = /\.pptx$/i.test(file.name);
-      const next = isPptx
-        ? await importPptx(file)
-        : parseDeck(await file.text());
-      serializeDeck(next);
-      const previous = latestWorkbook.current,
-        source = cloud.active?.id,
-        doc = cloud.doc;
-      if (source) await cloud.prepareBackup();
-      else await saveLocalVersion(previous, "ファイルを開く前");
-      if (
-        epoch !== fileOpenEpoch.current ||
-        previous !== latestWorkbook.current ||
-        source !== cloud.active?.id ||
-        doc !== cloud.doc
-      )
-        throw new Error(
-          "読み込み中に作品が変わりました。もう一度ファイルを開いてください。",
+      if (isPptx) {
+        await finishOpenDeck(
+          await importPptx(file),
+          epoch,
+          "PPTX",
+          "PPTXの文字・画像・基本図形を取り込みました。テーマ・グループ・表・グラフ・アニメーションなどは再現されない場合があります。",
         );
-      setViewFilters({});
-      setFitRequest(undefined);
-      setDeferredFit(undefined);
-      setPdfResume(undefined);
-      setMapReturnScroll(undefined);
-      if (source) {
-        cloud.detach();
-        setPast([]);
-        setFuture([]);
-        latestDeck.current = next;
-        setWorkbook(next);
-      } else if (!commitWorkbook(next, previous, true)) return;
-      setProtectSaved(false);
-      setActiveId(next.slides[0].id);
-      setView("map");
-      setMoving(undefined);
-      const opened = source
-        ? `${isPptx ? "PPTX" : "JSON"}を端末の作品として開きました。元のクラウド作品は作品一覧から開けます。`
-        : "ファイルを開きました。前の作品へは「もとに戻す」で戻れます。";
-      notify(
-        isPptx
-          ? `${opened} PPTXの文字・画像・基本図形を取り込みました。テーマ・グループ・表・グラフ・アニメーションなどは再現されない場合があります。`
-          : opened,
-      );
-
-      setNoticeLibrary(!!source);
+        return;
+      }
+      const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+      const isZip =
+        /\.zip$/i.test(file.name) ||
+        (head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04);
+      if (isZip) {
+        // A lesson package: verify the manifest, then rebuild from
+        // the spec inside. A delivered deck JSON is never trusted.
+        const pkg = await readLessonPackage(
+          new Uint8Array(await file.arrayBuffer()),
+        );
+        const result = importSpecValue(
+          pkg.spec,
+          new Map(
+            [...pkg.assets].map(([name, bytes]) => [name, { bytes }]),
+          ),
+          { missingImageIsError: true },
+        );
+        if (result.report.frames.length) {
+          setLessonImport({
+            mode: "review",
+            deck: result.deck,
+            frames: result.report.frames,
+            warnings: result.warnings,
+          });
+          return;
+        }
+        await finishOpenDeck(
+          result.deck,
+          epoch,
+          "教材パッケージ",
+          "スペックから組み立て直しました。クラウドに保存すると作品として登録されます。",
+        );
+        return;
+      }
+      const text = await file.text();
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        parsed = undefined;
+      }
+      const record =
+        parsed && typeof parsed === "object" && !Array.isArray(parsed)
+          ? (parsed as Record<string, unknown>)
+          : undefined;
+      const looksLikeSpec =
+        record &&
+        (record.format === LESSONSPEC_FORMAT ||
+          (record.worksheet !== undefined && Array.isArray(record.slides)));
+      if (looksLikeSpec) {
+        const result = importSpecText(text);
+        if (result.report.frames.length) {
+          setLessonImport({
+            mode: "review",
+            deck: result.deck,
+            frames: result.report.frames,
+            warnings: result.warnings,
+          });
+          return;
+        }
+        await finishOpenDeck(
+          result.deck,
+          epoch,
+          "教材スペック",
+          "スペックから組み立て直しました。クラウドに保存すると作品として登録されます。",
+        );
+        return;
+      }
+      try {
+        await finishOpenDeck(parseDeck(text), epoch, "JSON");
+      } catch (error) {
+        // A JSON file that is not a deck but looks lesson-shaped
+        // (e.g. another AI's plan format) gets the spec error view
+        // with a copyable fix request instead of a generic failure.
+        const lessonish =
+          record &&
+          (record.lessons !== undefined ||
+            record.worksheet !== undefined ||
+            record.format !== undefined);
+        if (lessonish) {
+          const { errors } = validateSpec(record);
+          setLessonImport({
+            mode: "errors",
+            errors: errors.length
+              ? errors
+              : [
+                  {
+                    code: "NOT_LESSONSPEC",
+                    path: "",
+                    message:
+                      "LessonSpecの形になっていません。先頭に format と specVersion の目印が必要です。",
+                  },
+                ],
+          });
+          return;
+        }
+        throw error;
+      }
     } catch (error) {
+      if (error instanceof LessonSpecError) {
+        setLessonImport({ mode: "errors", errors: error.errors });
+        return;
+      }
       notify(error instanceof Error ? error.message : "読み込めませんでした。");
     }
   }
@@ -3733,7 +3874,7 @@ export default function App() {
         <input
           ref={jsonRef}
           type="file"
-          accept=".json,.pptx,application/json,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+          accept=".json,.pptx,.zip,application/json,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/zip"
           hidden
           onChange={(e) => {
             void openFile(e.target.files?.[0]);
@@ -3846,6 +3987,12 @@ export default function App() {
                         {
                           label: "開く",
                           action: () => jsonRef.current?.click(),
+                        },
+                        {
+                          label: "教材スペックから作る",
+                          detail:
+                            "AIが作ったLessonSpec（貼り付け）を取り込み、教材に組み立て直す",
+                          action: () => setLessonImport({ mode: "paste" }),
                         },
                         {
                           label: cloud.isHost
@@ -5244,6 +5391,16 @@ export default function App() {
         >
           <ReleaseHistory onClose={closeUpdates} />
         </Suspense>
+      )}
+      {lessonImport && (
+        <LessonImportDialog
+          state={lessonImport}
+          onClose={() => setLessonImport(null)}
+          onOpen={(deck) => {
+            setLessonImport(null);
+            void openLessonDeck(deck);
+          }}
+        />
       )}
       {deckSizeOpen && (
         <DeckSizeDialog deck={workbook} close={() => setDeckSizeOpen(false)} />
