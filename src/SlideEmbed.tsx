@@ -36,6 +36,7 @@ import { EmbedShareGallery, useEmbedShared } from "./EmbedShareGallery";
 export function SlideEmbed({
   element,
   interactive = false,
+  shielded = false,
   onMoveStart,
   onPoster,
   onDeclared,
@@ -43,6 +44,12 @@ export function SlideEmbed({
 }: {
   element: Element;
   interactive?: boolean;
+  /**
+   * 発表画面でキー操作をスライド側に戻しているとき。アプリの上に
+   * 透明な覆いをかけ、クリック・キー入力がアプリへ届かないように
+   * する（アプリの状態はそのまま保たれる）。
+   */
+  shielded?: boolean;
   /** 先生が生徒の状態を見るだけで開くとき（授業コンソール）。 */
   review?: EmbedReview;
   onMoveStart?: (event: PointerEvent<HTMLElement>) => void;
@@ -193,6 +200,9 @@ export function SlideEmbed({
         <span className="slide-embed-saved" role="status">
           アプリの結果を回答欄に保存しました
         </span>
+      )}
+      {shielded && (
+        <div className="slide-embed-shield is-key-shield" aria-hidden="true" />
       )}
       {shared && (
         <button

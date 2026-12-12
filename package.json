@@ -1,7 +1,7 @@
 {
   "name": "vhslide",
   "private": true,
-  "version": "0.199.2",
+  "version": "0.200.0",
   "type": "module",
   "engines": {
     "node": "24.x"

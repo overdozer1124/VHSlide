@@ -17,12 +17,12 @@ async function signIn(page: Page, name: string) {
   ).toBe(200);
 }
 
-// A plain framed app (no bridge): a counter button. In presentation
-// the app is directly operable (owner's decision, 0.199.1): no shield
-// and no "operate" button — a click on the app reaches the app at
-// once. The trade-off is accepted: while the app holds keyboard
-// focus, arrow keys and Escape go to the app; slide movement then
-// uses the on-screen buttons.
+// A plain framed app (no bridge): a counter button. Presentation
+// starts in "keys to app" mode (0.199.1: directly operable, no
+// operate button). Slides with an embed show a persistent toggle
+// (0.200.0): switching to "keys to slide" shields the app so arrow
+// keys and Escape reach the presentation again. Slides without an
+// embed never show the toggle.
 const framedApp = `<!doctype html><html><head><meta charset="utf-8">
 <style>body{margin:0;font-family:sans-serif}h1{background:#2f6a45;color:#ffffff;padding:24px;margin:0}p{padding:16px;font-size:20px;color:#263d39}</style>
 </head><body><h1>テストアプリ</h1>
@@ -30,7 +30,7 @@ const framedApp = `<!doctype html><html><head><meta charset="utf-8">
 <script>document.getElementById("inc").addEventListener("click",()=>{var c=document.getElementById("count");c.textContent=String(Number(c.textContent)+1);});</script>
 </body></html>`;
 
-test("presentation leaves the embedded app directly operable", async ({
+test("presentation toggles key target on embed slides only", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -63,7 +63,7 @@ test("presentation leaves the embedded app directly operable", async ({
   const second = { ...blank(1, 0), title: "次のページ", elements: [] };
   const created = await page.request.post("/api/decks", {
     headers,
-    data: { version: 1, title: "発表アプリ直接操作の検証", slides: [first, second] },
+    data: { version: 1, title: "発表キートグルの検証", slides: [first, second] },
   });
   expect(created.status()).toBe(201);
   const { id } = await created.json();
@@ -78,17 +78,51 @@ test("presentation leaves the embedded app directly operable", async ({
     "アプリのページ",
   );
   const embed = present.locator(".slide-embed");
-  // No shield, no operate/end buttons in presentation.
-  await expect(embed.locator(".slide-embed-shield")).toHaveCount(0);
-  await expect(
-    embed.getByRole("button", { name: "アプリを操作する" }),
-  ).toHaveCount(0);
+  const toggle = present.locator(".present-key-toggle");
   const frame = page.frameLocator(".present-mode .slide-embed iframe");
   await expect(frame.locator("#count")).toHaveText("0");
 
-  // The app receives clicks directly, without any mode switch.
+  // Default: keys go to the app; the app is directly operable and
+  // there is no "operate" button (0.199.1 behavior is preserved).
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toContainText("キー：アプリ");
+  await expect(
+    embed.getByRole("button", { name: "アプリを操作する" }),
+  ).toHaveCount(0);
+  await expect(embed.locator(".slide-embed-shield")).toHaveCount(0);
   await frame.getByRole("button", { name: "増やす" }).click();
   await expect(frame.locator("#count")).toHaveText("1");
+
+  // Switch to slide keys: the app is shielded, clicks no longer reach
+  // it, and the arrow keys navigate again.
+  await toggle.click();
+  await expect(toggle).toContainText("キー：スライド");
+  const shield = embed.locator(".slide-embed-shield.is-key-shield");
+  await expect(shield).toBeVisible();
+  await shield.click();
+  await expect(frame.locator("#count")).toHaveText("1");
+  await page.keyboard.press("ArrowRight");
+  await expect(present.locator(".present-caption")).toContainText(
+    "次のページ",
+  );
+
+  // A slide without an embed never shows the toggle.
+  await expect(present.locator(".present-key-toggle")).toHaveCount(0);
+
+  // The chosen mode persists across slides.
+  await page.keyboard.press("ArrowLeft");
+  await expect(present.locator(".present-caption")).toContainText(
+    "アプリのページ",
+  );
+  await expect(toggle).toContainText("キー：スライド");
+  await expect(shield).toBeVisible();
+
+  // Switch back: the app is operable again. (The embed reloads when
+  // its slide is revisited, so the counter starts from 0 again.)
+  await toggle.click();
+  await expect(toggle).toContainText("キー：アプリ");
+  await expect(embed.locator(".slide-embed-shield")).toHaveCount(0);
+  await expect(frame.locator("#count")).toHaveText("0");
   await frame.getByRole("button", { name: "増やす" }).click();
-  await expect(frame.locator("#count")).toHaveText("2");
+  await expect(frame.locator("#count")).toHaveText("1");
 });

@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Keyboard,
   Maximize,
   NotebookPen,
   X,
@@ -58,6 +59,20 @@ export function PresentationView({
     touch = useRef<{ x: number; y: number } | null>(null);
   const zoom = useFitCanvas(presentRef, 0, 0);
   const [controlsVisible, setControlsVisible] = useState(true);
+  // 埋め込みのあるスライドでのキー操作の届け先。true=アプリ（開いた
+  // 直後の状態で、そのまま操作できる）、false=スライド（アプリに覆い
+  // をかけ、矢印キー・Escを発表側に戻す）。発表の間は維持される。
+  const [keyToApp, setKeyToApp] = useState(true);
+  const hasEmbed = slide.elements.some((e) => !!e.embed);
+  const toggleKeyTarget = () => {
+    if (keyToApp) {
+      // スライド操作へ戻すときは、アプリが持っているキーボードの
+      // 受け手を明示的に外す（覆いだけでは受け手は戻らない）。
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.tagName === "IFRAME") active.blur();
+    }
+    setKeyToApp(!keyToApp);
+  };
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const nearEdge = useRef(false);
   const currentCell = useRef<HTMLSpanElement>(null);
@@ -230,6 +245,7 @@ export function PresentationView({
       <div className={`present-slide enter-${direction}`} key={slide.id}>
         <Canvas
           surveyInteractive
+          embedShielded={hasEmbed && !keyToApp}
           slide={slide}
           zoom={zoom}
           onOpenLink={onOpenLink}
@@ -308,6 +324,22 @@ export function PresentationView({
           </div>
         </div>
       </div>
+      {hasEmbed && (
+        <button
+          type="button"
+          className="present-key-toggle"
+          aria-pressed={!keyToApp}
+          onClick={toggleKeyTarget}
+          title={
+            keyToApp
+              ? "キー操作はアプリに届いています。押すとスライド操作に戻ります"
+              : "キー操作はスライドに届いています。押すとアプリを操作できます"
+          }
+        >
+          <Keyboard size={16} aria-hidden="true" />
+          キー：{keyToApp ? "アプリ" : "スライド"}
+        </button>
+      )}
       {pendingLink && (
         <div
           className="present-link-prompt"
