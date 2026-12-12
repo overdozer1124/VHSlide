@@ -7,6 +7,7 @@ import {
 import { AppWindow, MousePointer2, Move, Users } from "lucide-react";
 import type { Element } from "./model";
 import {
+  embedDisplayUrl,
   embedHostName,
   isEmbedPoster,
   type EmbedOutputDecl,
@@ -65,6 +66,8 @@ export function SlideEmbed({
   const asksRef = useRef(0);
   const asksUrlRef = useRef("");
   const url = element.embed?.url ?? "";
+  // 保存済みの共有リンク等も表示時に埋め込み可能な形へ直す（YouTube）。
+  const frameUrl = embedDisplayUrl(url);
   const poster = element.embed?.poster;
   const host = embedHostName(url) || "Webアプリ";
   // Apps uploaded to VHSlide itself are served from /api/pub/apps
@@ -189,10 +192,11 @@ export function SlideEmbed({
     >
       <iframe
         ref={iframeRef}
-        src={url}
+        src={frameUrl}
         title={`埋め込みアプリ（${host}）`}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-pointer-lock"
         allow="autoplay; fullscreen; camera; microphone; encrypted-media; picture-in-picture"
+        referrerPolicy="strict-origin-when-cross-origin"
         loading="lazy"
         onLoad={() => setLoaded(true)}
       />
