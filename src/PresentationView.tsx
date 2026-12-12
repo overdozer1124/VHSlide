@@ -230,7 +230,6 @@ export function PresentationView({
       <div className={`present-slide enter-${direction}`} key={slide.id}>
         <Canvas
           surveyInteractive
-          embedGuard
           slide={slide}
           zoom={zoom}
           onOpenLink={onOpenLink}
