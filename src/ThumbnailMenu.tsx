@@ -171,7 +171,7 @@ export function ThumbnailMenu({
             (!page && menu.cell !== undefined
               ? `${menu.cell.y + 1}.${menu.cell.x + 1} · 空のマス`
               : column !== undefined
-                ? `${column + 1}列目・空のマス`
+                ? `${column + 1}列目`
                 : "ページの操作"))
           : `${menu.row + 1}段目 · ${count}ページ`}
       </div>
