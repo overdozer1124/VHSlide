@@ -453,6 +453,38 @@ export function Editor({
   const [multiMode, setMultiMode] = useState(false);
   useEffect(() => setMultiMode(false), [slide.id]);
   const [gestureEpoch, setGestureEpoch] = useState(0);
+  // 開いたスライドは裏で生かし続け、別のページへ移って戻っても
+  // 埋め込みアプリの入力や作業の続きが残るようにする（最近開いた
+  // 8枚まで。古いものから破棄する）。全体マップへ戻ると破棄される。
+  const [visitedIds, setVisitedIds] = useState<string[]>(() => [slide.id]);
+  const lastVisitRef = useRef<Map<string, number>>(
+    new Map([[slide.id, Date.now()]]),
+  );
+  useEffect(() => {
+    lastVisitRef.current.set(slide.id, Date.now());
+    setVisitedIds((prev) => {
+      // 並び順は変えない。重ねた要素の DOM を動かすと、中のアプリが
+      // 読み込み直されて状態が消えてしまうため。
+      if (prev.includes(slide.id)) return prev;
+      const next = [...prev, slide.id];
+      if (next.length <= 8) return next;
+      const evict = next
+        .filter((id) => id !== slide.id)
+        .sort(
+          (a, b) =>
+            (lastVisitRef.current.get(a) ?? 0) -
+            (lastVisitRef.current.get(b) ?? 0),
+        )[0];
+      return next.filter((id) => id !== evict);
+    });
+  }, [slide.id]);
+  const visitedSlides = visitedIds
+    .map((id) =>
+      id === slide.id
+        ? slide
+        : navigationDeck.slides.find((s) => s.id === id),
+    )
+    .filter((s): s is Slide => !!s);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const focused = railCollapsed && inspectorCollapsed;
   const fitZoom = useFitCanvas(
@@ -1059,52 +1091,78 @@ export function Editor({
             onPinchStart={() => setGestureEpoch((epoch) => epoch + 1)}
             surface={workspaceRef}
           >
-            <Canvas
-              surveyInteractive
-              formDraft={
-                editable &&
-                cloud?.isHost &&
-                cloud.active?.id === formDraft?.deckId
-                  ? formDraft
-                  : undefined
-              }
-              onFormDraftChange={formSaving ? undefined : setFormDraft}
-              slide={slide}
-              zoom={zoom}
-              editable={editable}
-              selected={selected}
-              selectedIds={selectedIds}
-              selectMultiple={multiMode}
-              onSelect={setSelected}
-              onSelectMany={setSelectedMany}
-              selectedInkIndex={inkIndex}
-              onSelectInk={selectInk}
-              onOpenLink={onOpenLink}
-              onDragExitToMap={onDragExitToMap}
-              touchNavigation
-              gestureEpoch={gestureEpoch}
-              onTextController={setTextController}
-              onUndo={onUndo}
-              onRedo={onRedo}
-              cellSelection={cellSelection}
-              onCellSelection={setCellSelection}
-              cellRangeMode={cellRangeMode}
-              onCropModeChange={setImageCropping}
-              onChangeMany={(values) =>
-                updateSlide({
-                  elements: slide.elements.map(
-                    (e) => values.find((v) => v.id === e.id) ?? e,
-                  ),
-                })
-              }
-              onChange={(e) =>
-                updateSlide({
-                  elements: slide.elements.map((original) =>
-                    original.id === e.id ? e : original,
-                  ),
-                })
-              }
-            />
+            <div className="editor-slide-stack">
+              {visitedSlides.map((s) =>
+                s.id === slide.id ? (
+                  <div key={s.id} className="editor-slide-layer is-current">
+                    <Canvas
+                      surveyInteractive
+                      embedsActive
+                      formDraft={
+                        editable &&
+                        cloud?.isHost &&
+                        cloud.active?.id === formDraft?.deckId
+                          ? formDraft
+                          : undefined
+                      }
+                      onFormDraftChange={
+                        formSaving ? undefined : setFormDraft
+                      }
+                      slide={slide}
+                      zoom={zoom}
+                      editable={editable}
+                      selected={selected}
+                      selectedIds={selectedIds}
+                      selectMultiple={multiMode}
+                      onSelect={setSelected}
+                      onSelectMany={setSelectedMany}
+                      selectedInkIndex={inkIndex}
+                      onSelectInk={selectInk}
+                      onOpenLink={onOpenLink}
+                      onDragExitToMap={onDragExitToMap}
+                      touchNavigation
+                      gestureEpoch={gestureEpoch}
+                      onTextController={setTextController}
+                      onUndo={onUndo}
+                      onRedo={onRedo}
+                      cellSelection={cellSelection}
+                      onCellSelection={setCellSelection}
+                      cellRangeMode={cellRangeMode}
+                      onCropModeChange={setImageCropping}
+                      onChangeMany={(values) =>
+                        updateSlide({
+                          elements: slide.elements.map(
+                            (e) => values.find((v) => v.id === e.id) ?? e,
+                          ),
+                        })
+                      }
+                      onChange={(e) =>
+                        updateSlide({
+                          elements: slide.elements.map((original) =>
+                            original.id === e.id ? e : original,
+                          ),
+                        })
+                      }
+                    />
+                  </div>
+                ) : (
+                  <div
+                    key={s.id}
+                    className="editor-slide-layer"
+                    aria-hidden="true"
+                    inert
+                  >
+                    <Canvas
+                      surveyInteractive
+                      embedsActive={false}
+                      slide={s}
+                      zoom={zoom}
+                      onOpenLink={onOpenLink}
+                    />
+                  </div>
+                ),
+              )}
+            </div>
             {cloud && (
               <SlideComments
                 key={`${cloud.active?.id}:${slide.id}`}

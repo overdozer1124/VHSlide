@@ -22,7 +22,9 @@ async function signIn(page: Page, name: string) {
 // operate button). Slides with an embed show a persistent toggle
 // (0.200.0): switching to "keys to slide" shields the app so arrow
 // keys and Escape reach the presentation again. Slides without an
-// embed never show the toggle.
+// embed never show the toggle. Visited slides stay alive behind the
+// current one (0.201.0), so the app's state survives navigation in
+// both the presentation and the editor.
 const framedApp = `<!doctype html><html><head><meta charset="utf-8">
 <style>body{margin:0;font-family:sans-serif}h1{background:#2f6a45;color:#ffffff;padding:24px;margin:0}p{padding:16px;font-size:20px;color:#263d39}</style>
 </head><body><h1>テストアプリ</h1>
@@ -117,12 +119,74 @@ test("presentation toggles key target on embed slides only", async ({
   await expect(toggle).toContainText("キー：スライド");
   await expect(shield).toBeVisible();
 
-  // Switch back: the app is operable again. (The embed reloads when
-  // its slide is revisited, so the counter starts from 0 again.)
+  // Switch back: the app is operable again, and because visited
+  // slides stay alive (0.201.0), the counter kept its value.
   await toggle.click();
   await expect(toggle).toContainText("キー：アプリ");
   await expect(embed.locator(".slide-embed-shield")).toHaveCount(0);
+  await expect(frame.locator("#count")).toHaveText("1");
+  await frame.getByRole("button", { name: "増やす" }).click();
+  await expect(frame.locator("#count")).toHaveText("2");
+});
+
+test("editor keeps a visited slide's app state across page switches", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await signIn(page, "keephost");
+  await page.route("https://example.com/app", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: framedApp,
+    });
+  });
+  const first = {
+    ...blank(0, 0),
+    title: "アプリのページ",
+    elements: [
+      {
+        id: "embedel",
+        type: "shape",
+        shape: "rect",
+        x: 40,
+        y: 40,
+        w: 880,
+        h: 460,
+        fill: "#ffffff",
+        stroke: "#173d38",
+        embed: { url: "https://example.com/app" },
+      },
+    ],
+  };
+  const second = { ...blank(0, 1), title: "次のページ", elements: [] };
+  const created = await page.request.post("/api/decks", {
+    headers,
+    data: { version: 1, title: "編集キープの検証", slides: [first, second] },
+  });
+  expect(created.status()).toBe(201);
+  const { id } = await created.json();
+
+  await page.goto(`/?room=${id}`);
+  await page.locator(".slide-card").first().click();
+  const pager = page.locator(".editor-pager");
+  await expect(pager).toBeVisible();
+  const embed = pager.locator(".slide-embed");
+  await expect(embed).toBeVisible();
+  const frame = page.frameLocator(".editor-pager .slide-embed iframe");
   await expect(frame.locator("#count")).toHaveText("0");
+
+  // Operate the app in the editor and advance the counter.
+  await embed.getByRole("button", { name: "アプリを操作する" }).click();
   await frame.getByRole("button", { name: "増やす" }).click();
   await expect(frame.locator("#count")).toHaveText("1");
+
+  // Switch to the other page and back: the app kept its state.
+  await page.locator(".rail-trigger").nth(1).click();
+  await expect(page.locator(".canvas-page-position")).toContainText("2.1");
+  await page.locator(".rail-trigger").nth(0).click();
+  await expect(page.locator(".canvas-page-position")).toContainText("1.1");
+  await expect(frame.locator("#count")).toHaveText("1");
+  await frame.getByRole("button", { name: "増やす" }).click();
+  await expect(frame.locator("#count")).toHaveText("2");
 });

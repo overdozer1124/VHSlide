@@ -8,6 +8,16 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "0.201.0",
+    date: "2026-12-13",
+    retrospective: false,
+    title: "埋め込みアプリの入力が、スライドを移っても残るようにしました",
+    changes: [
+      "発表画面と編集画面で、開いたスライドのアプリを裏で生かし続けるようにしました。別のスライドへ移って戻っても、アプリへの入力や作業の続きがそのまま残ります（最近開いた8枚まで）。",
+      "YouTube動画は、スライドを離れると自動で一時停止します。戻ったときは、止まった位置から再生を再開できます。",
+    ],
+  },
+  {
     version: "0.200.0",
     date: "2026-12-13",
     retrospective: false,

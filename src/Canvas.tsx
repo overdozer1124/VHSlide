@@ -112,6 +112,7 @@ export function Canvas({
   slide,
   surveyInteractive = false,
   embedShielded = false,
+  embedsActive = true,
   selected,
   selectedIds,
   selectMultiple = false,
@@ -143,6 +144,12 @@ export function Canvas({
   surveyInteractive?: boolean;
   /** 発表画面：埋め込みアプリに覆いをかけ、キー操作を発表側に残す。 */
   embedShielded?: boolean;
+  /**
+   * このスライドが今見えているか。開いたスライドを裏で生かし続ける
+   * 画面（発表・編集）で、裏のスライドには false を渡し、動画を
+   * 一時停止させる。
+   */
+  embedsActive?: boolean;
   selected?: string;
   selectedIds?: string[];
   selectMultiple?: boolean;
@@ -1149,6 +1156,7 @@ export function Canvas({
                     element={e}
                     interactive={surveyInteractive}
                     shielded={embedShielded}
+                    active={embedsActive}
                     onMoveStart={
                       editable
                         ? (event) => start(event, e, false, false)

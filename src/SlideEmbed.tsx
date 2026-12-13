@@ -10,6 +10,7 @@ import {
   embedDisplayUrl,
   embedHostName,
   isEmbedPoster,
+  pauseEmbedCommand,
   type EmbedOutputDecl,
 } from "./embedBinding";
 import {
@@ -37,6 +38,7 @@ export function SlideEmbed({
   element,
   interactive = false,
   shielded = false,
+  active = true,
   onMoveStart,
   onPoster,
   onDeclared,
@@ -44,6 +46,13 @@ export function SlideEmbed({
 }: {
   element: Element;
   interactive?: boolean;
+  /**
+   * このスライドが今見えているかどうか。開いたスライドを裏で生かし
+   * 続ける画面（発表・編集）から渡される。裏へ回ったときに、動画へ
+   * 一時停止の指示を送る（YouTube・Vimeo のみ。手段のない埋め込みは
+   * そのまま再生が続く）。
+   */
+  active?: boolean;
   /**
    * 発表画面でキー操作をスライド側に戻しているとき。アプリの上に
    * 透明な覆いをかけ、クリック・キー入力がアプリへ届かないように
@@ -96,6 +105,20 @@ export function SlideEmbed({
     review,
     onDeclared,
   });
+
+  // 裏へ回ったら、止める手段のある動画は一時停止する（音が漏れない
+  // ように）。アプリ自体は生かし続けるので、戻れば続きから使える。
+  useEffect(() => {
+    if (active) return;
+    const command = pauseEmbedCommand(frameUrl);
+    const target = iframeRef.current?.contentWindow;
+    if (!command || !target) return;
+    try {
+      target.postMessage(command.message, command.origin);
+    } catch {
+      /* 届かなくても表示側の都合で止めない。 */
+    }
+  }, [active, frameUrl]);
 
   // 途中状態の生徒への一覧共有（0.188.0）：先生が共有中のアプリでは、
   // 回答者に「みんなの画面を見る」入口を出す。
