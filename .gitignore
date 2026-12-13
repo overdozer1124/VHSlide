@@ -13,3 +13,6 @@ data/
 !.env.example
 
 test-results-preview/
+
+# Packaged skill zip (made by .claude/skills/vhslide-lesson/package.sh)
+/vhslide-lesson.zip
