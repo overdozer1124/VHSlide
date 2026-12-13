@@ -659,4 +659,84 @@ describe("learning record: personal webbing (stage 4)", () => {
         ?.entries.some((e) => e.template === "webbing"),
     ).toBe(true);
   });
+it("carries the tool definition so the print report can draw charts", () => {
+    const { sql, deck } = fixture();
+    const record = myLearningRecord(sql, deck, "deck", "ana");
+    const axis = record.entries.find((e) => e.template === "axis2");
+    expect(axis?.definition?.title).toBe("賛成と自信");
+    expect(axis?.definition?.xMax).toBe("賛成");
+    expect(axis?.definition?.scenes.map((s) => s.id)).toEqual(["s1", "s2"]);
+    const board = record.entries.find((e) => e.template === "venn2");
+    expect(board?.definition?.zones.map((z) => z.id)).toContain("a");
+    expect(board?.definition?.title).toBe("班のベン図");
+  });
+
+  it("carries webbing nodes with their layout for the print report", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec(
+      "CREATE TABLE decks(id TEXT PRIMARY KEY); CREATE TABLE users(id TEXT PRIMARY KEY, name TEXT, email TEXT); CREATE TABLE members(deck TEXT, user_id TEXT); CREATE TABLE recipients(deck TEXT, user_id TEXT, rank INTEGER)",
+    );
+    db.exec(groupSchema);
+    db.exec(worksheetSchema);
+    db.exec(surveySchema);
+    db.exec(thinkingSchema);
+    db.prepare("INSERT INTO decks VALUES(?)").run("deck");
+    for (const [id, name] of [
+      ["host", "先生"],
+      ["ana", "あな"],
+    ]) {
+      db.prepare("INSERT INTO users VALUES(?,?,?)").run(id, name, "");
+      db.prepare("INSERT INTO members VALUES(?,?)").run("deck", id);
+    }
+    const sql: HistorySQL = (query, ...args) =>
+      db.prepare(query).all(...(args as never[]));
+    const tool = thinkingCommand(sql, "deck", "host", true, "create", undefined, {
+      template: "webbing",
+      unit: "individual",
+      definition: { title: "ことば集め" },
+    })!.createdId!;
+    thinkingCommand(sql, "deck", "host", true, "status", tool, {
+      status: "open",
+    });
+    const root = thinkingCommand(sql, "deck", "ana", false, "node", tool, {
+      text: "海",
+      x: 0.3,
+      y: 0.4,
+    })!.createdId!;
+    thinkingCommand(sql, "deck", "ana", false, "node", tool, {
+      text: "魚",
+      parent: root,
+      x: 0.6,
+      y: 0.2,
+    });
+    const deck = {
+      version: 1,
+      title: "テスト作品",
+      sheets: [{ id: "main", name: "", rowLabels: {} }],
+      slides: [
+        {
+          id: "slide-1",
+          sheetId: "main",
+          x: 0,
+          y: 0,
+          title: "ウェビング",
+          background: "",
+          elements: [{ id: "e1", thinking: { deckId: "deck", toolId: tool } }],
+        },
+      ],
+    } as unknown as Deck;
+    const record = myLearningRecord(sql, deck, "deck", "ana");
+    const entry = record.entries.find((e) => e.template === "webbing");
+    expect(entry?.nodes).toEqual([
+      { text: "海", depth: 0 },
+      { text: "魚", depth: 1 },
+    ]);
+    expect(entry?.webNodes).toHaveLength(2);
+    const fish = entry?.webNodes?.find((n) => n.text === "魚");
+    expect(fish?.parent).toBe(root);
+    expect(fish?.x).toBeCloseTo(0.6);
+    expect(fish?.y).toBeCloseTo(0.2);
+    const sea = entry?.webNodes?.find((n) => n.text === "海");
+    expect(sea?.parent).toBeNull();
+  });
 });

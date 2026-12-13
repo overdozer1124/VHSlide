@@ -1,7 +1,10 @@
 import type { HistorySQL } from "./historyStore.ts";
 import type { Deck } from "./model.ts";
 import { parseThinkingDefinition } from "./thinkingTools.ts";
-import type { ThinkingPointValue } from "./thinkingTools.ts";
+import type {
+  ThinkingDefinition,
+  ThinkingPointValue,
+} from "./thinkingTools.ts";
 import { worksheetReasonKey } from "./worksheets.ts";
 import type { WorksheetDefinition } from "./worksheets.ts";
 import { extractRubrics, itemRows } from "./rubric.ts";
@@ -68,6 +71,19 @@ export type RecordEntry = {
   /** Personal webbing (flow): the nodes in tree order, depth from
    * the centre (the tool's title, which is not itself a node). */
   nodes?: { text: string; depth: number }[];
+  /** Thinking tools: the parsed definition, so the print report can
+   * draw the chart (board art, axis ends, line labels) instead of
+   * reducing the answer to text. */
+  definition?: ThinkingDefinition;
+  /** Webbing: the student's nodes with their layout, so the print
+   * report can draw the webbing itself. */
+  webNodes?: {
+    id: string;
+    parent: string | null;
+    text: string;
+    x: number;
+    y: number;
+  }[];
 };
 
 export type StudentRecord = {
@@ -358,7 +374,7 @@ function buildRecords(
     const unit = String(row.unit);
     const points = [...sql("SELECT owner, scene, value, reason, author FROM thinking_points WHERE tool=?", row.id)];
     const cards = [...sql("SELECT owner, zone, text, color, author FROM thinking_cards WHERE tool=? ORDER BY sort, created", row.id)];
-    const nodes = [...sql("SELECT id, owner, parent, text, author FROM thinking_nodes WHERE tool=? ORDER BY created", row.id)];
+    const nodes = [...sql("SELECT id, owner, parent, text, x, y, author FROM thinking_nodes WHERE tool=? ORDER BY created", row.id)];
     const isBoard = (definition.zones ?? []).length > 0;
     const isFlow = template === "webbing";
     const buildEntry = (
@@ -372,6 +388,7 @@ function buildRecords(
         title: definition.title || "思考ツール",
         template,
         unit,
+        definition,
         nameA: definition.nameA,
         nameB: definition.nameB,
         updated: 0,
@@ -399,6 +416,13 @@ function buildRecords(
         };
         for (const root of roots) walk(root, 0);
         entry.nodes = flat;
+        entry.webNodes = own.map((n) => ({
+          id: String(n.id),
+          parent: n.parent == null ? null : String(n.parent),
+          text: String(n.text),
+          x: Number(n.x ?? 0.5),
+          y: Number(n.y ?? 0.5),
+        }));
       } else if (isBoard) {
         const own = cards.filter((c) => keep(String(c.owner), String(c.author)));
         if (!own.length) return;

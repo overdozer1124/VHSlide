@@ -8,7 +8,11 @@ import type {
   StudentRecord,
 } from "./learningRecord";
 import type { ThinkingView } from "./thinkingTools";
-import { valueText } from "./ThinkingResults";
+import { ExpandedChart, valueText } from "./ThinkingResults";
+import { drawingFlatSrc } from "./drawingScene";
+import { splitCurveKey } from "./thinkingTools";
+import type { ThinkingCard, ThinkingNode } from "./thinkingTools";
+import { curveLineColor } from "./SlideThinking";
 import { rubricText } from "./rubric";
 
 /** Stage 3a: the learning-record screen. The host picks a student
@@ -155,6 +159,415 @@ function EntryView({ entry }: { entry: RecordEntry }) {
   );
 }
 
+
+/** Print-only field value: drawing / free answers appear as the
+ * flattened picture itself (photos placed on the canvas included),
+ * not as a "(描いた絵）" placeholder. */
+function PrintFieldValue({
+  field,
+}: {
+  field: NonNullable<RecordEntry["fields"]>[number];
+}) {
+  if (
+    (field.kind === "drawing" || field.kind === "free") &&
+    typeof field.value === "string" &&
+    field.value
+  ) {
+    const flat = drawingFlatSrc(field.value);
+    if (flat)
+      return (
+        <img className="record-print-img" src={flat} alt="描いた絵や写真" />
+      );
+  }
+  return <>{fieldText(field)}</>;
+}
+
+/** Print-only diagram for point-type thinking tools, drawn from the
+ * student's own values: a 2-axis plot, a curve across the scenes, or
+ * one gauge strip per scene. The exact values stay in the text rows
+ * below the chart (PrintEntryView renders both). */
+function PointChart({ entry }: { entry: RecordEntry }) {
+  const def = entry.definition;
+  const scenes = entry.scenes ?? [];
+  if (!def) return null;
+  if (entry.template === "axis2") {
+    const placed = scenes.filter(
+      (s) => s.value.x !== undefined && s.value.y !== undefined,
+    );
+    if (!placed.length) return null;
+    return (
+      <div className="record-point-chart">
+        <svg
+          viewBox="0 0 100 100"
+          width="220"
+          height="220"
+          role="img"
+          aria-label="2軸チャート"
+        >
+          <rect
+            x="0.5"
+            y="0.5"
+            width="99"
+            height="99"
+            fill="none"
+            stroke="#7a6a9a"
+          />
+          {placed.map((s) => (
+            <g key={s.id}>
+              <circle
+                cx={s.value.x! * 100}
+                cy={(1 - s.value.y!) * 100}
+                r="2.4"
+                fill="#5b4a8a"
+              />
+              <text
+                x={s.value.x! * 100}
+                y={Math.max(4, (1 - s.value.y!) * 100 - 4)}
+                fontSize="4.5"
+                textAnchor="middle"
+                fill="#2e2440"
+              >
+                {s.label}
+              </text>
+            </g>
+          ))}
+        </svg>
+        <div className="record-axis-ends" style={{ width: 220 }}>
+          <span>{def.xMin}</span>
+          <span>{def.xMax}</span>
+        </div>
+        <p className="record-axis-note">
+          たて軸：{def.yMin}（下）〜{def.yMax}（上）
+        </p>
+      </div>
+    );
+  }
+  if (entry.template === "curve") {
+    const lines = def.lines ?? [];
+    const order = new Map(def.scenes.map((s, i) => [s.id, i]));
+    const byLine = new Map<string, { x: number; y: number }[]>();
+    for (const s of scenes) {
+      const parts = splitCurveKey(s.id);
+      if (!parts || s.value.v === undefined) continue;
+      const idx = order.get(parts.sceneId);
+      if (idx === undefined) continue;
+      const x =
+        def.scenes.length <= 1 ? 50 : (idx / (def.scenes.length - 1)) * 100;
+      const arr = byLine.get(parts.lineId) ?? [];
+      arr.push({ x, y: (1 - s.value.v) * 100 });
+      byLine.set(parts.lineId, arr);
+    }
+    if (!byLine.size) return null;
+    return (
+      <div className="record-point-chart">
+        <svg
+          viewBox="0 0 100 100"
+          width="300"
+          height="150"
+          preserveAspectRatio="none"
+          role="img"
+          aria-label="場面ごとの曲線"
+        >
+          <rect
+            x="0.5"
+            y="0.5"
+            width="99"
+            height="99"
+            fill="none"
+            stroke="#7a6a9a"
+          />
+          {lines.map((l, i) => {
+            const pts = byLine.get(l.id) ?? [];
+            return (
+              <g key={l.id}>
+                {pts.length >= 2 && (
+                  <polyline
+                    points={pts.map((pt) => `${pt.x},${pt.y}`).join(" ")}
+                    fill="none"
+                    stroke={curveLineColor(i)}
+                    strokeWidth="1.2"
+                  />
+                )}
+                {pts.map((pt, j) => (
+                  <circle
+                    key={j}
+                    cx={pt.x}
+                    cy={pt.y}
+                    r="1.8"
+                    fill={curveLineColor(i)}
+                  />
+                ))}
+              </g>
+            );
+          })}
+        </svg>
+        <div className="record-axis-ends" style={{ width: 300 }}>
+          {def.scenes.map((s) => (
+            <span key={s.id}>{s.label}</span>
+          ))}
+        </div>
+        <p className="record-axis-note">
+          たて軸：{def.yMin}（下）〜{def.yMax}（上）
+          {lines.length > 1 && `／線：${lines.map((l) => l.label).join("、")}`}
+        </p>
+      </div>
+    );
+  }
+  const gauges = scenes.filter((s) => s.value.v !== undefined);
+  if (!gauges.length) return null;
+  const ratio = entry.template === "ratio";
+  return (
+    <div className="record-gauges">
+      {gauges.map((s) => {
+        const pct = ratio ? s.value.v! : s.value.v! * 100;
+        return (
+          <div key={s.id} className="record-gauge">
+            <span className="record-gauge-label">{s.label}</span>
+            <span className="record-gauge-track">
+              {ratio ? (
+                <span
+                  className="record-gauge-fill"
+                  style={{ width: `${pct}%` }}
+                />
+              ) : (
+                <span
+                  className="record-gauge-dot"
+                  style={{ left: `${pct}%` }}
+                />
+              )}
+            </span>
+          </div>
+        );
+      })}
+      <div className="record-gauge">
+        <span className="record-gauge-label" />
+        <span className="record-axis-ends" style={{ flex: 1 }}>
+          <span>{ratio ? def.nameA : def.xMin}</span>
+          <span>{ratio ? def.nameB : def.xMax}</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** One entry in the print report. Board and webbing tools are drawn
+ * as the chart itself (the same renderer as the results screen);
+ * point tools get PointChart plus their text rows. */
+function PrintEntryView({
+  entry,
+  ownerName,
+}: {
+  entry: RecordEntry;
+  ownerName: string;
+}) {
+  const kindLabel =
+    entry.kind === "worksheet"
+      ? "ワークシート"
+      : entry.kind === "survey"
+        ? "アンケート"
+        : "思考ツール";
+  const isBoard = !!entry.zones;
+  const isWebbing = entry.template === "webbing" && !!entry.webNodes?.length;
+  const view = entry.definition
+    ? ({
+        template: entry.template,
+        definition: entry.definition,
+      } as ThinkingView)
+    : null;
+  const cards: ThinkingCard[] = (entry.zones ?? []).flatMap((z) =>
+    z.cards.map((c, i) => ({
+      id: `${z.id}:${i}`,
+      owner: "",
+      zone: z.id,
+      text: c.text,
+      color: c.color,
+      x: 0,
+      y: 0,
+      sort: i,
+      authorId: "",
+      authorName: "",
+      mine: false,
+      created: i,
+      updated: i,
+    })),
+  );
+  const nodes: ThinkingNode[] = (entry.webNodes ?? []).map((n) => ({
+    id: n.id,
+    owner: "",
+    parent: n.parent,
+    text: n.text,
+    x: n.x,
+    y: n.y,
+    authorId: "",
+    authorName: "",
+    mine: false,
+    created: 0,
+    updated: 0,
+  }));
+  const colorLabel = (color: string) =>
+    entry.definition?.cardColors.find((c) => c.color === color)?.label ?? "";
+  return (
+    <div className="record-entry">
+      <div className="record-entry-head">
+        <span className="record-kind">{kindLabel}</span>
+        <span className="record-entry-title">{entry.title}</span>
+        {entry.groupName && (
+          <span className="record-group">
+            {entry.groupName}の活動{entry.groupCurrent ? "（今の班）" : ""}
+          </span>
+        )}
+        {entry.placement?.slideTitle &&
+          entry.placement.slideTitle !== entry.title && (
+            <span className="record-slide">
+              スライド：{entry.placement.slideTitle}
+            </span>
+          )}
+      </div>
+      {entry.fields && (
+        <dl className="record-fields">
+          {entry.fields.map((f) => (
+            <div key={f.id} className="record-field">
+              <dt>{f.label}</dt>
+              <dd>
+                <PrintFieldValue field={f} />
+                {f.reason ? (
+                  <span className="record-reason">理由：{f.reason}</span>
+                ) : null}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {entry.kind === "survey" && (
+        <p className="record-answer">{surveyText(entry)}</p>
+      )}
+      {(isBoard || isWebbing) && view && (
+        <ExpandedChart
+          tool={view}
+          cards={cards}
+          nodes={nodes}
+          label={ownerName}
+          colorLabel={colorLabel}
+        />
+      )}
+      {entry.scenes && (
+        <>
+          <PointChart entry={entry} />
+          <dl className="record-fields">
+            {entry.scenes.map((s) => {
+              const empty =
+                s.value.x === undefined &&
+                s.value.y === undefined &&
+                s.value.v === undefined;
+              return (
+                <div key={s.id} className="record-field">
+                  <dt>{s.label}</dt>
+                  <dd>
+                    {empty
+                      ? "（まだ置いていない）"
+                      : valueText(
+                          {
+                            template: entry.template,
+                            definition: {
+                              nameA: entry.nameA ?? "",
+                              nameB: entry.nameB ?? "",
+                            },
+                          } as ThinkingView,
+                          s.value,
+                        )}
+                    {s.reason ? (
+                      <span className="record-reason">理由：{s.reason}</span>
+                    ) : null}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </>
+      )}
+      {!isWebbing && entry.nodes && (
+        <ul className="record-nodes">
+          {entry.nodes.map((n, i) => (
+            <li
+              key={i}
+              className="record-node"
+              style={{ marginLeft: `${n.depth * 1.4}em` }}
+            >
+              {n.text}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!isBoard && entry.zones && (
+        <div className="record-zones">
+          {entry.zones.map((z) => (
+            <div key={z.id} className="record-zone">
+              <span className="record-zone-label">{z.label}</span>
+              {z.cards.length === 0 ? (
+                <span className="record-empty">（なし）</span>
+              ) : (
+                z.cards.map((c, i) => (
+                  <span key={i} className={`record-card is-${c.color || "none"}`}>
+                    {c.text}
+                  </span>
+                ))
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PrintTimeline({ record }: { record: StudentRecord }) {
+  const groups: { heading: string; entries: RecordEntry[] }[] = [];
+  for (const entry of record.entries) {
+    const heading = entry.placement
+      ? [entry.placement.sheetName, entry.placement.rowLabel]
+          .filter(Boolean)
+          .join(" ") || "（見出しなし）"
+      : "スライドに置かれていないもの";
+    const last = groups[groups.length - 1];
+    if (last && last.heading === heading) last.entries.push(entry);
+    else groups.push({ heading, entries: [entry] });
+  }
+  if (record.entries.length === 0)
+    return <p className="record-none">まだ回答がありません。</p>;
+  return (
+    <div className="record-timeline">
+      {groups.map((g, i) => (
+        <section key={i} className="record-time">
+          <h3>{g.heading}</h3>
+          {g.entries.map((e) => (
+            <PrintEntryView
+              key={`${e.kind}:${e.refId}`}
+              entry={e}
+              ownerName={record.name}
+            />
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function PrintRecord({
+  record,
+  dateLabel,
+}: {
+  record: StudentRecord;
+  dateLabel: string;
+}) {
+  return (
+    <div className="print-student">
+      <h1>{record.name}さんの学びの記録</h1>
+      <p className="record-print-date">出力日：{dateLabel}</p>
+      <PrintTimeline record={record} />
+    </div>
+  );
+}
+
 function RecordTimeline({ record }: { record: StudentRecord }) {
   const groups: { heading: string; entries: RecordEntry[] }[] = [];
   for (const entry of record.entries) {
@@ -292,7 +705,7 @@ export function LearningRecord({
   const [own, setOwn] = useState<StudentRecord | null>(null);
   const [selected, setSelected] = useState("");
   const [error, setError] = useState("");
-  const [printing, setPrinting] = useState(false);
+  const [printMode, setPrintMode] = useState<"one" | "all" | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [identity, setIdentity] = useState<"name-number" | "number" | "name">(
     "name-number",
@@ -327,15 +740,21 @@ export function LearningRecord({
     : own;
 
   useEffect(() => {
-    if (!printing) return;
-    const done = () => setPrinting(false);
+    if (!printMode) return;
+    const done = () => setPrintMode(null);
     window.addEventListener("afterprint", done);
     const t = setTimeout(() => window.print(), 60);
     return () => {
       clearTimeout(t);
       window.removeEventListener("afterprint", done);
     };
-  }, [printing]);
+  }, [printMode]);
+
+  const printDate = new Date().toLocaleDateString("ja-JP", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
 
   const downloadCsv = () => {
     if (!current) return;
@@ -541,11 +960,20 @@ export function LearningRecord({
           )}
           <button
             type="button"
-            onClick={() => setPrinting(true)}
+            onClick={() => setPrintMode("one")}
             disabled={!current}
           >
             印刷・PDF
           </button>
+          {isHost && students && (
+            <button
+              type="button"
+              onClick={() => setPrintMode("all")}
+              disabled={!students.length}
+            >
+              全員分を印刷・PDF
+            </button>
+          )}
           {!embedded && (
             <button type="button" onClick={onClose}>
               閉じる
@@ -620,16 +1048,25 @@ export function LearningRecord({
       ) : (
         !error && <p className="record-none">読み込んでいます…</p>
       )}
-      {printing &&
+      {printMode === "one" &&
         current &&
         createPortal(
           <div className="print-export learning-record-print">
-            <h1>{current.name}さんの学びの記録</h1>
-            <RecordTimeline record={current} />
+            <PrintRecord record={current} dateLabel={printDate} />
           </div>,
           document.body,
         )}
-      {printing &&
+      {printMode === "all" &&
+        students &&
+        createPortal(
+          <div className="print-export learning-record-print">
+            {students.map((s) => (
+              <PrintRecord key={s.userId} record={s} dateLabel={printDate} />
+            ))}
+          </div>,
+          document.body,
+        )}
+      {printMode &&
         createPortal(
           <style>
             {"@media print { @page { size: A4 portrait; margin: 12mm; } }"}
