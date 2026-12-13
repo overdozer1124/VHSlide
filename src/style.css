@@ -8497,6 +8497,23 @@ html.embed-screen-capturing .selected-element {outline:none;}
 .learning-record-print { color:#000; }
 .learning-record-print h1 { font-size:17px;margin:0 0 10px; }
 .learning-record-print .record-entry { border-color:#bbb; }
+.learning-record-print .record-print-date { font-size:12px;color:#444;margin:0 0 12px; }
+.learning-record-print .print-student { break-after:page; }
+.learning-record-print .print-student:last-child { break-after:auto; }
+.learning-record-print .record-time h3 { break-after:avoid; }
+.record-print-img { display:block;max-width:100%;max-height:90mm;margin-top:4px;border:1px solid #ccc;border-radius:4px; }
+.learning-record-print .thinking-gallery-expanded { margin-top:6px; }
+.learning-record-print .thinking-board { height:110mm;flex:none; }
+.record-point-chart { margin-top:6px; }
+.record-point-chart svg { background:#fff;border:1px solid #cfc3e8;border-radius:6px; }
+.record-axis-ends { display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#7a6f96; }
+.record-axis-note { margin:2px 0 0;font-size:11px;color:#7a6f96; }
+.record-gauges { display:flex;flex-direction:column;gap:5px;margin-top:6px; }
+.record-gauge { display:flex;align-items:center;gap:8px;font-size:12px; }
+.record-gauge-label { flex:0 0 9em;color:#7a6f96; }
+.record-gauge-track { position:relative;flex:1;height:10px;border-radius:5px;background:#e7e2f2;print-color-adjust:exact;-webkit-print-color-adjust:exact; }
+.record-gauge-fill { position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:#8a76b8; }
+.record-gauge-dot { position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:#5b4a8a;transform:translate(-50%,-50%); }
 .prev-answer { width:100%;height:100%;box-sizing:border-box;border:2px solid #5b7fa6;border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;overflow:auto;background:#fff;color:#24425e;text-align:left; }
 .prev-answer-head { display:flex;gap:8px;align-items:baseline;flex-wrap:wrap; }
 .prev-answer-tag { font-size:10.5px;font-weight:700;color:#fff;background:#5b7fa6;border-radius:999px;padding:1px 8px;flex:none; }

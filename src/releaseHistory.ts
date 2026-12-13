@@ -8,6 +8,17 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "0.204.0",
+    date: "2026-12-13",
+    retrospective: false,
+    title: "学びの記録を、読みやすい帳票で残せるようになりました",
+    changes: [
+      "「学びの記録」の印刷・PDFが記録専用の帳票になりました。長い文章も折り返して全文が載り、描画や写真の回答は画像のまま、思考ツールは図のまま載ります。出力日も付きます。",
+      "先生は「全員分を印刷・PDF」で、全員分を一人ずつ区切ってまとめて印刷できるようになりました。",
+      "CSVで保存する今までの出し方は、そのまま使えます。",
+    ],
+  },
+  {
     version: "0.203.0",
     date: "2026-12-13",
     retrospective: false,
