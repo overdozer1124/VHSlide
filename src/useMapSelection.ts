@@ -118,7 +118,9 @@ export function useMapSelection(
         return;
       const target = e.target as HTMLElement;
       if (
-        target.closest("input,textarea,select,.card-tool,.map-heading,.add-dot")
+        target.closest(
+          "input,textarea,select,.card-tool,.map-heading,.add-dot,.axis-num-button",
+        )
       )
         return;
       e.preventDefault();
@@ -177,7 +179,9 @@ export function useMapSelection(
       if (!active) return;
       const target = e.target as HTMLElement;
       if (
-        target.closest(".card-tool,input,textarea,select,.map-heading,.add-dot")
+        target.closest(
+          ".card-tool,input,textarea,select,.map-heading,.add-dot,.axis-num-button",
+        )
       )
         return;
       e.preventDefault();

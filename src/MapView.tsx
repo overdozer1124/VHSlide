@@ -328,6 +328,82 @@ function MapViewComponent({
     }
   }, [headingEditable]);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Excel-style axis selection: clicking a row/column number selects the
+  // whole row/column without entering a mode. Delete removes the selected
+  // axes through the same onBatchAxes path as the bulk panel.
+  const [axisSel, setAxisSel] = useState<{
+    axis: BatchAxis;
+    anchor: number;
+    indices: number[];
+  }>();
+  const [axisConfirm, setAxisConfirm] = useState(false);
+  const axisSelected = (axis: BatchAxis, index: number) =>
+    !!axisSel && axisSel.axis === axis && axisSel.indices.includes(index);
+  function clickAxis(
+    axis: BatchAxis,
+    index: number,
+    event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean },
+  ) {
+    if (!headingEditable || readOnly || numbers) return;
+    setAxisConfirm(false);
+    selection.close();
+    if (event.shiftKey && axisSel?.axis === axis) {
+      const from = Math.min(axisSel.anchor, index),
+        to = Math.max(axisSel.anchor, index);
+      setAxisSel({
+        axis,
+        anchor: axisSel.anchor,
+        indices: Array.from({ length: to - from + 1 }, (_, i) => from + i),
+      });
+    } else if ((event.ctrlKey || event.metaKey) && axisSel?.axis === axis) {
+      const indices = axisSel.indices.includes(index)
+        ? axisSel.indices.filter((i) => i !== index)
+        : [...axisSel.indices, index].sort((a, b) => a - b);
+      if (!indices.length) setAxisSel(undefined);
+      else setAxisSel({ axis, anchor: index, indices });
+    } else {
+      setAxisSel({ axis, anchor: index, indices: [index] });
+    }
+  }
+  function deleteAxisSelection() {
+    if (!axisSel) return;
+    const sorted = [...axisSel.indices].sort((a, b) => a - b);
+    const ranges: { start: number; count: number }[] = [];
+    for (const i of sorted) {
+      const last = ranges[ranges.length - 1];
+      if (last && i === last.start + last.count) last.count += 1;
+      else ranges.push({ start: i, count: 1 });
+    }
+    for (const range of ranges.reverse()) {
+      if (!onBatchAxes(axisSel.axis, "delete", range.start, range.count))
+        return;
+    }
+    setAxisSel(undefined);
+    setAxisConfirm(false);
+  }
+  const axisPageCount = axisSel
+    ? deck.slides.filter(
+        (s) =>
+          (s.sheetId ?? "main") === sheet.id &&
+          (axisSel.axis === "rows"
+            ? axisSel.indices.includes(s.y)
+            : axisSel.indices.includes(s.x)),
+      ).length
+    : 0;
+  useEffect(() => {
+    setAxisSel(undefined);
+    setAxisConfirm(false);
+  }, [sheet.id]);
+  useEffect(() => {
+    if (!axisSel) return;
+    const length =
+      axisSel.axis === "rows" ? bounds(deck).rows : bounds(deck).cols;
+    const valid = axisSel.indices.filter((i) => i < length);
+    if (valid.length !== axisSel.indices.length) {
+      setAxisConfirm(false);
+      setAxisSel(valid.length ? { ...axisSel, indices: valid } : undefined);
+    }
+  }, [deck, axisSel]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   // A trackpad pinch over the toolbar must not zoom the whole page either.
@@ -1333,6 +1409,24 @@ function MapViewComponent({
       onKeyDownCapture={(e) => {
         settle();
         if (
+          axisSel &&
+          !selection.active &&
+          !(e.target as HTMLElement).closest(
+            "input,textarea,select,[role=menu],[role=dialog]",
+          )
+        ) {
+          if (["Delete", "Backspace"].includes(e.key)) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!readOnly && headingEditable && axisSel.indices.length)
+              setAxisConfirm(true);
+          } else if (e.key === "Escape") {
+            e.stopPropagation();
+            setAxisSel(undefined);
+            setAxisConfirm(false);
+          }
+        }
+        if (
           !selection.active ||
           (e.target as HTMLElement).closest(
             "input,textarea,select,[role=menu],[role=dialog]",
@@ -1607,6 +1701,58 @@ function MapViewComponent({
             }}
           />
         )}
+        {axisSel && !batchOpen && (
+          <section className="map-axis-bar" aria-label="行・列の選択">
+            {axisConfirm ? (
+              <>
+                <span>
+                  選択した{axisSel.indices.length}
+                  {axisSel.axis === "rows" ? "行" : "列"}を削除します。その
+                  {axisSel.axis === "rows" ? "行" : "列"}のページ（
+                  {axisPageCount}ページ）はすべて削除され、
+                  {axisSel.axis === "rows"
+                    ? "下の行が上へ詰まります。"
+                    : "右の列が左へ詰まります。"}
+                </span>
+                <button
+                  className="button outline danger"
+                  onClick={deleteAxisSelection}
+                >
+                  この{axisSel.indices.length}
+                  {axisSel.axis === "rows" ? "行" : "列"}を削除する
+                </button>
+                <button className="quiet" onClick={() => setAxisConfirm(false)}>
+                  取り消す
+                </button>
+              </>
+            ) : (
+              <>
+                <strong>
+                  {axisSel.indices.map((i) => i + 1).join("・")}
+                  {axisSel.axis === "rows" ? "行目" : "列目"}を選択中（
+                  {axisPageCount}ページ）
+                </strong>
+                <button
+                  className="button outline danger"
+                  disabled={!headingEditable || readOnly}
+                  onClick={() => setAxisConfirm(true)}
+                >
+                  削除
+                </button>
+                <button
+                  className="quiet"
+                  onClick={() => setAxisSel(undefined)}
+                >
+                  選択を解除
+                </button>
+                <small>
+                  Deleteで削除 · Shift+クリックで範囲 ·
+                  Ctrl／⌘+クリックで追加・解除 · Escで解除
+                </small>
+              </>
+            )}
+          </section>
+        )}
         {selection.active && (
           <section
             className="map-selection-toolbar"
@@ -1827,7 +1973,16 @@ function MapViewComponent({
                 filtered ? (
                   <div key={x} />
                 ) : (
-                  <div className="column-heading" key={x} data-pinch-x={x}>
+                  <div
+                    className="column-heading"
+                    key={x}
+                    data-pinch-x={x}
+                    data-axis-selected={axisSelected("columns", x) || undefined}
+                    onContextMenu={(event) => {
+                      if (!batchOpen && !filterOpen && !moving)
+                        onOpenMenu(event, { column: x });
+                    }}
+                  >
                     {filterOpen ? (
                       <button
                         className="filter-axis-button"
@@ -1874,9 +2029,22 @@ function MapViewComponent({
                       </button>
                     ) : (
                       <>
-                        <span className="column-num">
-                          {String(x + 1).padStart(2, "0")}
-                        </span>
+                        {headingEditable ? (
+                          <button
+                            type="button"
+                            className="column-num axis-num-button"
+                            aria-label={`${x + 1}列目を選択`}
+                            aria-pressed={axisSelected("columns", x)}
+                            title="クリックで列全体を選択"
+                            onClick={(event) => clickAxis("columns", x, event)}
+                          >
+                            {String(x + 1).padStart(2, "0")}
+                          </button>
+                        ) : (
+                          <span className="column-num">
+                            {String(x + 1).padStart(2, "0")}
+                          </span>
+                        )}
                         <MapHeading
                           label={`列${x + 1}の見出し`}
                           value={
@@ -1924,6 +2092,11 @@ function MapViewComponent({
               <div className="grid-row" key={y}>
                 <div
                   className="row-axis"
+                  data-axis-selected={axisSelected("rows", y) || undefined}
+                  onContextMenu={(event) => {
+                    if (!batchOpen && !filterOpen && !moving)
+                      onOpenMenu(event, { row: y });
+                  }}
                   title={
                     sheet.rowLabels?.[y] ||
                     (sheet.showRowAccounts
@@ -1960,60 +2133,96 @@ function MapViewComponent({
                     </button>
                   ) : (
                     <>
-                      <button
-                        className="row-move"
-                        draggable={!readOnly && !filterOpen}
-                        data-map-drag-source={
-                          filterOpen || readOnly ? undefined : "row"
-                        }
-                        data-x={0}
-                        data-y={y}
-                        data-map-drag-handle
-                        onDragStart={(e) => {
-                          if (filterOpen || readOnly) {
-                            e.preventDefault();
-                            return;
+                      {filterOpen || numbers || !headingEditable ? (
+                        <button
+                          className="row-move"
+                          draggable={!readOnly && !filterOpen}
+                          data-map-drag-source={
+                            filterOpen || readOnly ? undefined : "row"
                           }
-                          onMove({ mode: "row", x: 0, y });
-                        }}
-                        onDragEnd={() => {
-                          onMove(undefined);
-                          hint();
-                        }}
-                        onClick={() =>
-                          filterOpen
-                            ? setDraftFilter(
-                                toggleFilterGroup(
-                                  draftFilter,
+                          data-x={0}
+                          data-y={y}
+                          data-map-drag-handle
+                          onDragStart={(e) => {
+                            if (filterOpen || readOnly) {
+                              e.preventDefault();
+                              return;
+                            }
+                            onMove({ mode: "row", x: 0, y });
+                          }}
+                          onDragEnd={() => {
+                            onMove(undefined);
+                            hint();
+                          }}
+                          onClick={() =>
+                            filterOpen
+                              ? setDraftFilter(
+                                  toggleFilterGroup(
+                                    draftFilter,
+                                    deck.slides.filter((s) => s.y === y),
+                                    "rows",
+                                    y,
+                                  ),
+                                )
+                              : onMove({ mode: "row", x: 0, y })
+                          }
+                          aria-label={
+                            filterOpen
+                              ? `フィルタする行${y + 1}`
+                              : `高さ${y + 1}のページをまとめて移動`
+                          }
+                          aria-pressed={
+                            filterOpen
+                              ? groupSelection(
                                   deck.slides.filter((s) => s.y === y),
-                                  "rows",
-                                  y,
-                                ),
-                              )
-                            : onMove({ mode: "row", x: 0, y })
-                        }
-                        aria-label={
-                          filterOpen
-                            ? `フィルタする行${y + 1}`
-                            : `高さ${y + 1}のページをまとめて移動`
-                        }
-                        aria-pressed={
-                          filterOpen
-                            ? groupSelection(
-                                deck.slides.filter((s) => s.y === y),
-                                draftFilter,
-                              )
-                            : undefined
-                        }
-                        disabled={
-                          filterOpen
-                            ? !deck.slides.some((s) => s.y === y)
-                            : readOnly
-                        }
-                        title="同じ高さのページを移動"
-                      >
-                        {String(y + 1).padStart(2, "0")}
-                      </button>
+                                  draftFilter,
+                                )
+                              : undefined
+                          }
+                          disabled={
+                            filterOpen
+                              ? !deck.slides.some((s) => s.y === y)
+                              : readOnly
+                          }
+                          title="同じ高さのページを移動"
+                        >
+                          {String(y + 1).padStart(2, "0")}
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="row-num axis-num-button"
+                            aria-label={`${y + 1}行目を選択`}
+                            aria-pressed={axisSelected("rows", y)}
+                            title="クリックで行全体を選択"
+                            onClick={(event) => clickAxis("rows", y, event)}
+                          >
+                            {String(y + 1).padStart(2, "0")}
+                          </button>
+                          <button
+                            className="row-move row-grip"
+                            draggable={!readOnly}
+                            data-map-drag-source={readOnly ? undefined : "row"}
+                            data-x={0}
+                            data-y={y}
+                            data-map-drag-handle
+                            onDragStart={() => {
+                              onMove({ mode: "row", x: 0, y });
+                            }}
+                            onDragEnd={() => {
+                              onMove(undefined);
+                              hint();
+                            }}
+                            onClick={() => onMove({ mode: "row", x: 0, y })}
+                            aria-label={`高さ${y + 1}のページをまとめて移動`}
+                            disabled={readOnly}
+                            title="同じ高さのページを移動"
+                          >
+                            <GripVertical size={14} />
+                          </button>
+                        </>
+                      )}
                       {!filterOpen && !numbers && (
                         <MapHeading
                           vertical
@@ -2058,6 +2267,11 @@ function MapViewComponent({
                         !!batchSelection &&
                         (batchContains("rows", y) ||
                           batchContains("columns", x))
+                      }
+                      data-axis-selected={
+                        axisSelected("rows", y) ||
+                        axisSelected("columns", x) ||
+                        undefined
                       }
                       data-insert-shift={
                         dropHint?.insert && dropHint.y === y && x >= dropHint.x
@@ -2151,7 +2365,10 @@ function MapViewComponent({
                             onContextMenu={(event) =>
                               filterOpen || selection.active
                                 ? event.preventDefault()
-                                : onOpenMenu(event, { pageId: s.id })
+                                : onOpenMenu(event, {
+                                pageId: s.id,
+                                ...(filtered ? {} : { row: s.y }),
+                              })
                             }
                             draggable={
                               !readOnly &&
@@ -2277,7 +2494,10 @@ function MapViewComponent({
                                       disabled={readOnly}
                                       aria-label={`${s.title}のページメニュー`}
                                       onClick={(event) =>
-                                        onOpenMenu(event, { pageId: s.id })
+                                        onOpenMenu(event, {
+                                          pageId: s.id,
+                                          ...(filtered ? {} : { row: s.y }),
+                                        })
                                       }
                                     >
                                       <MoreHorizontal size={14} />

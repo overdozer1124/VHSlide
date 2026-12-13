@@ -5008,7 +5008,7 @@ export default function App() {
           <ThumbnailMenu
             deck={deck}
             readOnly={!!cloud.active && cloud.access.mode === "none"}
-            showColumnDelete={view === "editor"}
+            showColumnDelete={view === "editor" || view === "map"}
             canDeleteColumn={cloud.isHost}
             showHideActions={cloud.isHost || !cloud.active}
             menu={thumbnailMenu}
