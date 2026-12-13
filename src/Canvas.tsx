@@ -111,6 +111,7 @@ export function DragGhost({
 export function Canvas({
   slide,
   surveyInteractive = false,
+  embedShielded = false,
   selected,
   selectedIds,
   selectMultiple = false,
@@ -140,6 +141,8 @@ export function Canvas({
   formDraft?: FormDraft;
   onFormDraftChange?: (draft: FormDraft) => void;
   surveyInteractive?: boolean;
+  /** 発表画面：埋め込みアプリに覆いをかけ、キー操作を発表側に残す。 */
+  embedShielded?: boolean;
   selected?: string;
   selectedIds?: string[];
   selectMultiple?: boolean;
@@ -1145,6 +1148,7 @@ export function Canvas({
                   <SlideEmbed
                     element={e}
                     interactive={surveyInteractive}
+                    shielded={embedShielded}
                     onMoveStart={
                       editable
                         ? (event) => start(event, e, false, false)
