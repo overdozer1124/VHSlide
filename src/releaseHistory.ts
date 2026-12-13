@@ -8,6 +8,16 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "0.204.1",
+    date: "2026-12-13",
+    title: "保存容量の見える化が表示されない場合があった問題を直しました",
+    changes: [
+      "0.203.0で追加した、作品一覧の下に出る保存容量のバーと割合、運営コンソールの学校ごとの使用量が、0.204.0の公開時に含まれず表示されなくなっていた問題を直しました",
+      "学びの記録の読みやすい保存（印刷・PDF）は0.204.0のまま使えます",
+    ],
+    retrospective: false,
+  },
+  {
     version: "0.204.0",
     date: "2026-12-13",
     retrospective: false,
