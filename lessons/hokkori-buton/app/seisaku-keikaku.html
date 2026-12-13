@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="data:," />
+    <title>製作計画表アプリ</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0; padding: 0; height: 100%;
+        background: #fffaf2;
+        overflow: hidden;
+        font-family: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", sans-serif;
+        color: #3a2e22;
+      }
+      #stageWrap {
+        position: fixed; inset: 0;
+        display: flex; align-items: center; justify-content: center;
+        overflow: hidden;
+      }
+      #stage {
+        width: 920px; height: 440px;
+        flex: 0 0 auto;
+        background: #fffaf2;
+        display: flex; flex-direction: column;
+        padding: 14px 18px 14px;
+        position: relative;
+      }
+
+      /* 見出し */
+      header { display: flex; align-items: baseline; gap: 14px; margin-bottom: 10px; }
+      header h1 { margin: 0; font-size: 26px; letter-spacing: .02em; }
+      header .sub { font-size: 13px; color: #7a6a58; }
+      #saveNote {
+        margin-left: auto; font-size: 11.5px; color: #7a6a58; text-align: right;
+        max-width: 250px; line-height: 1.4;
+      }
+      #readonlyBadge {
+        display: none;
+        position: absolute; top: 12px; right: 18px;
+        background: #2f5f8a; color: #fff;
+        font-size: 13px; font-weight: bold;
+        padding: 5px 14px; border-radius: 999px;
+      }
+      body.readonly #readonlyBadge { display: block; }
+      body.readonly #saveNote { display: none; }
+
+      /* 2パネル */
+      .panels { flex: 1; display: flex; gap: 16px; min-height: 0; }
+
+      /* 左パネル */
+      #leftPanel {
+        width: 232px; flex: 0 0 232px;
+        display: flex; flex-direction: column;
+        border: 1.5px solid #c9a46a; border-radius: 12px;
+        background: #fff; overflow: hidden;
+      }
+      #leftPanel .panelTitle {
+        font-size: 13px; font-weight: bold; color: #7a6a58;
+        padding: 8px 12px 4px;
+      }
+      #recordList {
+        flex: 1; overflow-y: auto; padding: 4px 8px 8px;
+        display: flex; flex-direction: column; gap: 6px;
+      }
+      .recBtn {
+        text-align: left; width: 100%;
+        border: 1.5px solid #c9a46a; border-radius: 10px;
+        background: #f6efe2; color: #3a2e22;
+        padding: 7px 10px; cursor: pointer;
+        font-family: inherit;
+      }
+      .recBtn.selected { background: #fff; border-color: #5b7f3a; box-shadow: inset 0 0 0 1.5px #5b7f3a; }
+      .recBtn .hour { font-size: 15px; font-weight: bold; display: flex; align-items: center; gap: 6px; }
+      .recBtn .hour .nohour { color: #7a6a58; font-weight: normal; font-size: 13px; }
+      .recBtn .goal { font-size: 12px; color: #7a6a58; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .abcBadge {
+        margin-left: auto; flex: 0 0 auto;
+        font-size: 12px; font-weight: bold; color: #fff;
+        border-radius: 6px; padding: 1px 8px;
+      }
+      .abcBadge.A { background: #5b7f3a; }
+      .abcBadge.B { background: #2f5f8a; }
+      .abcBadge.C { background: #c0502e; }
+      #addBtn {
+        margin: 0 8px 8px; padding: 9px 0;
+        border: 1.5px dashed #c9a46a; border-radius: 10px;
+        background: #fffaf2; color: #3a2e22;
+        font-size: 14px; font-weight: bold; cursor: pointer; font-family: inherit;
+      }
+      #addBtn:disabled { opacity: .45; cursor: default; }
+
+      /* 右パネル */
+      #rightPanel {
+        width: 644px; flex: 0 0 644px;
+        border: 1.5px solid #c9a46a; border-radius: 12px;
+        background: #fff; padding: 12px 16px;
+        display: flex; flex-direction: column; gap: 9px;
+        overflow: hidden;
+      }
+      .fieldLabel { font-size: 13px; font-weight: bold; color: #7a6a58; margin-bottom: 3px; }
+      .fieldRow { display: flex; align-items: flex-start; gap: 12px; }
+      #hourSelect {
+        font-size: 17px; padding: 6px 10px;
+        border: 1.5px solid #c9a46a; border-radius: 8px;
+        background: #fffaf2; color: #3a2e22; font-family: inherit;
+        min-height: 40px;
+      }
+      #dupWarn { display: none; color: #c0502e; font-size: 13px; font-weight: bold; padding-top: 10px; }
+      #goalInput {
+        width: 100%; font-size: 17px; padding: 7px 10px;
+        border: 1.5px solid #c9a46a; border-radius: 8px;
+        background: #fffaf2; color: #3a2e22; font-family: inherit;
+        min-height: 40px;
+      }
+      #goalInput::placeholder, #noteInput::placeholder { color: #b3a48d; }
+      .abcRow { display: flex; gap: 10px; }
+      .abcBtn {
+        flex: 1; min-height: 44px;
+        font-size: 16px; font-weight: bold; font-family: inherit;
+        border: 2px solid #c9a46a; border-radius: 10px;
+        background: #f6efe2; color: #3a2e22; cursor: pointer;
+      }
+      .abcBtn .letter { font-size: 19px; margin-right: 6px; }
+      .abcBtn[data-abc="A"].on { background: #5b7f3a; border-color: #5b7f3a; color: #fff; }
+      .abcBtn[data-abc="B"].on { background: #2f5f8a; border-color: #2f5f8a; color: #fff; }
+      .abcBtn[data-abc="C"].on { background: #c0502e; border-color: #c0502e; color: #fff; }
+      #noteInput {
+        width: 100%; flex: 1; min-height: 40px; resize: none;
+        font-size: 16px; line-height: 1.5; padding: 7px 10px;
+        border: 1.5px solid #c9a46a; border-radius: 8px;
+        background: #fffaf2; color: #3a2e22; font-family: inherit;
+      }
+      #deleteBtn {
+        align-self: flex-end;
+        font-size: 13px; padding: 7px 16px; min-height: 36px;
+        border: 1.5px solid #c0502e; border-radius: 8px;
+        background: #fff; color: #c0502e; cursor: pointer; font-family: inherit;
+      }
+      #deleteBtn:disabled { opacity: .4; cursor: default; border-color: #c9a46a; color: #7a6a58; }
+      input:disabled, select:disabled, textarea:disabled, button:disabled { -webkit-text-fill-color: inherit; }
+      body.readonly .recBtn { cursor: default; }
+    </style>
+  </head>
+  <body>
+    <div id="stageWrap">
+      <div id="stage">
+        <div id="readonlyBadge">見るだけ</div>
+        <header>
+          <h1>製作計画表</h1>
+          <span class="sub">毎時間の始めに目標を書き、終わりにふり返ろう（1時間に1つ記録）</span>
+          <span id="saveNote"></span>
+        </header>
+        <div class="panels">
+          <section id="leftPanel" aria-label="記録の一覧">
+            <div class="panelTitle">記録の一覧</div>
+            <div id="recordList"></div>
+            <button id="addBtn" type="button">＋ 記録を追加</button>
+          </section>
+          <section id="rightPanel" aria-label="記録の編集">
+            <div>
+              <div class="fieldLabel">何時間目？</div>
+              <div class="fieldRow">
+                <select id="hourSelect" aria-label="何時間目？">
+                  <option value="">時間目をえらぶ</option>
+                </select>
+                <span id="dupWarn">⚠ ほかの記録と同じ時間目です</span>
+              </div>
+            </div>
+            <div>
+              <div class="fieldLabel">目標（どの作業まで）</div>
+              <input id="goalInput" type="text" placeholder="例：作業2まで" autocomplete="off" aria-label="目標（どの作業まで）" />
+            </div>
+            <div>
+              <div class="fieldLabel">ふり返り</div>
+              <div class="abcRow">
+                <button class="abcBtn" type="button" data-abc="A"><span class="letter">A</span>よくできた</button>
+                <button class="abcBtn" type="button" data-abc="B"><span class="letter">B</span>できた</button>
+                <button class="abcBtn" type="button" data-abc="C"><span class="letter">C</span>もう少し</button>
+              </div>
+            </div>
+            <div style="flex:1; display:flex; flex-direction:column; min-height:0;">
+              <div class="fieldLabel">できたこと・次に気をつけること</div>
+              <textarea id="noteInput" placeholder="できたこと／気をつけること" aria-label="できたこと・次に気をつけること"></textarea>
+            </div>
+            <button id="deleteBtn" type="button">この記録を消す</button>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        var MAX_RECORDS = 12;
+        var LS_KEY = "seisaku-keikaku-v1";
+        var ABC_LABEL = { A: "よくできた", B: "できた", C: "もう少し" };
+
+        var records = [emptyRecord()];
+        var sel = 0;
+        var readonly = false;
+
+        function emptyRecord() {
+          return { hour: null, goal: "", abc: "", note: "" };
+        }
+
+        /* ---------- ステージのスケーリング ---------- */
+        var stage = document.getElementById("stage");
+        function fit() {
+          var s = Math.min(window.innerWidth / 920, window.innerHeight / 440);
+          stage.style.transform = "scale(" + s + ")";
+        }
+        window.addEventListener("resize", fit);
+        fit();
+
+        /* ---------- 要素 ---------- */
+        var listEl = document.getElementById("recordList");
+        var addBtn = document.getElementById("addBtn");
+        var hourSelect = document.getElementById("hourSelect");
+        var dupWarn = document.getElementById("dupWarn");
+        var goalInput = document.getElementById("goalInput");
+        var noteInput = document.getElementById("noteInput");
+        var deleteBtn = document.getElementById("deleteBtn");
+        var saveNote = document.getElementById("saveNote");
+        var abcBtns = Array.prototype.slice.call(document.querySelectorAll(".abcBtn"));
+
+        for (var h = 1; h <= 12; h++) {
+          var opt = document.createElement("option");
+          opt.value = String(h);
+          opt.textContent = h + "時間目";
+          hourSelect.appendChild(opt);
+        }
+
+        /* ---------- 描画 ---------- */
+        function renderList() {
+          listEl.innerHTML = "";
+          records.forEach(function (rec, i) {
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "recBtn" + (i === sel ? " selected" : "");
+            var hourHtml = rec.hour
+              ? rec.hour + "時間目"
+              : '<span class="nohour">時間目をえらぶ</span>';
+            var badge = rec.abc
+              ? '<span class="abcBadge ' + rec.abc + '">' + rec.abc + "</span>"
+              : "";
+            btn.innerHTML =
+              '<div class="hour">' + hourHtml + badge + "</div>" +
+              '<div class="goal">' + escapeHtml(rec.goal || "（目標は未入力）") + "</div>";
+            btn.addEventListener("click", function () {
+              sel = i;
+              renderAll();
+            });
+            listEl.appendChild(btn);
+          });
+          addBtn.disabled = readonly || records.length >= MAX_RECORDS;
+          addBtn.textContent = records.length >= MAX_RECORDS
+            ? "記録は12件まで"
+            : "＋ 記録を追加";
+        }
+
+        function renderForm() {
+          var rec = records[sel];
+          hourSelect.value = rec.hour ? String(rec.hour) : "";
+          goalInput.value = rec.goal;
+          noteInput.value = rec.note;
+          abcBtns.forEach(function (b) {
+            b.classList.toggle("on", b.getAttribute("data-abc") === rec.abc);
+          });
+          var dup = rec.hour !== null && records.some(function (r, i) {
+            return i !== sel && r.hour === rec.hour;
+          });
+          dupWarn.style.display = dup ? "block" : "none";
+          deleteBtn.disabled = readonly || records.length <= 1;
+          hourSelect.disabled = readonly;
+          goalInput.disabled = readonly;
+          noteInput.disabled = readonly;
+          abcBtns.forEach(function (b) { b.disabled = readonly; });
+        }
+
+        function renderAll() {
+          renderList();
+          renderForm();
+        }
+
+        function escapeHtml(s) {
+          return String(s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
+
+        /* ---------- まとめ文章 ---------- */
+        function buildSummary() {
+          var lines = [];
+          records.forEach(function (rec) {
+            var has = rec.hour !== null || rec.goal !== "" || rec.abc !== "" || rec.note !== "";
+            if (!has) return;
+            var parts = [];
+            parts.push(rec.hour !== null ? rec.hour + "時間目" : "時間目未選択");
+            if (rec.goal !== "") parts.push("目標：" + rec.goal);
+            if (rec.abc !== "") parts.push("ふり返り：" + rec.abc + "（" + ABC_LABEL[rec.abc] + "）");
+            if (rec.note !== "") parts.push("できたこと・気をつけること：" + rec.note);
+            lines.push(parts.join("｜"));
+          });
+          var text = lines.join("\n");
+          // 回答欄（記述）の上限は2000字。超えると丸ごと保存されないため、上限に収める
+          if (text.length > 2000) text = text.slice(0, 1970) + "\n（字数の上限のため、途中まで）";
+          return text;
+        }
+
+        /* ---------- 保存・連携 ---------- */
+        var bridge = (window.VHSlideEmbed && window.VHSlideEmbed.embedded)
+          ? window.VHSlideEmbed
+          : null;
+
+        function persist() {
+          var state = JSON.stringify({ records: records, sel: sel });
+          if (bridge) {
+            bridge.saveState(state);
+            bridge.send("summary", buildSummary());
+          } else {
+            try { localStorage.setItem(LS_KEY, state); } catch (e) { /* 保存できない環境では無視 */ }
+          }
+        }
+
+        function applyState(json) {
+          try {
+            var data = JSON.parse(json);
+            if (data && Array.isArray(data.records) && data.records.length > 0) {
+              records = data.records.slice(0, MAX_RECORDS).map(function (r) {
+                return {
+                  hour: (typeof r.hour === "number" && r.hour >= 1 && r.hour <= 12) ? r.hour : null,
+                  goal: typeof r.goal === "string" ? r.goal : "",
+                  abc: (r.abc === "A" || r.abc === "B" || r.abc === "C") ? r.abc : "",
+                  note: typeof r.note === "string" ? r.note : ""
+                };
+              });
+              sel = (typeof data.sel === "number" && data.sel >= 0 && data.sel < records.length) ? data.sel : 0;
+            }
+          } catch (e) { /* 壊れた状態は無視して初期状態のまま */ }
+        }
+
+        function setReadonly(flag) {
+          readonly = !!flag;
+          document.body.classList.toggle("readonly", readonly);
+          renderAll();
+        }
+
+        if (bridge) {
+          bridge.declare({
+            app: { name: "製作計画表" },
+            outputs: [
+              { key: "summary", label: "計画表のまとめ（文章）", type: "text" }
+            ],
+            wantsState: true
+          });
+          bridge.onReady(function (info) {
+            info = info || {};
+            if (info.state) applyState(info.state);
+            setReadonly(!!info.readonly);
+            renderAll();
+          });
+        } else {
+          saveNote.textContent = "入力すると自動で保存されます（この端末内）";
+          try {
+            var saved = localStorage.getItem(LS_KEY);
+            if (saved) applyState(saved);
+          } catch (e) { /* 無視 */ }
+        }
+
+        /* ---------- 入力イベント ---------- */
+        hourSelect.addEventListener("change", function () {
+          records[sel].hour = hourSelect.value === "" ? null : parseInt(hourSelect.value, 10);
+          renderAll();
+          persist();
+        });
+        goalInput.addEventListener("input", function () {
+          records[sel].goal = goalInput.value;
+          renderList();
+          persist();
+        });
+        noteInput.addEventListener("input", function () {
+          records[sel].note = noteInput.value;
+          persist();
+        });
+        abcBtns.forEach(function (b) {
+          b.addEventListener("click", function () {
+            var v = b.getAttribute("data-abc");
+            records[sel].abc = records[sel].abc === v ? "" : v;
+            renderAll();
+            persist();
+          });
+        });
+        addBtn.addEventListener("click", function () {
+          if (records.length >= MAX_RECORDS) return;
+          records.push(emptyRecord());
+          sel = records.length - 1;
+          renderAll();
+          persist();
+        });
+        deleteBtn.addEventListener("click", function () {
+          if (records.length <= 1) return;
+          records.splice(sel, 1);
+          if (sel >= records.length) sel = records.length - 1;
+          renderAll();
+          persist();
+        });
+
+        renderAll();
+      })();
+    </script>
+  </body>
+</html>
