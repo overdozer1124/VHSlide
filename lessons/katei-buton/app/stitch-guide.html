@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ステッチ練習ガイド</title>
+<style>
+  :root { --ink:#3f3a44; --sub:#7a7078; --pri:#d97a8c; --soft:#fde9ee; --acc:#5f9e52; --line:#f3c9d2; }
+  html,body { margin:0; height:100%; background:#fffaf6; overflow:hidden; font-family:"BIZ UDPGothic","Hiragino Sans","Yu Gothic",sans-serif; color:var(--ink); }
+  #stage { position:absolute; left:0; top:0; width:920px; height:440px; transform-origin:0 0; }
+  .top { display:flex; align-items:center; gap:8px; padding:8px 16px 6px; }
+  h1 { margin:0; font-size:19px; color:var(--pri); margin-right:auto; }
+  .tabs button { font-size:15px; font-weight:700; padding:5px 14px; border:2px solid var(--line); background:#fff; border-radius:12px; color:var(--ink); cursor:pointer; }
+  .tabs button.on { border-color:var(--pri); background:var(--soft); color:#b4506a; }
+  .row { display:flex; gap:12px; padding:0 16px; }
+  .panel { background:#fff; border:2px solid var(--line); border-radius:14px; box-sizing:border-box; height:372px; }
+  #pic { width:560px; padding:4px; }
+  #side { width:316px; padding:10px 14px; display:flex; flex-direction:column; }
+  #stepNo { font-size:14px; color:var(--sub); font-weight:700; }
+  #say { font-size:21px; font-weight:700; line-height:1.5; margin:6px 0 8px; min-height:126px; }
+  #tip { font-size:14px; line-height:1.55; color:var(--sub); background:#fff6f2; border-radius:10px; padding:6px 10px; flex:1; }
+  .nav { display:flex; gap:8px; margin-top:10px; }
+  .nav button { flex:1; font-size:17px; font-weight:700; padding:9px 4px; border-radius:12px; border:2px solid var(--pri); background:#fff; color:#b4506a; cursor:pointer; }
+  .nav button.main { background:var(--pri); color:#fff; }
+  .nav button:disabled { opacity:.35; cursor:default; }
+  #done { font-size:13.5px; color:var(--acc); font-weight:700; margin-top:6px; min-height:18px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="top"><h1>ステッチ練習ガイド</h1>
+    <div class="tabs" id="tabs"><button data-t="tate">たてまつり</button> <button data-t="blanket">ブランケットステッチ</button> <button data-t="snap">スナップ付け</button></div>
+  </div>
+  <div class="row">
+    <div class="panel" id="pic"><svg id="sv" width="552" height="362" viewBox="0 0 552 362"></svg></div>
+    <div class="panel" id="side">
+      <div id="stepNo"></div>
+      <div id="say"></div>
+      <div id="tip"></div>
+      <div class="nav"><button id="prev">◀ もどる</button><button id="play">▶ 動かす</button><button id="next" class="main">つぎへ ▶</button></div>
+      <div id="done"></div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var stage = $("stage");
+  function fit() { var k = Math.min(window.innerWidth / 920, window.innerHeight / 440); stage.style.transform = "scale(" + k + ")"; stage.style.left = Math.max(0, (window.innerWidth - 920 * k) / 2) + "px"; stage.style.top = Math.max(0, (window.innerHeight - 440 * k) / 2) + "px"; }
+  window.addEventListener("resize", fit); fit();
+  var NS = "http://www.w3.org/2000/svg";
+  var sv = $("sv");
+  function el(tag, at, parent) { var e = document.createElementNS(NS, tag); for (var k in at) e.setAttribute(k, at[k]); (parent || sv).appendChild(e); return e; }
+  function txt(x, y, s, at) { var e = el("text", Object.assign({ x: x, y: y, "font-size": 16, "font-weight": 700, fill: "#3f3a44", "text-anchor": "middle", "font-family": "sans-serif" }, at || {})); e.textContent = s; return e; }
+
+  // ---------- each stitch: background + list of points; even index = 出 (from back), odd = 入 (into front)
+  var THREAD = "#c2185b";
+  var T = {
+    tate: {
+      name: "たてまつり",
+      bg: function () {
+        el("rect", { x: 20, y: 60, width: 512, height: 250, rx: 10, fill: "#f2f2f4", stroke: "#bdbdc4", "stroke-width": 2 });
+        txt(276, 48, "土台の布（顔の布）", { fill: "#7a7078", "font-size": 15 });
+        el("rect", { x: 20, y: 60, width: 512, height: 120, fill: "#fbe3e8", stroke: "#e7a3b3", "stroke-width": 2 });
+        txt(276, 116, "フェルト（目・鼻など）", { fill: "#b4506a", "font-size": 15 });
+        el("line", { x1: 20, y1: 180, x2: 532, y2: 180, stroke: "#e7a3b3", "stroke-width": 3 });
+        txt(500, 204, "フェルトの端", { fill: "#7a7078", "font-size": 13, "text-anchor": "end" });
+      },
+      pts: [[80, 196], [80, 168], [140, 196], [140, 168], [200, 196], [200, 168], [260, 196], [260, 168], [320, 196], [320, 168]],
+      say: [
+        "1出：土台の布の裏から、フェルトのすぐ外に針を出す。",
+        "2入：真上のフェルトの端（2mmほど内側）に、まっすぐ針を入れる。",
+        "3出：裏で5mmほど進んで、また土台の布から出す。",
+        "4入：また真上のフェルトに、まっすぐ入れる。",
+        "これをくり返す。表には短いたての糸が並ぶ。"
+      ],
+      cnt: [1, 2, 3, 4, 10], label: 99,
+      tip: "糸は縫い目に対して<b>たて（直角）</b>に。ななめにすると「まつり縫い」になる。<br>糸は2本取り。最後は裏で玉どめ。"
+    },
+    blanket: {
+      name: "ブランケットステッチ",
+      bg: function () {
+        el("rect", { x: 20, y: 60, width: 512, height: 140, rx: 4, fill: "#ffffff", stroke: "#bdbdc4", "stroke-width": 2 });
+        el("rect", { x: 20, y: 200, width: 512, height: 6, fill: "#bdbdc4" });
+        txt(276, 48, "布を2枚重ねた端（パンダの耳など）", { fill: "#7a7078", "font-size": 15 });
+        txt(500, 232, "布の端", { fill: "#7a7078", "font-size": 14, "text-anchor": "end" });
+      },
+      pts: [[80, 203], [140, 150], [140, 203], [200, 150], [200, 203], [260, 150], [260, 203], [320, 150], [320, 203]],
+      loops: true, cnt: [1, 2, 3, 3, 9], label: 99,
+      say: [
+        "1出：布の端から針を出す（はじめの玉結びは2枚の間にかくす）。",
+        "2入：少し右の、端から5mmほどの所に表から針を入れる。",
+        "3出：真下の布の端から針を出す。このとき、針を糸の輪の中に通す。",
+        "糸を引くと、端に糸がかかって「L」の形になる。",
+        "同じ間かくでくり返す。"
+      ],
+      tip: "針を出すとき<b>糸の輪に針をくぐらせる</b>のがポイント。<br>糸を強く引きすぎると布がちぢむので、ふんわり引く。"
+    },
+    snap: {
+      name: "スナップ付け",
+      bg: function () {
+        el("rect", { x: 20, y: 30, width: 512, height: 312, rx: 10, fill: "#f2f2f4", stroke: "#bdbdc4", "stroke-width": 2 });
+        el("circle", { cx: 276, cy: 186, r: 96, fill: "#e0e0e6", stroke: "#8f8f99", "stroke-width": 4 });
+        el("circle", { cx: 276, cy: 186, r: 30, fill: "#cfcfd6", stroke: "#8f8f99", "stroke-width": 3 });
+        [[0, -66], [66, 0], [0, 66], [-66, 0]].forEach(function (p) { el("circle", { cx: 276 + p[0], cy: 186 + p[1], r: 13, fill: "#fff", stroke: "#8f8f99", "stroke-width": 3 }); });
+        txt(110, 60, "スナップ（上から見た図）", { fill: "#7a7078", "font-size": 14 });
+      },
+      pts: (function () { var r = [], H = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+        H.forEach(function (h) { for (var q = -1; q <= 1; q++) { var px = -h[1] * q * 6, py = h[0] * q * 6;
+          r.push([276 + h[0] * 66 + px, 186 + h[1] * 66 + py]); r.push([276 + h[0] * 108 + px, 186 + h[1] * 108 + py]); } });
+        return r; })(),
+      snapPts: true, cnt: [1, 2, 6, 24, 24], label: 2,
+      say: [
+        "1出：玉結びをして布の表面を小さくすくい、スナップの穴の中から針を出す。",
+        "2入：穴の外側、スナップのきわの布をすくって、1針さす。",
+        "②の糸の輪に針を通して、引きしめる。1つの穴に2〜3回くり返す。",
+        "布の中を通って次の穴へ進み、4つの穴すべてに同じようにかける。",
+        "最後はスナップのきわで玉どめし、スナップの下を通して糸を切る。"
+      ],
+      tip: "凸型を先に、重ねたとき外になる布（うしろ（下）の裏）に付ける。凹型はうしろ（上）の表に。<br>反対側に縫い目が出ないように、布の表面だけをすくう。"
+    }
+  };
+
+  var cur = "tate", step = 0, visited = { tate: false, blanket: false, snap: false };
+  var drawnLen = 0, anim = null;
+  function needle(x, y, down) {
+    var g = el("g", { transform: "translate(" + x + "," + y + ")" });
+    el("line", { x1: 0, y1: 0, x2: down ? 34 : -34, y2: down ? -40 : 40, stroke: "#6d6d78", "stroke-width": 4, "stroke-linecap": "round" }, g);
+    el("ellipse", { cx: down ? 30 : -30, cy: down ? -35 : 35, rx: 3, ry: 5, fill: "#fff", stroke: "#6d6d78", "stroke-width": 1.5 }, g);
+    return g;
+  }
+  function render(progress) {
+    while (sv.firstChild) sv.removeChild(sv.firstChild);
+    var d = T[cur];
+    d.bg();
+    var pts = d.pts, n = d.cnt[step], last = n - 1;
+    function seg(a, b, front, frac) {
+      var bx = a[0] + (b[0] - a[0]) * frac, by = a[1] + (b[1] - a[1]) * frac;
+      el("line", { x1: a[0], y1: a[1], x2: bx, y2: by, stroke: THREAD, "stroke-width": front ? 4 : 2.5, "stroke-dasharray": front ? "none" : "6 6", "stroke-linecap": "round", opacity: front ? 1 : .5 });
+    }
+    if (d.loops) {
+      for (var j = 2; j < n; j += 2) { seg(pts[j - 2], pts[j], true, 1); seg(pts[j - 1], pts[j], true, 1); }
+      if (last % 2 === 1) seg(pts[last - 1], pts[last], true, progress);
+      if (step === 2) { el("path", { d: "M80 203 Q110 232 140 203", fill: "none", stroke: THREAD, "stroke-width": 3, opacity: .7 }); txt(110, 250, "糸の輪", { "font-size": 13, fill: THREAD }); }
+    } else {
+      for (var i = 0; i + 1 < n; i++) seg(pts[i], pts[i + 1], i % 2 === 0, i + 1 === last ? progress : 1);
+    }
+    for (var k = 0; k < n; k++) {
+      var p = pts[k], out = k % 2 === 0;
+      el("circle", { cx: p[0], cy: p[1], r: 5, fill: out ? "#2b7bb9" : THREAD });
+      if (k >= d.label) continue;
+      var dx = 0, dy = out ? 28 : -16;
+      if (d.snapPts) { dx = k === 0 ? -34 : 34; dy = 6; }
+      txt(p[0] + dx, p[1] + dy, (k + 1) + (out ? "出" : "入"), { "font-size": 15, fill: out ? "#2b7bb9" : THREAD });
+    }
+    if (d.snapPts && n >= 6) txt(276, 26 + 0, n >= 24 ? "4つの穴に、それぞれ2〜3回ずつ" : "1つの穴に2〜3回", { "font-size": 15, fill: THREAD });
+    if (last >= 0) { var L = pts[last]; needle(L[0], L[1], last % 2 === 1); }
+    el("circle", { cx: 40, cy: 340, r: 5, fill: "#2b7bb9" }); txt(52, 345, "出＝裏から表へ", { "text-anchor": "start", "font-size": 13, fill: "#2b7bb9" });
+    el("circle", { cx: 190, cy: 340, r: 5, fill: THREAD }); txt(202, 345, "入＝表から裏へ", { "text-anchor": "start", "font-size": 13, fill: THREAD });
+    if (!d.loops && !d.snapPts) { el("line", { x1: 340, y1: 340, x2: 370, y2: 340, stroke: THREAD, "stroke-width": 2.5, "stroke-dasharray": "6 6", opacity: .5 }); txt(378, 345, "裏を通る糸", { "text-anchor": "start", "font-size": 13, fill: "#7a7078" }); }
+  }
+  function show() {
+    var d = T[cur];
+    [].forEach.call(document.querySelectorAll("#tabs button"), function (b) { b.classList.toggle("on", b.dataset.t === cur); });
+    $("stepNo").textContent = d.name + "　" + (step + 1) + " / " + d.say.length;
+    $("say").textContent = d.say[step];
+    $("tip").innerHTML = d.tip;
+    $("prev").disabled = step === 0;
+    $("next").textContent = step === d.say.length - 1 ? "最初から" : "つぎへ ▶";
+    if (step === d.say.length - 1 && !visited[cur]) { visited[cur] = true; report(); }
+    var names = Object.keys(visited).filter(function (k) { return visited[k]; }).map(function (k) { return T[k].name; });
+    $("done").textContent = names.length ? "✓ 最後まで確かめた：" + names.join("・") : "";
+    animate();
+  }
+  function animate() {
+    if (anim) cancelAnimationFrame(anim);
+    var t0 = performance.now();
+    (function f(now) { var p = Math.min(1, (now - t0) / 700); render(p); if (p < 1) anim = requestAnimationFrame(f); })(t0);
+  }
+  $("next").onclick = function () { var d = T[cur]; step = step === d.say.length - 1 ? 0 : step + 1; show(); };
+  $("prev").onclick = function () { if (step > 0) { step--; show(); } };
+  $("play").onclick = animate;
+  [].forEach.call(document.querySelectorAll("#tabs button"), function (b) { b.onclick = function () { cur = b.dataset.t; step = 0; show(); }; });
+
+  var bridge = window.VHSlideEmbed && window.VHSlideEmbed.embedded ? window.VHSlideEmbed : null;
+  var readonly = false;
+  if (bridge) {
+    try {
+      bridge.declare({ app: { name: "ステッチ練習ガイド" }, outputs: [{ key: "done", label: "最後まで確かめた縫い方", type: "text" }], wantsState: true });
+      bridge.onReady(function (info) {
+        if (info.state) { try { var s = JSON.parse(info.state); if (s) Object.assign(visited, s); } catch (e) {} }
+        readonly = !!info.readonly; show();
+      });
+    } catch (e) { bridge = null; }
+  }
+  function report() {
+    if (!bridge || readonly) return;
+    try {
+      var names = Object.keys(visited).filter(function (k) { return visited[k]; }).map(function (k) { return T[k].name; });
+      bridge.send("done", names.join("・"));
+      bridge.saveState(JSON.stringify(visited));
+    } catch (e) { }
+  }
+  show();
+})();
+</script>
+</body>
+</html>

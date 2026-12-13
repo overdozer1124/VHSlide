@@ -1,4 +1,4 @@
-// Bundled from VHSlide 0.195.0 (442a2d4): parseDeck and worksheet adoption.
+// Bundled from VHSlide 0.204.2 (85fe7ad): parseDeck and worksheet adoption.
 // Regenerate with: node scripts/update-vendor.mjs <vhslide checkout>
 // src/featureVersions.ts
 var featureVersionSchema = `
@@ -882,6 +882,47 @@ function parseEmbedOutputs(value) {
 var EMBED_POSTER_MAX_CHARS = 54e4;
 var POSTER_PATTERN = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
 var EMBED_ERROR = "\u57CB\u3081\u8FBC\u3080\u30A2\u30D7\u30EA\u306EURL\u304C\u6B63\u3057\u304F\u3042\u308A\u307E\u305B\u3093\u3002";
+var YOUTUBE_HOSTS = /* @__PURE__ */ new Set([
+  "youtube.com",
+  "www.youtube.com",
+  "m.youtube.com",
+  "music.youtube.com",
+  "youtu.be",
+  "www.youtu.be",
+  "youtube-nocookie.com",
+  "www.youtube-nocookie.com"
+]);
+var YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+function youtubeStartSeconds(url) {
+  const raw = url.searchParams.get("start") ?? url.searchParams.get("t");
+  if (!raw) return void 0;
+  if (/^\d+$/.test(raw)) return Number(raw) || void 0;
+  const m = raw.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/);
+  if (!m || !m[1] && !m[2] && !m[3]) return void 0;
+  return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) || void 0;
+}
+function toEmbeddableUrl(url) {
+  const host = url.hostname.toLowerCase();
+  if (!YOUTUBE_HOSTS.has(host)) return url.toString();
+  if (url.pathname.startsWith("/embed/")) {
+    if (url.searchParams.get("enablejsapi") === "1") return url.toString();
+    const next = new URL(url.toString());
+    next.searchParams.set("enablejsapi", "1");
+    return next.toString();
+  }
+  let id = null;
+  if (host === "youtu.be" || host === "www.youtu.be") {
+    id = url.pathname.split("/").filter(Boolean)[0] ?? null;
+  } else if (url.pathname === "/watch") {
+    id = url.searchParams.get("v");
+  } else {
+    const m = url.pathname.match(/^\/(?:shorts|live)\/([^/]+)/);
+    if (m) id = m[1];
+  }
+  if (!id || !YOUTUBE_ID.test(id)) return url.toString();
+  const start = youtubeStartSeconds(url);
+  return `https://www.youtube.com/embed/${id}?enablejsapi=1` + (start ? `&start=${start}` : "");
+}
 function normalizeEmbedUrl(raw) {
   const text = typeof raw === "string" ? raw.trim() : "";
   if (!text || text.length > 2048) throw new Error(EMBED_ERROR);
@@ -893,7 +934,7 @@ function normalizeEmbedUrl(raw) {
   }
   if (url.protocol !== "https:" && url.protocol !== "http:")
     throw new Error(EMBED_ERROR);
-  return url.toString();
+  return toEmbeddableUrl(url);
 }
 function parseEmbedBinding(value) {
   const v = value;

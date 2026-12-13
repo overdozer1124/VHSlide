@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>顔デザインシミュレーター</title>
+<style>
+  :root { --ink:#3f3a44; --sub:#7a7078; --pri:#d97a8c; --soft:#fde9ee; --acc:#5f9e52; --line:#f3c9d2; }
+  html,body { margin:0; height:100%; background:#fffaf6; overflow:hidden; font-family:"BIZ UDPGothic","Hiragino Sans","Yu Gothic",sans-serif; color:var(--ink); }
+  #stage { position:absolute; left:0; top:0; width:920px; height:440px; transform-origin:0 0; }
+  .top { display:flex; align-items:center; gap:10px; padding:8px 16px 6px; }
+  h1 { margin:0; font-size:19px; color:var(--pri); flex:1; }
+  .ro { font-size:13px; background:#fde8d8; color:#c0502e; padding:3px 10px; border-radius:12px; display:none; }
+  .row { display:flex; gap:12px; padding:0 16px; }
+  .panel { background:#fff; border:2px solid var(--line); border-radius:14px; padding:8px 12px; box-sizing:border-box; height:372px; }
+  #left { width:330px; }
+  #right { width:546px; padding:4px; position:relative; }
+  .kinds, .opts { display:flex; gap:6px; margin:2px 0 4px; }
+  .kinds button, .opts button { flex:1; font-size:15px; font-weight:700; padding:3px 2px; border:2px solid var(--line); background:#fff; border-radius:10px; color:var(--ink); cursor:pointer; }
+  .kinds button.on, .opts button.on { border-color:var(--pri); background:var(--soft); color:#b4506a; }
+  .lab { font-size:13.5px; font-weight:700; margin-top:1px; display:flex; justify-content:space-between; }
+  input[type=range] { width:100%; accent-color:var(--pri); margin:0; height:18px; }
+  .hint { font-size:12.5px; color:var(--sub); line-height:1.4; margin-top:2px; }
+  #reset { position:absolute; right:10px; bottom:8px; font-size:13px; padding:4px 10px; border:2px solid var(--line); background:#fff; border-radius:10px; cursor:pointer; color:var(--ink); }
+  canvas { display:block; touch-action:none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="top"><h1>顔をデザインしよう　―　目・鼻・口の位置で表情が変わる</h1><span class="ro" id="ro">見るだけ</span></div>
+  <div class="row">
+    <div class="panel" id="left">
+      <div class="lab">作る動物</div>
+      <div class="kinds" id="kinds"><button data-k="buta">ブタ</button><button data-k="neko">ネコ</button><button data-k="panda">パンダ</button><button data-k="kuma">クマ</button></div>
+      <div class="lab"><span>目の間隔</span><span id="vGap"></span></div><input type="range" id="gap" min="50" max="130" step="2">
+      <div class="lab"><span>目の高さ（上 ↔ 下）</span><span id="vEy"></span></div><input type="range" id="ey" min="-40" max="30" step="2">
+      <div class="lab"><span>目の大きさ</span><span id="vEs"></span></div><input type="range" id="es" min="6" max="16" step="1">
+      <div class="lab"><span>鼻の高さ（上 ↔ 下）</span><span id="vNy"></span></div><input type="range" id="ny" min="-10" max="50" step="2">
+      <div class="lab">口の形</div>
+      <div class="opts" id="mouths"><button data-m="w">ω</button><button data-m="smile">笑顔</button><button data-m="he">へ</button><button data-m="o">お</button><button data-m="none">なし</button></div>
+      <div class="lab">ヒゲ・ほっぺ</div>
+      <div class="opts" id="extras"><button data-x="hige">ヒゲ</button><button data-x="hoppe">ほっぺ</button></div>
+      <div class="hint">目と鼻は、右の図の上で指でドラッグしても動かせる。</div>
+    </div>
+    <div class="panel" id="right"><canvas id="cv" width="1076" height="724" style="width:538px;height:362px"></canvas><button id="reset">はじめにもどす</button></div>
+  </div>
+</div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var stage = $("stage");
+  function fit() { var k = Math.min(window.innerWidth / 920, window.innerHeight / 440); stage.style.transform = "scale(" + k + ")"; stage.style.left = Math.max(0, (window.innerWidth - 920 * k) / 2) + "px"; stage.style.top = Math.max(0, (window.innerHeight - 440 * k) / 2) + "px"; }
+  window.addEventListener("resize", fit); fit();
+  var NAMES = { buta: "ブタ", neko: "ネコ", panda: "パンダ", kuma: "クマ" };
+  var DEF = {
+    buta: { gap: 88, ey: -6, es: 9, ny: 24, mouth: "none", hige: false, hoppe: false },
+    neko: { gap: 88, ey: 4, es: 9, ny: 16, mouth: "w", hige: true, hoppe: false },
+    panda: { gap: 84, ey: 4, es: 9, ny: 16, mouth: "w", hige: false, hoppe: true },
+    kuma: { gap: 88, ey: 4, es: 9, ny: 16, mouth: "w", hige: false, hoppe: true }
+  };
+  var st = { kind: "neko" }; Object.assign(st, DEF.neko);
+  var readonly = false;
+  var cv = $("cv"), cx = cv.getContext("2d");
+  var K = 2, CX = 269, CY = 196, S = 1.55; // face centre in css px, scale
+
+  function facePath(c, x, y, w, h) {
+    c.beginPath();
+    c.moveTo(x - w / 2, y + h * .15);
+    c.bezierCurveTo(x - w / 2, y - h * .75, x + w / 2, y - h * .75, x + w / 2, y + h * .15);
+    c.bezierCurveTo(x + w / 2, y + h * .5, x + w * .3, y + h * .5, x, y + h * .5);
+    c.bezierCurveTo(x - w * .3, y + h * .5, x - w / 2, y + h * .5, x - w / 2, y + h * .15);
+    c.closePath();
+  }
+  function draw(c, scale) {
+    var s = S, x = CX, y = CY, w = 200 * s, h = 150 * s, top = y - h * .5;
+    var BLACK = "#2f2a30", PINK = "#f6c4cf", INK = "#3f3a44";
+    var fill = st.kind === "kuma" ? "#d9bfa3" : "#ffffff";
+    c.save(); c.scale(scale, scale);
+    c.fillStyle = "#fffaf6"; c.fillRect(0, 0, 538, 362);
+    c.lineJoin = "round"; c.lineCap = "round"; c.strokeStyle = INK;
+    // ears behind the face
+    [-1, 1].forEach(function (d) {
+      if (st.kind === "neko") {
+        var ex = x + d * 62 * s;
+        c.beginPath(); c.moveTo(ex - 32 * s, top + 26 * s); c.lineTo(ex + d * 6 * s, top - 34 * s); c.lineTo(ex + 34 * s, top + 22 * s); c.closePath();
+        c.fillStyle = fill; c.fill(); c.lineWidth = 2.4 * s; c.stroke();
+        c.beginPath(); c.moveTo(ex - 18 * s, top + 22 * s); c.lineTo(ex + d * 4 * s, top - 18 * s); c.lineTo(ex + 20 * s, top + 18 * s); c.closePath(); c.fillStyle = PINK; c.fill();
+      } else if (st.kind === "panda" || st.kind === "kuma") {
+        c.beginPath(); c.arc(x + d * 68 * s, top + 12 * s, 27 * s, 0, Math.PI * 2);
+        c.fillStyle = st.kind === "panda" ? BLACK : fill; c.fill(); c.lineWidth = 2.4 * s; c.stroke();
+      }
+    });
+    facePath(c, x, y, w, h); c.fillStyle = fill; c.fill(); c.lineWidth = 2.6 * s; c.stroke();
+    if (st.kind === "buta") [-1, 1].forEach(function (d) {
+      var ex = x + d * 66 * s;
+      c.beginPath(); c.moveTo(ex - d * 26 * s, top + 18 * s); c.lineTo(ex + d * 22 * s, top + 2 * s); c.lineTo(ex + d * 16 * s, top + 40 * s); c.closePath();
+      c.fillStyle = fill; c.fill(); c.lineWidth = 2.2 * s; c.stroke();
+    });
+    var ey = y + st.ey * s, half = st.gap / 2 * s, er = st.es * s;
+    if (st.hoppe) [-1, 1].forEach(function (d) {
+      c.beginPath(); c.ellipse(x + d * Math.max(66, st.gap / 2 + 22) * s, y + 34 * s, 19 * s, 13 * s, 0, 0, Math.PI * 2); c.fillStyle = PINK; c.fill();
+    });
+    [-1, 1].forEach(function (d) {
+      var exx = x + d * half;
+      if (st.kind === "panda") {
+        c.save(); c.translate(exx, ey); c.rotate(-d * 25 * Math.PI / 180);
+        c.beginPath(); c.ellipse(0, 0, er * 2.2, er * 1.65, 0, 0, Math.PI * 2); c.fillStyle = BLACK; c.fill(); c.restore();
+        c.beginPath(); c.arc(exx - d * 2 * s, ey - 3 * s, er * .4, 0, Math.PI * 2); c.fillStyle = "#fff"; c.fill();
+      } else { c.beginPath(); c.arc(exx, ey, er, 0, Math.PI * 2); c.fillStyle = BLACK; c.fill(); }
+    });
+    var ny = y + st.ny * s;
+    if (st.kind === "buta") {
+      c.beginPath(); c.ellipse(x, ny + 6 * s, 28 * s, 20 * s, 0, 0, Math.PI * 2); c.fillStyle = PINK; c.fill(); c.lineWidth = 2 * s; c.stroke();
+      [-1, 1].forEach(function (d) { c.beginPath(); c.ellipse(x + d * 10 * s, ny + 6 * s, 4.5 * s, 8 * s, 0, 0, Math.PI * 2); c.fillStyle = "#fff"; c.fill(); c.lineWidth = 1.6 * s; c.stroke(); });
+    } else {
+      c.beginPath(); c.moveTo(x - 10 * s, ny); c.lineTo(x + 10 * s, ny); c.quadraticCurveTo(x + 10 * s, ny + 9 * s, x, ny + 12 * s); c.quadraticCurveTo(x - 10 * s, ny + 9 * s, x - 10 * s, ny); c.fillStyle = BLACK; c.fill();
+    }
+    var my = st.kind === "buta" ? ny + 32 * s : ny + 16 * s;
+    c.lineWidth = 2.2 * s; c.strokeStyle = INK; c.beginPath();
+    if (st.mouth !== "none" && st.kind !== "buta") { c.moveTo(x, ny + 12 * s); c.lineTo(x, my); }
+    if (st.mouth === "w") { c.moveTo(x - 10 * s, my); c.quadraticCurveTo(x - 5 * s, my + 7 * s, x, my); c.quadraticCurveTo(x + 5 * s, my + 7 * s, x + 10 * s, my); }
+    if (st.mouth === "smile") { c.moveTo(x - 14 * s, my); c.quadraticCurveTo(x, my + 14 * s, x + 14 * s, my); }
+    if (st.mouth === "he") { c.moveTo(x - 9 * s, my + 7 * s); c.lineTo(x, my); c.lineTo(x + 9 * s, my + 7 * s); }
+    c.stroke();
+    if (st.mouth === "o") { c.beginPath(); c.ellipse(x, my + 6 * s, 5 * s, 6 * s, 0, 0, Math.PI * 2); c.stroke(); }
+    if (st.hige) [-1, 1].forEach(function (d) {
+      for (var k = -1; k <= 1; k++) { c.beginPath(); c.moveTo(x + d * (half + 4 * s), ny + 10 * s + k * 7 * s); c.lineTo(x + d * (half + 22 * s), ny + 10 * s + k * 7 * s - k * 2 * s); c.lineWidth = 1.8 * s; c.stroke(); }
+    });
+    c.fillStyle = "#7a7078"; c.font = "bold 15px sans-serif"; c.textAlign = "left";
+    c.fillText(NAMES[st.kind] + "の顔（まえ）", 12, 22);
+    c.restore();
+  }
+  function sync() {
+    $("gap").value = st.gap; $("ey").value = st.ey; $("es").value = st.es; $("ny").value = st.ny;
+    $("vGap").textContent = st.gap < 76 ? "近い" : st.gap > 104 ? "はなれている" : "ふつう";
+    $("vEy").textContent = st.ey < -14 ? "高い" : st.ey > 12 ? "低い" : "ふつう";
+    $("vEs").textContent = st.es < 8 ? "小さい" : st.es > 11 ? "大きい" : "ふつう";
+    $("vNy").textContent = st.ny < 8 ? "高い" : st.ny > 28 ? "低い" : "ふつう";
+    [].forEach.call(document.querySelectorAll("#kinds button"), function (b) { b.classList.toggle("on", b.dataset.k === st.kind); });
+    [].forEach.call(document.querySelectorAll("#mouths button"), function (b) { b.classList.toggle("on", b.dataset.m === st.mouth); b.disabled = st.kind === "buta" && b.dataset.m !== "none" || readonly; });
+    [].forEach.call(document.querySelectorAll("#extras button"), function (b) { b.classList.toggle("on", !!st[b.dataset.x]); });
+    cx.setTransform(1, 0, 0, 1, 0, 0); draw(cx, K);
+  }
+  var timer = null;
+  function changed() { sync(); clearTimeout(timer); timer = setTimeout(report, 400); }
+  [["gap", "gap"], ["ey", "ey"], ["es", "es"], ["ny", "ny"]].forEach(function (p) { $(p[0]).addEventListener("input", function () { st[p[1]] = +this.value; changed(); }); });
+  [].forEach.call(document.querySelectorAll("#kinds button"), function (b) { b.onclick = function () { if (readonly) return; var k = b.dataset.k; st = { kind: k }; Object.assign(st, DEF[k]); changed(); }; });
+  [].forEach.call(document.querySelectorAll("#mouths button"), function (b) { b.onclick = function () { if (readonly) return; st.mouth = b.dataset.m; changed(); }; });
+  [].forEach.call(document.querySelectorAll("#extras button"), function (b) { b.onclick = function () { if (readonly) return; st[b.dataset.x] = !st[b.dataset.x]; changed(); }; });
+  $("reset").onclick = function () { if (readonly) return; var k = st.kind; st = { kind: k }; Object.assign(st, DEF[k]); changed(); };
+  // drag eyes / nose on the picture
+  var drag = null;
+  function pos(e) { var r = cv.getBoundingClientRect(); var k = 538 / r.width; return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k }; }
+  cv.addEventListener("pointerdown", function (e) {
+    if (readonly) return; var p = pos(e);
+    var ey = CY + st.ey * S, ny = CY + st.ny * S;
+    if (Math.abs(p.y - ny) < 22 && Math.abs(p.x - CX) < 30) drag = "nose";
+    else if (Math.abs(p.y - ey) < 26 && Math.abs(Math.abs(p.x - CX) - st.gap / 2 * S) < 30) drag = "eye";
+    if (drag) cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener("pointermove", function (e) {
+    if (!drag) return; var p = pos(e);
+    if (drag === "nose") st.ny = Math.max(-10, Math.min(50, Math.round((p.y - CY) / S / 2) * 2));
+    else { st.ey = Math.max(-40, Math.min(30, Math.round((p.y - CY) / S / 2) * 2)); st.gap = Math.max(50, Math.min(130, Math.round(Math.abs(p.x - CX) * 2 / S / 2) * 2)); }
+    sync();
+  });
+  cv.addEventListener("pointerup", function () { if (drag) { drag = null; changed(); } });
+
+  function summary() {
+    var m = { w: "ω", smile: "笑顔", he: "へ", o: "お", none: "なし" }[st.mouth];
+    return NAMES[st.kind] + "：目の間隔「" + $("vGap").textContent + "」・目の高さ「" + $("vEy").textContent + "」・目の大きさ「" + $("vEs").textContent + "」・鼻の高さ「" + $("vNy").textContent + "」、口「" + m + "」" + (st.hige ? "、ヒゲあり" : "") + (st.hoppe ? "、ほっぺあり" : "");
+  }
+  var bridge = window.VHSlideEmbed && window.VHSlideEmbed.embedded ? window.VHSlideEmbed : null;
+  if (bridge) {
+    try {
+      bridge.declare({ app: { name: "顔デザインシミュレーター" }, outputs: [
+        { key: "face", label: "決めた顔（図）", type: "image" },
+        { key: "summary", label: "顔のデザイン（文章）", type: "text" }
+      ], wantsState: true });
+      bridge.onReady(function (info) {
+        if (info.state) { try { var s = JSON.parse(info.state); if (s && DEF[s.kind]) st = s; } catch (e) {} }
+        if (info.readonly) { readonly = true; ["gap", "ey", "es", "ny"].forEach(function (id) { $(id).disabled = true; }); $("ro").style.display = "inline-block"; }
+        sync();
+      });
+    } catch (e) { bridge = null; }
+  }
+  var snapCv = document.createElement("canvas");
+  function report() {
+    if (!bridge || readonly) return;
+    try {
+      snapCv.width = 538; snapCv.height = 362; var c = snapCv.getContext("2d"); draw(c, 1);
+      bridge.send("face", snapCv.toDataURL("image/jpeg", 0.85));
+      bridge.send("summary", summary());
+      bridge.saveState(JSON.stringify(st));
+    } catch (e) { }
+  }
+  sync();
+})();
+</script>
+</body>
+</html>
