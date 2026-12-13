@@ -212,7 +212,14 @@ function youtubeStartSeconds(url: URL): number | undefined {
 export function toEmbeddableUrl(url: URL): string {
   const host = url.hostname.toLowerCase();
   if (!YOUTUBE_HOSTS.has(host)) return url.toString();
-  if (url.pathname.startsWith("/embed/")) return url.toString();
+  if (url.pathname.startsWith("/embed/")) {
+    // 埋め込み用URLはそのまま使うが、スライドを離れたときに外から
+    // 一時停止を送れるよう、操作用の指定（enablejsapi）だけ足す。
+    if (url.searchParams.get("enablejsapi") === "1") return url.toString();
+    const next = new URL(url.toString());
+    next.searchParams.set("enablejsapi", "1");
+    return next.toString();
+  }
   let id: string | null = null;
   if (host === "youtu.be" || host === "www.youtu.be") {
     id = url.pathname.split("/").filter(Boolean)[0] ?? null;
@@ -225,9 +232,45 @@ export function toEmbeddableUrl(url: URL): string {
   if (!id || !YOUTUBE_ID.test(id)) return url.toString();
   const start = youtubeStartSeconds(url);
   return (
-    `https://www.youtube.com/embed/${id}` +
-    (start ? `?start=${start}` : "")
+    `https://www.youtube.com/embed/${id}?enablejsapi=1` +
+    (start ? `&start=${start}` : "")
   );
+}
+
+/**
+ * スライドを離れるときに埋め込み動画へ送る「一時停止」の指示。
+ * YouTube と Vimeo は、外から再生を操作する公式の仕組みを持っている。
+ * それ以外の埋め込みには外から止める手段がないので null を返す。
+ */
+export function pauseEmbedCommand(
+  rawUrl: string,
+): { origin: string; message: string } | null {
+  let url: URL;
+  try {
+    url = new URL(embedDisplayUrl(rawUrl));
+  } catch {
+    return null;
+  }
+  const host = url.hostname.toLowerCase();
+  if (
+    host === "www.youtube.com" ||
+    host === "youtube.com" ||
+    host === "www.youtube-nocookie.com" ||
+    host === "youtube-nocookie.com"
+  ) {
+    return {
+      origin: url.origin,
+      message: JSON.stringify({
+        event: "command",
+        func: "pauseVideo",
+        args: "",
+      }),
+    };
+  }
+  if (host === "player.vimeo.com") {
+    return { origin: url.origin, message: JSON.stringify({ method: "pause" }) };
+  }
+  return null;
 }
 
 /** 保存済みのURLを表示用に直す（変換できなければ元の文字列を返す）。 */

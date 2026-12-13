@@ -1272,6 +1272,19 @@ h1 span {
   inset: 0;
   will-change: transform;
 }
+/* 編集画面で開いたスライドを裏で生かし続けるための重ね置き。
+   今のページだけが見え、裏のページはアプリだけ生かしておく。 */
+.editor-slide-stack {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+.editor-slide-layer:not(.is-current) {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 .editor-page-preview {
   pointer-events: none;
 }
@@ -1589,6 +1602,20 @@ h1 span {
 }
 .present-slide {
   box-shadow: 0 12px 45px #0004;
+}
+/* 発表のスライドは全て同じ場所に重ね、今のものだけを見せる。
+   裏のスライドは見せず・触れず、アプリだけ生かしておく。 */
+.present-slide-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.present-slide-kept {
+  visibility: hidden;
+  pointer-events: none;
+  box-shadow: none;
 }
 .present-bottom {
   position: absolute;

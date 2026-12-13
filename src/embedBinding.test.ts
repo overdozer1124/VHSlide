@@ -4,6 +4,7 @@ import {
   isEmbedPoster,
   normalizeEmbedUrl,
   parseEmbedBinding,
+  pauseEmbedCommand,
 } from "./embedBinding";
 import { copyElements } from "./structureData";
 
@@ -35,31 +36,31 @@ describe("normalizeEmbedUrl", () => {
   it("converts YouTube watch/share/shorts links to the embed form", () => {
     expect(
       normalizeEmbedUrl("https://www.youtube.com/watch?v=RnaRqQIMjf4"),
-    ).toBe("https://www.youtube.com/embed/RnaRqQIMjf4");
+    ).toBe("https://www.youtube.com/embed/RnaRqQIMjf4?enablejsapi=1");
     expect(
       normalizeEmbedUrl("https://youtu.be/RnaRqQIMjf4?si=tmKrAzSizU8ZfSjS"),
-    ).toBe("https://www.youtube.com/embed/RnaRqQIMjf4");
+    ).toBe("https://www.youtube.com/embed/RnaRqQIMjf4?enablejsapi=1");
     expect(normalizeEmbedUrl("https://www.youtube.com/shorts/RnaRqQIMjf4")).toBe(
-      "https://www.youtube.com/embed/RnaRqQIMjf4",
+      "https://www.youtube.com/embed/RnaRqQIMjf4?enablejsapi=1",
     );
     expect(normalizeEmbedUrl("https://m.youtube.com/watch?v=RnaRqQIMjf4")).toBe(
-      "https://www.youtube.com/embed/RnaRqQIMjf4",
+      "https://www.youtube.com/embed/RnaRqQIMjf4?enablejsapi=1",
     );
   });
 
   it("carries the YouTube start position over as start seconds", () => {
     expect(normalizeEmbedUrl("https://youtu.be/RnaRqQIMjf4?t=1m30s")).toBe(
-      "https://www.youtube.com/embed/RnaRqQIMjf4?start=90",
+      "https://www.youtube.com/embed/RnaRqQIMjf4?enablejsapi=1&start=90",
     );
     expect(
       normalizeEmbedUrl("https://www.youtube.com/watch?v=RnaRqQIMjf4&t=45"),
-    ).toBe("https://www.youtube.com/embed/RnaRqQIMjf4?start=45");
+    ).toBe("https://www.youtube.com/embed/RnaRqQIMjf4?enablejsapi=1&start=45");
   });
 
   it("leaves embed URLs, other sites and unknown YouTube paths untouched", () => {
     expect(
       normalizeEmbedUrl("https://www.youtube.com/embed/RnaRqQIMjf4?rel=0"),
-    ).toBe("https://www.youtube.com/embed/RnaRqQIMjf4?rel=0");
+    ).toBe("https://www.youtube.com/embed/RnaRqQIMjf4?rel=0&enablejsapi=1");
     expect(normalizeEmbedUrl("https://www.youtube.com/@somechannel")).toBe(
       "https://www.youtube.com/@somechannel",
     );
@@ -349,5 +350,31 @@ describe("app answer links (outputs / declared / keepState)", () => {
       true,
     );
     expect(kept.embed?.outputs).toEqual([link]);
+  });
+});
+
+describe("pauseEmbedCommand", () => {
+  it("builds a YouTube pause command from any YouTube link form", () => {
+    for (const raw of [
+      "https://www.youtube.com/watch?v=RnaRqQIMjf4",
+      "https://youtu.be/RnaRqQIMjf4",
+      "https://www.youtube.com/embed/RnaRqQIMjf4?enablejsapi=1",
+    ]) {
+      const command = pauseEmbedCommand(raw);
+      expect(command?.origin).toBe("https://www.youtube.com");
+      expect(JSON.parse(command!.message)).toEqual({
+        event: "command",
+        func: "pauseVideo",
+        args: "",
+      });
+    }
+  });
+
+  it("builds a Vimeo pause command and ignores other embeds", () => {
+    const vimeo = pauseEmbedCommand("https://player.vimeo.com/video/12345");
+    expect(vimeo?.origin).toBe("https://player.vimeo.com");
+    expect(JSON.parse(vimeo!.message)).toEqual({ method: "pause" });
+    expect(pauseEmbedCommand("https://example.com/app")).toBeNull();
+    expect(pauseEmbedCommand("not a url")).toBeNull();
   });
 });

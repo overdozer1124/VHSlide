@@ -25,7 +25,7 @@ test("a youtu.be share link is shown through the YouTube embed URL", async ({
 }) => {
   test.setTimeout(120_000);
   await signIn(page, "ythost");
-  await page.route("https://www.youtube.com/embed/RnaRqQIMjf4", async (route) => {
+  await page.route("https://www.youtube.com/embed/RnaRqQIMjf4?enablejsapi=1", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "text/html",
@@ -64,7 +64,7 @@ test("a youtu.be share link is shown through the YouTube embed URL", async ({
   const frame = page.locator(".present-mode .slide-embed iframe");
   await expect(frame).toHaveAttribute(
     "src",
-    "https://www.youtube.com/embed/RnaRqQIMjf4",
+    "https://www.youtube.com/embed/RnaRqQIMjf4?enablejsapi=1",
   );
   await expect(frame).toHaveAttribute(
     "referrerpolicy",
