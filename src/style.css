@@ -4012,6 +4012,9 @@ h1 span {
   padding: 3px 8px;
   flex-shrink: 0;
 }
+.mapping .row-num {
+  margin-top: 0;
+}
 .map-heading-input {
   display: block;
   min-width: 0;
@@ -4886,6 +4889,7 @@ h1 span {
 }
 .cloud-panel-footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
   padding: 11px 24px;

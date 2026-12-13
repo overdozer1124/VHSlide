@@ -56,3 +56,18 @@ test("the meter warns from 80 percent and reports a full quota", async ({
   await expect(meter).toHaveAttribute("data-level", "full");
   await expect(meter).toContainText("上限に達しています");
 });
+
+test("the footer notice summary keeps a normal horizontal line", async ({
+  page,
+}, info) => {
+  await scopeFixture(page, `${info.project.name}-usage-footer`);
+  await page.getByRole("button", { name: "クラウド", exact: true }).click();
+  const summary = page.locator(".cloud-panel-footer details summary");
+  await expect(summary).toBeVisible();
+  const box = await summary.boundingBox();
+  expect(box).not.toBeNull();
+  // Regression (0.204.2): without flex-wrap the meter squeezed the details
+  // into a one-character-wide column and the summary wrapped vertically.
+  expect(box!.height).toBeLessThan(30);
+  expect(box!.width).toBeGreaterThan(150);
+});
