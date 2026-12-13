@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>顔のデザイン検討（ほっこりTheぶ〜トン）</title>
+<style>
+  :root { --ink:#3a2e22; --sub:#7a6a58; --woodLine:#c9a46a; --pri:#5b7f3a; --acc:#c0502e; --soft:#f6efe2; --blue:#2f5f8a; }
+  html,body { margin:0; height:100%; background:#fffaf2; overflow:hidden; font-family:"BIZ UDPGothic","Hiragino Sans","Yu Gothic",sans-serif; color:var(--ink); }
+  #stage { position:absolute; left:0; top:0; width:920px; height:440px; transform-origin:0 0; }
+  .top { display:flex; align-items:center; gap:10px; padding:8px 16px 6px; height:34px; }
+  h1 { margin:0; font-size:19px; color:var(--pri); flex:1; }
+  .ro { font-size:13px; background:#2f5f8a; color:#fff; padding:4px 12px; border-radius:12px; display:none; font-weight:700; }
+  .row { display:flex; gap:12px; padding:0 16px; }
+  .panel { background:#fff; border:2px solid var(--woodLine); border-radius:12px; padding:8px 12px; box-sizing:border-box; height:380px; }
+  #left { width:318px; overflow:hidden; }
+  #right { width:558px; padding:6px; position:relative; }
+  .lbl { font-size:14px; font-weight:700; margin:2px 0 4px; display:flex; justify-content:space-between; align-items:baseline; }
+  .lbl small { font-weight:400; color:var(--sub); font-size:11.5px; }
+  .btns { display:flex; gap:5px; flex-wrap:wrap; margin-bottom:7px; }
+  .btns button { font:inherit; font-size:14px; padding:5px 0; border:2px solid var(--woodLine); background:#fff; border-radius:8px; color:var(--ink); cursor:pointer; flex:1 1 0; min-width:0; }
+  .btns.animals button { font-size:16px; font-weight:700; padding:6px 0; }
+  .btns.mouths button { flex:1 1 30%; font-size:13px; }
+  .btns button.on { border-color:var(--pri); background:#eef4e8; color:var(--pri); font-weight:700; }
+  .btns button:disabled, .chk input:disabled, #point:disabled { cursor:default; opacity:.7; }
+  .chk { display:flex; gap:12px; font-size:14px; margin:0 0 7px; flex-wrap:wrap; }
+  .chk label { display:flex; align-items:center; gap:4px; cursor:pointer; }
+  .chk input { width:18px; height:18px; accent-color:var(--pri); }
+  #point { width:100%; box-sizing:border-box; font:inherit; font-size:14px; padding:5px 8px; border:2px solid var(--woodLine); border-radius:8px; }
+  .info { font-size:12px; line-height:1.4; max-height:62px; overflow:hidden; background:var(--soft); border-radius:8px; padding:5px 8px; margin-top:7px; }
+  .msg { margin-top:5px; font-size:12px; line-height:1.4; color:#fff; border-radius:8px; padding:4px 8px; background:#8a6a3a; }
+  .reset { position:absolute; right:12px; bottom:10px; font:inherit; font-size:13px; padding:4px 12px; border:2px solid var(--woodLine); background:#fff; border-radius:14px; cursor:pointer; color:var(--sub); }
+  .hint { position:absolute; left:14px; bottom:12px; font-size:12px; color:var(--sub); }
+  canvas { display:block; touch-action:none; }
+  body.readonly .reset, body.readonly .hint { display:none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="top"><h1 id="ttl">顔のデザインを考えよう</h1><span class="ro" id="ro">見るだけ</span></div>
+  <div class="row">
+    <div class="panel" id="left">
+      <div class="lbl">作る動物</div>
+      <div class="btns animals" id="animals"></div>
+      <div class="lbl">口の形（刺しゅう）</div>
+      <div class="btns mouths" id="mouths"></div>
+      <div class="chk">
+        <label><input type="checkbox" id="whisker"> ヒゲ（刺しゅう）</label>
+        <label><input type="checkbox" id="cheek"> ほっぺ</label>
+        <label><input type="checkbox" id="sym" checked> 左右そろえる</label>
+      </div>
+      <div class="lbl">デザインのポイント<small>どんな表情にしたい？</small></div>
+      <input id="point" maxlength="60" placeholder="例：目を少し下にして、やさしい顔に">
+      <div class="info" id="info"></div>
+      <div id="msg"></div>
+    </div>
+    <div class="panel" id="right">
+      <canvas id="cv" width="1092" height="728" style="width:546px;height:364px"></canvas>
+      <div class="hint">目・鼻・口・ほっぺ・耳を指でドラッグして動かそう</div>
+      <button class="reset" id="reset">はじめの位置にもどす</button>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var stage = document.getElementById("stage");
+  function fit() { var k = Math.min(window.innerWidth / 920, window.innerHeight / 440); stage.style.transform = "scale(" + k + ")"; stage.style.left = Math.max(0, (window.innerWidth - 920 * k) / 2) + "px"; stage.style.top = Math.max(0, (window.innerHeight - 440 * k) / 2) + "px"; }
+  window.addEventListener("resize", fit); fit();
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $("cv"), g = cv.getContext("2d");
+  var K = 2; // canvas pixels per CSS px
+
+  // ---------- 説明書（p.1〜4）にそった動物ごとの決まり ----------
+  var ANIMALS = {
+    "ブタ":   { ear: "pig",   fleece: "#ffffff", cheek: false, whisker: false, mouth: "none",  note: "耳は耳A（フリース）。耳の中にフリースは入れない。最後に耳を折り曲げて縫い付ける。鼻はブタの鼻（うすもも）。" },
+    "ネコ":   { ear: "cat",   fleece: "#ffffff", cheek: false, whisker: true,  mouth: "omega", note: "耳は耳A（フリース）＋ネコの耳の中（うすもも）をたてまつり（ピンク）。" },
+    "パンダ": { ear: "panda", fleece: "#ffffff", cheek: true,  whisker: false, mouth: "omega", note: "耳はパンダの耳（黒フェルト）を2枚ずつ重ねてブランケットステッチ（黒）。目はパンダの目。" },
+    "クマ":   { ear: "bear",  fleece: "#e6d3b8", cheek: true,  whisker: false, mouth: "omega", note: "耳は耳B（フリース）。" }
+  };
+  var ORDER = ["ブタ", "ネコ", "パンダ", "クマ"];
+  // キットの型紙にあるパーツ（説明書p.1）。ないパーツを付けると知らせる
+  var KIT_CHEEK = { "ブタ": false, "ネコ": false, "パンダ": true, "クマ": true };
+  var MOUTHS = [["omega", "ω の口"], ["smile", "にっこり"], ["small", "ちょこん"], ["he", "への字"], ["open", "あーん"], ["none", "なし"]];
+  var MOUTH_NAME = {}; MOUTHS.forEach(function (m) { MOUTH_NAME[m[0]] = m[1]; });
+
+  // 顔の座標：中心(0,0)、顔の幅 ±100、上 −78〜下 +86（キャンバスでは2.2倍）
+  function defaults(a) {
+    return { earL: a === "ブタ" ? [-58, -66] : a === "ネコ" ? [-58, -70] : [-66, -62],
+             eyeL: [-42, 2], eyeR: [42, 2], nose: [0, a === "ブタ" ? 30 : 20], mouth: [0, a === "ブタ" ? 58 : 34],
+             cheekL: [-68, 32], cheekR: [68, 32], earR: null };
+  }
+  function freshAnimal(a) { var d = defaults(a); d.earR = [-d.earL[0], d.earL[1]]; return d; }
+
+  var state = { animal: "ネコ", mouth: "omega", whisker: true, cheek: false, sym: true, point: "", pos: {} };
+  ORDER.forEach(function (a) { state.pos[a] = freshAnimal(a); });
+  var readonly = false;
+
+  // ---------- 描画 ----------
+  var S = 2.05, CX = 546, CY = 400; // 顔の倍率と中心（キャンバスの座標）
+  function P(p) { return [CX + p[0] * S, CY + p[1] * S]; }
+  function faceOutline() {
+    g.beginPath();
+    g.moveTo(CX - 100 * S, CY + 26 * S);
+    g.bezierCurveTo(CX - 100 * S, CY - 104 * S, CX + 100 * S, CY - 104 * S, CX + 100 * S, CY + 26 * S);
+    g.bezierCurveTo(CX + 100 * S, CY + 102 * S, CX - 100 * S, CY + 102 * S, CX - 100 * S, CY + 26 * S);
+    g.closePath();
+  }
+  function stroke(w) { g.lineWidth = w || 5; g.strokeStyle = "#3a2e22"; g.stroke(); }
+  function drawEar(kind, p, side, fleece) {
+    var x = P(p)[0], y = P(p)[1], s = S;
+    g.save();
+    if (kind === "cat") {
+      g.beginPath(); g.moveTo(x - side * 34 * s, y + 22 * s); g.lineTo(x + side * 6 * s, y - 46 * s); g.lineTo(x + side * 32 * s, y + 14 * s); g.closePath();
+      g.fillStyle = fleece; g.fill(); stroke();
+      g.beginPath(); g.moveTo(x - side * 18 * s, y + 12 * s); g.lineTo(x + side * 5 * s, y - 30 * s); g.lineTo(x + side * 20 * s, y + 8 * s); g.closePath();
+      g.fillStyle = "#f6c2cc"; g.fill();
+    } else if (kind === "panda") {
+      g.beginPath(); g.arc(x, y, 30 * s, 0, Math.PI * 2); g.fillStyle = "#3b3338"; g.fill();
+    } else if (kind === "bear") {
+      g.beginPath(); g.arc(x, y, 30 * s, 0, Math.PI * 2); g.fillStyle = fleece; g.fill(); stroke();
+    }
+    g.restore();
+  }
+  function drawPigEar(p, side, fleece) { // 折り曲げた耳（顔の上に重なる）
+    var x = P(p)[0], y = P(p)[1], s = S;
+    g.beginPath(); g.moveTo(x - 26 * s, y - 4 * s); g.lineTo(x + 26 * s, y - 4 * s); g.lineTo(x + side * 18 * s, y + 34 * s); g.closePath();
+    g.fillStyle = fleece; g.fill(); g.lineJoin = "round"; stroke();
+  }
+  function drawEye(p, side, panda) {
+    var q = P(p);
+    if (panda) {
+      g.save(); g.translate(q[0], q[1]); g.rotate(-side * 0.35);
+      g.beginPath(); g.ellipse(0, 0, 21 * S, 15 * S, 0, 0, Math.PI * 2); g.fillStyle = "#3b3338"; g.fill(); g.restore();
+      g.beginPath(); g.arc(q[0], q[1] - 2 * S, 4.5 * S, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill();
+    } else {
+      g.beginPath(); g.arc(q[0], q[1], 9 * S, 0, Math.PI * 2); g.fillStyle = "#3b3338"; g.fill();
+    }
+  }
+  function drawNose(p, pig) {
+    var q = P(p);
+    if (pig) {
+      g.beginPath(); g.ellipse(q[0], q[1], 30 * S, 21 * S, 0, 0, Math.PI * 2); g.fillStyle = "#f6c2cc"; g.fill(); stroke(3.5);
+      [-1, 1].forEach(function (sx) { g.beginPath(); g.ellipse(q[0] + sx * 10 * S, q[1], 5 * S, 10 * S, 0, 0, Math.PI * 2); g.fillStyle = "#fff"; g.fill(); stroke(2.5); });
+    } else {
+      g.beginPath(); g.ellipse(q[0], q[1], 10 * S, 7 * S, 0, 0, Math.PI * 2); g.fillStyle = "#3b3338"; g.fill();
+    }
+  }
+  function drawMouth(p, type) {
+    var q = P(p), x = q[0], y = q[1], s = S;
+    g.save(); g.strokeStyle = "#3a2e22"; g.lineWidth = 5; g.lineCap = "round"; g.lineJoin = "round"; g.beginPath();
+    if (type === "omega") { g.moveTo(x - 15 * s, y - 2 * s); g.quadraticCurveTo(x - 7.5 * s, y + 9 * s, x, y - 3 * s); g.quadraticCurveTo(x + 7.5 * s, y + 9 * s, x + 15 * s, y - 2 * s); }
+    else if (type === "smile") { g.moveTo(x - 16 * s, y - 4 * s); g.quadraticCurveTo(x, y + 12 * s, x + 16 * s, y - 4 * s); }
+    else if (type === "small") { g.moveTo(x, y - 6 * s); g.lineTo(x, y + 2 * s); g.moveTo(x - 6 * s, y + 4 * s); g.lineTo(x, y + 2 * s); g.lineTo(x + 6 * s, y + 4 * s); }
+    else if (type === "he") { g.moveTo(x - 14 * s, y + 4 * s); g.lineTo(x, y - 4 * s); g.lineTo(x + 14 * s, y + 4 * s); }
+    else if (type === "open") { g.moveTo(x - 12 * s, y - 4 * s); g.quadraticCurveTo(x, y + 18 * s, x + 12 * s, y - 4 * s); g.closePath(); g.fillStyle = "#e88a9a"; g.fill(); }
+    if (type !== "none") g.stroke();
+    g.restore();
+  }
+  function drawCheek(p) { var q = P(p); g.beginPath(); g.ellipse(q[0], q[1], 20 * S, 14 * S, 0, 0, Math.PI * 2); g.fillStyle = "#f6c2cc"; g.fill(); }
+  function drawWhiskers(c, side) {
+    var q = P([c[0] + side * 4, c[1] - 6]);
+    g.save(); g.strokeStyle = "#3a2e22"; g.lineWidth = 4; g.lineCap = "round";
+    [-7, 3].forEach(function (dy) { g.beginPath(); g.moveTo(q[0], q[1] + dy * S); g.lineTo(q[0] + side * 30 * S, q[1] + dy * S + dy * 0.4 * S); g.stroke(); });
+    g.restore();
+  }
+
+  function draw(target) {
+    var c = target || g, keep = g; g = c;
+    var a = state.animal, A = ANIMALS[a], pos = state.pos[a], fleece = A.fleece;
+    g.fillStyle = "#ffffff"; g.fillRect(0, 0, cv.width, cv.height);
+    if (A.ear !== "pig") { drawEar(A.ear, pos.earL, -1, fleece); drawEar(A.ear, pos.earR, 1, fleece); }
+    faceOutline(); g.fillStyle = fleece; g.fill(); stroke(5);
+    if (A.ear === "pig") { drawPigEar(pos.earL, -1, fleece); drawPigEar(pos.earR, 1, fleece); }
+    if (state.cheek) { drawCheek(pos.cheekL); drawCheek(pos.cheekR); }
+    drawEye(pos.eyeL, -1, a === "パンダ"); drawEye(pos.eyeR, 1, a === "パンダ");
+    drawNose(pos.nose, a === "ブタ");
+    drawMouth(pos.mouth, state.mouth);
+    if (state.whisker) { drawWhiskers(pos.cheekL, -1); drawWhiskers(pos.cheekR, 1); }
+    g = keep;
+  }
+
+  // ---------- ドラッグ ----------
+  var HANDLES = ["eyeL", "eyeR", "nose", "mouth", "cheekL", "cheekR", "earL", "earR"];
+  var MIRROR = { eyeL: "eyeR", eyeR: "eyeL", cheekL: "cheekR", cheekR: "cheekL", earL: "earR", earR: "earL" };
+  var LIMIT = { ear: [-100, 100, -104, -30], part: [-88, 88, -60, 84] };
+  var drag = null;
+  function toFace(e) { var r = cv.getBoundingClientRect(); var x = (e.clientX - r.left) * (cv.width / r.width), y = (e.clientY - r.top) * (cv.height / r.height); return [(x - CX) / S, (y - CY) / S]; }
+  function visible(h) {
+    if (h.indexOf("cheek") === 0) return state.cheek || state.whisker;
+    if (h === "mouth") return state.mouth !== "none";
+    return true;
+  }
+  cv.addEventListener("pointerdown", function (e) {
+    if (readonly) return;
+    var p = toFace(e), pos = state.pos[state.animal], best = null, bd = 1e9;
+    HANDLES.forEach(function (h) { if (!visible(h)) return; var q = pos[h], d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d < 30 && d < bd) { bd = d; best = h; } });
+    if (best) { drag = { h: best, dx: pos[best][0] - p[0], dy: pos[best][1] - p[1] }; cv.setPointerCapture(e.pointerId); }
+  });
+  cv.addEventListener("pointermove", function (e) {
+    if (!drag) return;
+    var p = toFace(e), pos = state.pos[state.animal], h = drag.h, L = h.indexOf("ear") === 0 ? LIMIT.ear : LIMIT.part;
+    var x = Math.round(Math.max(L[0], Math.min(L[1], p[0] + drag.dx))), y = Math.round(Math.max(L[2], Math.min(L[3], p[1] + drag.dy)));
+    if (h === "nose" || h === "mouth") { if (state.sym) x = 0; }
+    pos[h] = [x, y];
+    if (state.sym && MIRROR[h]) pos[MIRROR[h]] = [-x, y];
+    draw(); info();
+  });
+  function endDrag() { if (drag) { drag = null; changed(); } }
+  cv.addEventListener("pointerup", endDrag); cv.addEventListener("pointercancel", endDrag);
+
+  // ---------- 操作パネル ----------
+  ORDER.forEach(function (a) { var b = document.createElement("button"); b.textContent = a; b.onclick = function () { pickAnimal(a); }; $("animals").appendChild(b); });
+  MOUTHS.forEach(function (m) { var b = document.createElement("button"); b.textContent = m[1]; b.onclick = function () { state.mouth = m[0]; changed(); }; $("mouths").appendChild(b); });
+  function pickAnimal(a) {
+    if (state.animal === a) return;
+    state.animal = a; var A = ANIMALS[a];
+    state.whisker = A.whisker; state.cheek = A.cheek; state.mouth = A.mouth;
+    changed();
+  }
+  $("whisker").onchange = function () { state.whisker = this.checked; changed(); };
+  $("cheek").onchange = function () { state.cheek = this.checked; changed(); };
+  $("sym").onchange = function () { state.sym = this.checked; changed(); };
+  $("point").oninput = function () { state.point = this.value; changed(true); };
+  $("reset").onclick = function () { state.pos[state.animal] = freshAnimal(state.animal); changed(); };
+
+  function syncUI() {
+    [].forEach.call($("animals").children, function (b) { b.className = b.textContent === state.animal ? "on" : ""; b.disabled = readonly; });
+    [].forEach.call($("mouths").children, function (b, i) { b.className = MOUTHS[i][0] === state.mouth ? "on" : ""; b.disabled = readonly; });
+    $("whisker").checked = state.whisker; $("cheek").checked = state.cheek; $("sym").checked = state.sym;
+    ["whisker", "cheek", "sym", "point"].forEach(function (id) { $(id).disabled = readonly; });
+    if ($("point").value !== state.point) $("point").value = state.point;
+  }
+  function describe() {
+    var p = state.pos[state.animal], gap = p.eyeR[0] - p.eyeL[0], eyeY = (p.eyeL[1] + p.eyeR[1]) / 2;
+    var spacing = gap < 66 ? "目の間はせまめ" : gap > 100 ? "目の間は広め" : "目の間はふつう";
+    var height = eyeY < -12 ? "目は高め" : eyeY > 16 ? "目は低め" : "目の高さはふつう";
+    return spacing + "・" + height;
+  }
+  function info() {
+    var a = state.animal;
+    $("info").textContent = a + "：" + ANIMALS[a].note;
+    var m = [];
+    if (state.cheek && !KIT_CHEEK[a]) m.push("ほっぺはこの動物の型紙にないパーツ。フェルトの残りで作るか、先生に相談しよう。");
+    $("msg").innerHTML = m.map(function (t) { return '<div class="msg">' + t + "</div>"; }).join("");
+  }
+  function summary() {
+    var parts = ["動物：" + state.animal, "口：" + MOUTH_NAME[state.mouth], "ヒゲ：" + (state.whisker ? "あり" : "なし"), "ほっぺ：" + (state.cheek ? "あり" : "なし"), describe()];
+    var text = parts.join("／");
+    if (state.point.trim()) text += "。デザインのポイント：" + state.point.trim();
+    return text;
+  }
+
+  // ---------- 保存・連携（埋め込みアプリの約束 第1版） ----------
+  var LS_KEY = "hokkori-kao-design";
+  var bridge = window.VHSlideEmbed && window.VHSlideEmbed.embedded ? window.VHSlideEmbed : null;
+  var shot = document.createElement("canvas"); shot.width = 640; shot.height = 360;
+  function faceImage() {
+    var c = shot.getContext("2d"); c.fillStyle = "#ffffff"; c.fillRect(0, 0, 640, 360);
+    var k = Math.min(640 / cv.width, 360 / cv.height); var w = cv.width * k, h = cv.height * k;
+    c.drawImage(cv, (640 - w) / 2, (360 - h) / 2, w, h);
+    return shot.toDataURL("image/jpeg", 0.85);
+  }
+  function persist() {
+    var json = JSON.stringify(state);
+    if (bridge) {
+      if (readonly) return;
+      try { bridge.send("summary", summary()); bridge.send("face", faceImage()); bridge.saveState(json); } catch (e) { }
+    } else {
+      try { localStorage.setItem(LS_KEY, json); } catch (e) { /* 保存できない環境では何もしない */ }
+    }
+  }
+  function changed(textOnly) { if (!textOnly) syncUI(); draw(); info(); persist(); }
+  function applyState(json) {
+    try {
+      var s = JSON.parse(json); if (!s || typeof s !== "object") return;
+      if (ANIMALS[s.animal]) state.animal = s.animal;
+      if (MOUTH_NAME[s.mouth]) state.mouth = s.mouth;
+      state.whisker = !!s.whisker; state.cheek = !!s.cheek; state.sym = s.sym !== false;
+      state.point = typeof s.point === "string" ? s.point.slice(0, 60) : "";
+      if (s.pos) ORDER.forEach(function (a) {
+        var src = s.pos[a]; if (!src) return; var d = freshAnimal(a);
+        Object.keys(d).forEach(function (k) { var v = src[k]; if (Array.isArray(v) && v.length === 2 && isFinite(v[0]) && isFinite(v[1])) d[k] = [+v[0], +v[1]]; });
+        state.pos[a] = d;
+      });
+    } catch (e) { /* 壊れた状態は無視する */ }
+  }
+  function setReadonly(flag) { readonly = !!flag; document.body.classList.toggle("readonly", readonly); $("ro").style.display = readonly ? "inline-block" : "none"; syncUI(); }
+
+  if (bridge) {
+    try {
+      bridge.declare({ app: { name: "顔のデザイン検討" }, outputs: [
+        { key: "summary", label: "顔のデザイン（文章）", type: "text" },
+        { key: "face", label: "デザインした顔（画像）", type: "image" }
+      ], wantsState: true });
+      bridge.onReady(function (info0) {
+        info0 = info0 || {};
+        if (info0.state) applyState(info0.state);
+        if (info0.readonly && info0.subject && info0.subject.name) $("ttl").textContent = info0.subject.name + "さんの顔のデザイン（見るだけ）";
+        setReadonly(!!info0.readonly);
+        draw(); info();
+      });
+    } catch (e) { bridge = null; }
+  } else {
+    try { var saved = localStorage.getItem(LS_KEY); if (saved) applyState(saved); } catch (e) { }
+  }
+  syncUI(); draw(); info();
+})();
+</script>
+</body>
+</html>
