@@ -4909,6 +4909,49 @@ h1 span {
   overflow: auto;
   font-size: 12px;
 }
+.cloud-usage {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.cloud-usage-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: #43563d;
+}
+.cloud-usage-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: #dde5d8;
+  overflow: hidden;
+}
+.cloud-usage-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #315d4e;
+}
+.cloud-usage[data-level="warn"] .cloud-usage-fill {
+  background: #c07f13;
+}
+.cloud-usage[data-level="full"] .cloud-usage-fill {
+  background: #b3261e;
+}
+.cloud-usage-note {
+  margin: 0;
+  max-height: none;
+  overflow: visible;
+  font-size: 12px;
+  color: #8a5a00;
+}
+.cloud-usage[data-level="full"] .cloud-usage-note {
+  color: #b3261e;
+}
+.cloud-usage small {
+  color: #7b8b72;
+}
 @media (max-width: 1050px) {
   .cloud-sharing-grid {
     grid-template-columns: minmax(0, 1fr);
