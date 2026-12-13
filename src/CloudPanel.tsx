@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import type { Deck } from "./model";
 import { api, CloudWorkspace } from "./cloud";
+import { formatBytes, usageLevel, usagePercent } from "./usageMeter";
 import type { Recipient } from "./preSharing";
 import { SharingManager } from "./SharingManager";
 import type { SharingMember } from "./SharingManager";
@@ -847,21 +848,57 @@ export function CloudPanel({
         </div>
         {!cloud.joinRequest && (
           <footer className="cloud-panel-footer">
+            {cloud.usage && (
+              <div
+                className="cloud-usage"
+                data-level={usageLevel(cloud.usage.used, cloud.usage.limit)}
+              >
+                <div className="cloud-usage-head">
+                  <span>あなたの写真の保存容量</span>
+                  <span>
+                    {formatBytes(cloud.usage.used)}
+                    {" / "}
+                    {formatBytes(cloud.usage.limit)}（
+                    {usagePercent(cloud.usage.used, cloud.usage.limit)}%）
+                  </span>
+                </div>
+                <div
+                  className="cloud-usage-bar"
+                  role="progressbar"
+                  aria-label="写真の保存容量の使用割合"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={usagePercent(
+                    cloud.usage.used,
+                    cloud.usage.limit,
+                  )}
+                >
+                  <div
+                    className="cloud-usage-fill"
+                    style={{
+                      width: `${usagePercent(cloud.usage.used, cloud.usage.limit)}%`,
+                    }}
+                  />
+                </div>
+                {usageLevel(cloud.usage.used, cloud.usage.limit) ===
+                  "warn" && (
+                  <p className="cloud-usage-note">
+                    上限に近づいています。不要な写真を整理するか、作品をJSONで保存してください。
+                  </p>
+                )}
+                {usageLevel(cloud.usage.used, cloud.usage.limit) ===
+                  "full" && (
+                  <p className="cloud-usage-note">
+                    上限に達しています。新しい写真は保存できません。写真を整理するか、作品をJSONで保存してください。
+                  </p>
+                )}
+                <small>同じ写真は1回だけ数えます</small>
+              </div>
+            )}
             {cloud.notice && (
               <details>
                 <summary>保存容量とご利用について</summary>
                 <p>{cloud.notice}</p>
-                {cloud.usage && (
-                  <p>
-                    あなたの写真の保存容量：
-                    {cloud.usage.used >= 1_000_000
-                      ? `${(cloud.usage.used / 1_000_000).toFixed(1)}MB`
-                      : `${Math.max(1, Math.round(cloud.usage.used / 1_000))}KB`}
-                    {" / "}
-                    {`${Math.round(cloud.usage.limit / 1_000_000)}MB`}
-                    （同じ写真は1回だけ数えます）
-                  </p>
-                )}
               </details>
             )}
             {cloud.active && (

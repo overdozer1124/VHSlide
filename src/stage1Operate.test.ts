@@ -69,6 +69,8 @@ describe("stage1Operate", () => {
         name: "加賀小学校",
         preregistration: true,
         membership: true,
+        usageBytes: 0,
+        memberCount: 0,
       },
     ]);
     expect(JSON.stringify(view)).not.toContain("is_super_admin");
@@ -138,5 +140,53 @@ describe("stage1Operate", () => {
       "is_super_admin",
     );
     expect(JSON.stringify(view)).not.toContain("stage1_operators");
+  });
+it("reports each school's photo usage summed over its active members", () => {
+    const { db, sql } = open();
+    createSchool(sql, {
+      id: "org1",
+      name: "加賀小学校",
+      actorId: "super",
+      now: 10,
+      auditId: "a1",
+    });
+    db.prepare("INSERT INTO users(id,name,email) VALUES(?,?,?)").run(
+      "outsider",
+      "元所属",
+      "outsider@example.test",
+    );
+    db.exec(
+      "CREATE TABLE blobs (owner TEXT, bytes INTEGER NOT NULL); CREATE TABLE assets (owner TEXT, bytes INTEGER NOT NULL, hash TEXT)",
+    );
+    const member = db.prepare(
+      "INSERT INTO organization_members(user_id, organization_id, is_school_admin, status, created_at) VALUES(?,?,?,?,?)",
+    );
+    member.run("plain", "org1", 0, "有効", 1);
+    member.run("super", "org1", 1, "有効", 1);
+    member.run("outsider", "org1", 0, "無効", 1);
+    const blob = db.prepare("INSERT INTO blobs(owner, bytes) VALUES(?,?)");
+    blob.run("plain", 300);
+    blob.run("super", 200);
+    blob.run("outsider", 999);
+    blob.run("stranger", 888);
+    const asset = db.prepare(
+      "INSERT INTO assets(owner, bytes, hash) VALUES(?,?,?)",
+    );
+    asset.run("plain", 50, null);
+    // Deduped assets are counted through blobs, not the legacy rows.
+    asset.run("plain", 777, "h1");
+    const view = consoleView(sql, "super");
+    expect(view.schools).toEqual([
+      {
+        id: "org1",
+        name: "加賀小学校",
+        preregistration: true,
+        membership: true,
+        usageBytes: 550,
+        memberCount: 2,
+      },
+    ]);
+    // A school admin sees the same totals for their own school.
+    expect(consoleView(sql, "super").schools[0].usageBytes).toBe(550);
   });
 });
