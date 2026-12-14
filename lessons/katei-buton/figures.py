@@ -66,7 +66,23 @@ def whiskers(cx, y, s, half):
     b = ""
     for k in (-1, 0, 1):
         x0 = cx + half * (46 * s); x1 = cx + half * (62 * s)
-        b += line(x0, y + k * 7 * s, x1, y + k * 7 * s - k * 2 * s, INK, 1.8 * s)
+        b += line(x0, y + k * 4 * s, x1, y + k * 10 * s, INK, 1.8 * s)
+    return b
+
+
+def cat_ears(cx, cy, s, fill=FACE, inner=True, sw=2.4):
+    """ネコの耳：付け根の2点を顔の輪郭の上にのせ、先を外ななめ上へ。"""
+    w, h = 200 * s, 150 * s
+    b = ""
+    for d in (-1, 1):
+        xi, xo = cx + d * 26 * s, cx + d * 82 * s
+        yi, _ = _outline_point(cx, cy, w, h, xi)
+        yo, _ = _outline_point(cx, cy, w, h, xo)
+        ax, ay = cx + d * 72 * s, cy - h * .5 - 30 * s
+        b += f'<path d="M{xi:.1f} {yi + 2 * s:.1f} L{ax:.1f} {ay:.1f} L{xo:.1f} {yo + 2 * s:.1f} Z" fill="{fill}" stroke="{INK}" stroke-width="{sw * s:.1f}" stroke-linejoin="round"/>'
+        if inner:
+            mx, my = (xi + xo) / 2, (yi + yo) / 2
+            b += f'<path d="M{xi + (mx - xi) * .25:.1f} {yi + (my - yi) * .25 + 3 * s:.1f} L{ax + (mx - ax) * .25:.1f} {ay + (my - ay) * .25:.1f} L{xo + (mx - xo) * .25:.1f} {yo + (my - yo) * .25 + 3 * s:.1f} Z" fill="{PINK}"/>'
     return b
 
 
@@ -78,10 +94,7 @@ def animal(kind, cx, cy, s=1.0, ears=True):
     top = cy - h * .5
     if ears:
         if kind == "neko":
-            for d in (-1, 1):
-                ex = cx + d * 62 * s
-                b += f'<path d="M{ex - 32 * s:.1f} {top + 26 * s:.1f} L{ex + d * 6 * s:.1f} {top - 34 * s:.1f} L{ex + 34 * s:.1f} {top + 22 * s:.1f} Z" fill="{fill}" stroke="{INK}" stroke-width="{2.4 * s:.1f}" stroke-linejoin="round"/>'
-                b += f'<path d="M{ex - 18 * s:.1f} {top + 22 * s:.1f} L{ex + d * 4 * s:.1f} {top - 18 * s:.1f} L{ex + 20 * s:.1f} {top + 18 * s:.1f} Z" fill="{PINK}"/>'
+            b += cat_ears(cx, cy, s, fill)
         elif kind in ("panda", "kuma"):
             col = BLACK if kind == "panda" else fill
             for d in (-1, 1):
@@ -253,9 +266,7 @@ def face_sew():
     for i, (dy, gap, mt) in enumerate([(0, 46, "w"), (4, 30, "smile"), (-14, 62, "he")]):
         fx, fy, k = 540 + i * 140, 300, .6
         top = fy - 45
-        for d in (-1, 1):
-            ex = fx + d * 62 * k
-            b += f'<path d="M{ex - 32 * k:.1f} {top + 26 * k:.1f} L{ex + d * 6 * k:.1f} {top - 34 * k:.1f} L{ex + 34 * k:.1f} {top + 22 * k:.1f} Z" fill="#fff" stroke="{INK}" stroke-width="1.6" stroke-linejoin="round"/>'
+        b += cat_ears(fx, fy, k, "#fff", inner=False, sw=2.6)
         b += f'<path d="{face_path(fx, fy, 120, 90)}" fill="#fff" stroke="{INK}" stroke-width="1.8"/>'
         for d in (-1, 1):
             b += f'<circle cx="{fx + d * gap / 2}" cy="{fy + dy}" r="5" fill="{BLACK}"/>'

@@ -81,10 +81,14 @@
     // ears behind the face
     [-1, 1].forEach(function (d) {
       if (st.kind === "neko") {
-        var ex = x + d * 62 * s;
-        c.beginPath(); c.moveTo(ex - 32 * s, top + 26 * s); c.lineTo(ex + d * 6 * s, top - 34 * s); c.lineTo(ex + 34 * s, top + 22 * s); c.closePath();
+        // ear base corners sit on the face outline (same curve as facePath)
+        var oy = function (px) { var lo = 0, hi = 1, t, bx; for (var n = 0; n < 40; n++) { t = (lo + hi) / 2; bx = Math.pow(1 - t, 3) * (x - w / 2) + 3 * (1 - t) * (1 - t) * t * (x - w / 2) + 3 * (1 - t) * t * t * (x + w / 2) + t * t * t * (x + w / 2); if (bx < px) lo = t; else hi = t; }
+          t = (lo + hi) / 2; return Math.pow(1 - t, 3) * (y + h * .15) + 3 * (1 - t) * (1 - t) * t * (y - h * .75) + 3 * (1 - t) * t * t * (y - h * .75) + t * t * t * (y + h * .15); };
+        var xi = x + d * 26 * s, xo = x + d * 82 * s, yi = oy(xi) + 2 * s, yo = oy(xo) + 2 * s, ax = x + d * 72 * s, ay = top - 30 * s;
+        c.beginPath(); c.moveTo(xi, yi); c.lineTo(ax, ay); c.lineTo(xo, yo); c.closePath();
         c.fillStyle = fill; c.fill(); c.lineWidth = 2.4 * s; c.stroke();
-        c.beginPath(); c.moveTo(ex - 18 * s, top + 22 * s); c.lineTo(ex + d * 4 * s, top - 18 * s); c.lineTo(ex + 20 * s, top + 18 * s); c.closePath(); c.fillStyle = PINK; c.fill();
+        var mx = (xi + xo) / 2, my = (yi + yo) / 2;
+        c.beginPath(); c.moveTo(xi + (mx - xi) * .25, yi + (my - yi) * .25 + 3 * s); c.lineTo(ax + (mx - ax) * .25, ay + (my - ay) * .25); c.lineTo(xo + (mx - xo) * .25, yo + (my - yo) * .25 + 3 * s); c.closePath(); c.fillStyle = PINK; c.fill();
       } else if (st.kind === "panda" || st.kind === "kuma") {
         c.beginPath(); c.arc(x + d * 68 * s, top + 12 * s, 27 * s, 0, Math.PI * 2);
         c.fillStyle = st.kind === "panda" ? BLACK : fill; c.fill(); c.lineWidth = 2.4 * s; c.stroke();
@@ -127,7 +131,7 @@
     c.stroke();
     if (st.mouth === "o") { c.beginPath(); c.ellipse(x, my + 6 * s, 5 * s, 6 * s, 0, 0, Math.PI * 2); c.stroke(); }
     if (st.hige) [-1, 1].forEach(function (d) {
-      for (var k = -1; k <= 1; k++) { c.beginPath(); c.moveTo(x + d * (half + 4 * s), ny + 10 * s + k * 7 * s); c.lineTo(x + d * (half + 22 * s), ny + 10 * s + k * 7 * s - k * 2 * s); c.lineWidth = 1.8 * s; c.stroke(); }
+      for (var k = -1; k <= 1; k++) { c.beginPath(); c.moveTo(x + d * (half + 4 * s), ny + 10 * s + k * 4 * s); c.lineTo(x + d * (half + 22 * s), ny + 10 * s + k * 10 * s); c.lineWidth = 1.8 * s; c.stroke(); }
     });
     c.fillStyle = "#7a7078"; c.font = "bold 15px sans-serif"; c.textAlign = "left";
     c.fillText(NAMES[st.kind] + "の顔（まえ）", 12, 22);
