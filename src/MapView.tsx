@@ -472,7 +472,7 @@ function MapViewComponent({
   const smallerScale = below(scale),
     largerScale = above(scale);
   const numbers = scale === 0;
-  const rowHeaderWidth = numbers ? 48 : 56;
+  const rowHeaderWidth = numbers ? 48 : 88;
   const headerHeight = 68;
   const gap = numbers ? 8 : 24;
   const thumbWidth = numbers
