@@ -84,7 +84,7 @@ test("step 2 receives page and map targets without replacing the guest editor", 
     await guest.locator(".thumbnail").first().click();
     await expect(guest.locator(".workspace-flight")).toHaveCount(0);
     const before = await guest
-      .locator(".editor-workspace .slide-canvas")
+      .locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")
       .elementHandle();
     const running = await host.send("start", {
       mode: "page",
@@ -211,7 +211,7 @@ test("guests stay on the followed page when follow ends", async ({
       "2.2",
     );
     await expect(
-      guest.locator(".editor-workspace .slide-canvas"),
+      guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas"),
     ).toContainText("S2.2");
     // A follow onto another sheet also lands the guest on that sheet's page.
     const second = await host.send("start", {
@@ -226,7 +226,7 @@ test("guests stay on the followed page when follow ends", async ({
     await host.send("stop", undefined, second.sessionId);
     await expect(guest.locator(".host-follow-overlay")).toHaveCount(0);
     await expect(
-      guest.locator(".editor-workspace .slide-canvas"),
+      guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas"),
     ).toContainText("OTHER");
   } finally {
     host.close();
@@ -272,7 +272,7 @@ test("step 3 host toggles once and guests cannot navigate, edit or leave followi
     await guest.locator(".thumbnail").first().click();
     await expect(guest.locator(".workspace-flight")).toHaveCount(0);
     const original = await guest
-      .locator(".editor-workspace .slide-canvas")
+      .locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")
       .elementHandle();
     const toggle = page.getByRole("button", {
       name: "全員の画面を同期",
@@ -398,14 +398,14 @@ test("step 4 saves in-progress text in the background when follow starts, and th
     // the guest's own page underneath now shows the saved text as a
     // finished element, and no live editor remains.
     await expect(guest.locator(".editor-workspace .editing-element")).toHaveCount(0);
-    await expect(guest.locator(".editor-workspace .slide-canvas")).toContainText(
+    await expect(guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")).toContainText(
       "編集中の内容を保持します",
     );
     await guest.keyboard.type("変更されない");
-    await expect(guest.locator(".editor-workspace .slide-canvas")).toContainText(
+    await expect(guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")).toContainText(
       "編集中の内容を保持します",
     );
-    await expect(guest.locator(".editor-workspace .slide-canvas")).not.toContainText(
+    await expect(guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")).not.toContainText(
       "変更されない",
     );
     await toggle.click();
@@ -420,7 +420,7 @@ test("step 4 saves in-progress text in the background when follow starts, and th
     // The saved text is still there when the guest goes back to the page.
     await guest.getByRole("button", { name: "全体マップへ", exact: true }).click();
     await guest.locator(".slide-card").first().click();
-    await expect(guest.locator(".editor-workspace .slide-canvas")).toContainText(
+    await expect(guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")).toContainText(
       "編集中の内容を保持します",
     );
   } finally {
@@ -489,7 +489,7 @@ test("step 4 Chromium IME composition begun before following can commit without 
     await cdp.send("Input.insertText", { text: "日本" });
     // The composition commits and the text is saved in the background;
     // the guest's own page underneath shows the finished text.
-    await expect(guest.locator(".editor-workspace .slide-canvas")).toContainText(
+    await expect(guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")).toContainText(
       "最初の文日本",
     );
     await toggle.click();
@@ -499,7 +499,7 @@ test("step 4 Chromium IME composition begun before following can commit without 
     await expect(guest.locator(".canvas-page-position")).toContainText("2.2");
     await guest.getByRole("button", { name: "全体マップへ", exact: true }).click();
     await guest.locator(".slide-card").first().click();
-    await expect(guest.locator(".editor-workspace .slide-canvas")).toContainText(
+    await expect(guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")).toContainText(
       "最初の文日本",
     );
     await cdp.detach();
@@ -557,7 +557,7 @@ test("step 5 temporarily shows unassigned pages and maps without changing saved 
     await guest.locator(".thumbnail").first().click();
     await expect(guest.locator(".workspace-flight")).toHaveCount(0);
     const before = await guest
-      .locator(".editor-workspace .slide-canvas")
+      .locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")
       .elementHandle();
     const cache = () =>
       guest.evaluate(
@@ -939,7 +939,7 @@ test("presenter delegation: a guest presents pages to the class, the host takes 
     await expect(page.locator(".present-mode")).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.locator(".present-mode .slide-canvas")).toContainText(
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
       "S2.2",
     );
     // The presenter can read this page's speaker notes on their
@@ -972,7 +972,7 @@ test("presenter delegation: a guest presents pages to the class, the host takes 
       .click();
     // The host's own screen tracks the presenter's page too: the host
     // machine feeds the room monitor, so it must show S2.3 (p21) now.
-    await expect(page.locator(".present-mode .slide-canvas")).toContainText("S2.3", {
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText("S2.3", {
       timeout: 20_000,
     });
     // The presenter can also move with the arrow keys.
@@ -987,7 +987,7 @@ test("presenter delegation: a guest presents pages to the class, the host takes 
       "p02",
       { timeout: 20_000 },
     );
-    await expect(page.locator(".present-mode .slide-canvas")).toContainText("S3.1", {
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText("S3.1", {
       timeout: 20_000,
     });
     // The host leaves the presentation, then takes control back
@@ -1109,7 +1109,7 @@ test("presenter delegation from the map: the presenter picks a page on the share
     // The host machine is in the full-screen presentation (it
     // entered when the student started presenting) and shows the
     // picked page.
-    await expect(page.locator(".present-mode .slide-canvas")).toContainText(
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
       "S2.3",
       { timeout: 20_000 },
     );
@@ -1165,7 +1165,7 @@ test("gather-and-present: a guest asks, the host approves, follow and presentati
     // menu.
     await presenter.locator(".thumbnail").nth(4).click();
     await expect(
-      presenter.locator(".editor-workspace .slide-canvas"),
+      presenter.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas"),
     ).toContainText("S2.2", { timeout: 20_000 });
     await presenter
       .getByRole("button", { name: "発表方法を選ぶ", exact: true })
@@ -1191,7 +1191,7 @@ test("gather-and-present: a guest asks, the host approves, follow and presentati
     await expect(page.locator(".present-mode")).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.locator(".present-mode .slide-canvas")).toContainText(
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
       "S2.2",
     );
     await expect(presenter.locator(".host-follow-overlay")).toContainText(
@@ -1224,7 +1224,7 @@ test("gather-and-present: a guest asks, the host approves, follow and presentati
       "p21",
       { timeout: 20_000 },
     );
-    await expect(page.locator(".present-mode .slide-canvas")).toContainText(
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
       "S2.3",
       { timeout: 20_000 },
     );
@@ -1243,7 +1243,7 @@ test("gather-and-present: a guest asks, the host approves, follow and presentati
     await expect(page.locator(".present-mode")).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.locator(".present-mode .slide-canvas")).toContainText(
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
       "S2.3",
       { timeout: 20_000 },
     );
@@ -1269,7 +1269,7 @@ test("gather-and-present: a guest asks, the host approves, follow and presentati
       "あなたが発表中です",
       { timeout: 20_000 },
     );
-    await expect(page.locator(".present-mode .slide-canvas")).toContainText(
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
       "S2.3",
       { timeout: 20_000 },
     );
@@ -1313,7 +1313,7 @@ test("gather requests reach the host over the presentation view", async ({
     await guest.goto(`/?room=${id}`);
     await guest.locator(".thumbnail").nth(4).click();
     await expect(
-      guest.locator(".editor-workspace .slide-canvas"),
+      guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas"),
     ).toContainText("S2.2", { timeout: 20_000 });
     // The host starts their own presentation first.
     await page.locator(".thumbnail").nth(0).click();
@@ -1363,7 +1363,7 @@ test("gather requests reach the host over the presentation view", async ({
       "あなたが発表中です",
       { timeout: 20_000 },
     );
-    await expect(page.locator(".present-mode .slide-canvas")).toContainText(
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
       "S2.2",
       { timeout: 20_000 },
     );
@@ -1411,7 +1411,7 @@ test("host gather-and-present: one action starts the follow and the presentation
     // "gather-and-present" from the presentation menu.
     await page.locator(".thumbnail").nth(4).click();
     await expect(
-      page.locator(".editor-workspace .slide-canvas"),
+      page.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas"),
     ).toContainText("S2.2", { timeout: 20_000 });
     await page
       .getByRole("button", { name: "発表方法を選ぶ", exact: true })
@@ -1424,7 +1424,7 @@ test("host gather-and-present: one action starts the follow and the presentation
     await expect(page.locator(".present-mode")).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.locator(".present-mode .slide-canvas")).toContainText(
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
       "S2.2",
       { timeout: 20_000 },
     );
@@ -1438,7 +1438,7 @@ test("host gather-and-present: one action starts the follow and the presentation
     );
     // The class follows the host's presentation as it advances.
     await page.keyboard.press("ArrowRight");
-    await expect(page.locator(".present-mode .slide-canvas")).toContainText(
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
       "S2.3",
       { timeout: 20_000 },
     );
