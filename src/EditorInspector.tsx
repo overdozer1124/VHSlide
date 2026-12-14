@@ -15,12 +15,12 @@ import {
   Move,
   Link2,
   ChevronRight,
+  ChevronDown,
 } from "lucide-react";
 import type { Element } from "./model";
 import type { CellSelection } from "./TableCellControls";
 /** Navigation belongs outside the disabled form: viewers can inspect every section. */
 export function EditorInspector({
-  headerAction,
   element,
   count,
   disabled,
@@ -38,7 +38,6 @@ export function EditorInspector({
   pageElements,
   cellSelection,
 }: {
-  headerAction?: ReactNode;
   element?: Element;
   count: number;
   disabled: boolean;
@@ -59,6 +58,22 @@ export function EditorInspector({
   const [tab, setTab] = useState("appearance"),
     body = useRef<HTMLDivElement>(null),
     id = useId();
+  const [bodyOpen, setBodyOpen] = useState(() => {
+    try {
+      return localStorage.getItem("vhslide-inspector-body-open") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const toggleBody = () =>
+    setBodyOpen((open) => {
+      try {
+        localStorage.setItem("vhslide-inspector-body-open", open ? "0" : "1");
+      } catch {
+        /* The toggle still works for this session. */
+      }
+      return !open;
+    });
   const previous = useRef({
     pageKey,
     ids: new Set(pageElements.map((e) => e.id)),
@@ -125,8 +140,18 @@ export function EditorInspector({
             {element.table!.rows.length}行 × {element.table!.columns.length}列
           </span>
         )}
-        {headerAction}
+        <button
+          type="button"
+          className="inspector-body-toggle"
+          aria-expanded={bodyOpen}
+          aria-label={bodyOpen ? "設定項目をたたむ" : "設定項目を開く"}
+          title={bodyOpen ? "設定項目をたたむ" : "設定項目を開く"}
+          onClick={toggleBody}
+        >
+          {bodyOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+        </button>
       </header>
+      <div className="inspector-body" hidden={!bodyOpen}>
       {count > 0 && (
         <div className="inspector-quick-actions">
           <button disabled={disabled} onClick={onDuplicate}>
@@ -235,6 +260,7 @@ export function EditorInspector({
                 : links}
           </div>
         </fieldset>
+      </div>
       </div>
     </>
   );

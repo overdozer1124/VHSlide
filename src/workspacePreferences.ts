@@ -7,7 +7,18 @@ export const clampRailScale = (value: number) =>
   Math.max(MIN_RAIL_SCALE, Math.min(MAX_RAIL_SCALE, Math.round(value)));
 export const MIN_INSPECTOR_SCALE = 80;
 export const MAX_INSPECTOR_SCALE = 200;
-export const DEFAULT_INSPECTOR_SCALE = 115;
+export const DEFAULT_INSPECTOR_SCALE = 130;
+/** The default before 0.205.0; a stored value equal to it means the user
+ *  never chose a width, so it follows the new default instead. */
+export const PREVIOUS_DEFAULT_INSPECTOR_SCALE = 115;
+export const normalizeInspectorScale = (value: unknown): number =>
+  typeof value === "number" && Number.isFinite(value)
+    ? clampInspectorScale(
+        value === PREVIOUS_DEFAULT_INSPECTOR_SCALE
+          ? DEFAULT_INSPECTOR_SCALE
+          : value,
+      )
+    : DEFAULT_INSPECTOR_SCALE;
 export const clampInspectorScale = (value: number) =>
   Math.max(
     MIN_INSPECTOR_SCALE,
@@ -71,11 +82,7 @@ function initial(): Preferences {
         Number.isFinite(stored.railScale)
           ? clampRailScale(stored.railScale)
           : 100,
-      inspectorScale:
-        typeof stored.inspectorScale === "number" &&
-        Number.isFinite(stored.inspectorScale)
-          ? clampInspectorScale(stored.inspectorScale)
-          : DEFAULT_INSPECTOR_SCALE,
+      inspectorScale: normalizeInspectorScale(stored.inspectorScale),
     };
   } catch {
     return fallback;

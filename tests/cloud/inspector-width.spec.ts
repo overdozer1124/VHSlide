@@ -47,11 +47,11 @@ test("the inspector width is adjustable and remembered", async ({ page }) => {
   const inspector = page.locator(".inspector");
   const handle = page.getByRole("separator", { name: "設定バーの幅" });
   await expect(handle).toBeVisible();
-  // Default is wider than the old fixed width (280px, or 252px under the
-  // narrow-viewport breakpoint) now that the base is scaled by 115%.
+  // Default is wider than the old fixed width now that the base is scaled
+  // by 130% (280px base, or 252px under the narrow-viewport breakpoint).
   const before = (await inspector.boundingBox())!.width;
-  expect(before).toBeGreaterThan(285);
-  expect(before).toBeLessThan(345);
+  expect(before).toBeGreaterThan(320);
+  expect(before).toBeLessThan(375);
 
   // Keyboard: ArrowLeft widens by 5% of the base width (~14px).
   await handle.focus();
