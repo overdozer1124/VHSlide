@@ -153,11 +153,18 @@ def iron():
 
 # ------------------------------------------------------------------ ① 耳を裁断する
 def ear_a_path(cx, by, w, h):
-    return f"M{cx - w / 2:.1f} {by:.1f} Q{cx - w * .30:.1f} {by - h * .55:.1f} {cx:.1f} {by - h:.1f} Q{cx + w * .30:.1f} {by - h * .55:.1f} {cx + w / 2:.1f} {by:.1f} Z"
+    """耳A：ふくらんだ三角。下の辺もゆるい弧。"""
+    return (f"M{cx - w / 2:.1f} {by:.1f} Q{cx - w * .30:.1f} {by - h * .55:.1f} {cx:.1f} {by - h:.1f} "
+            f"Q{cx + w * .30:.1f} {by - h * .55:.1f} {cx + w / 2:.1f} {by:.1f} Q{cx:.1f} {by + h * .10:.1f} {cx - w / 2:.1f} {by:.1f} Z")
 
 
 def ear_b_path(cx, by, w, h):
-    return f"M{cx - w / 2:.1f} {by:.1f} L{cx - w / 2:.1f} {by - h * .45:.1f} C{cx - w / 2:.1f} {by - h * 1.1:.1f} {cx + w / 2:.1f} {by - h * 1.1:.1f} {cx + w / 2:.1f} {by - h * .45:.1f} L{cx + w / 2:.1f} {by:.1f} Z"
+    """耳B・パンダの耳：丸くふくらみ、下がすぼまった形。"""
+    return (f"M{cx - .40 * w:.1f} {by:.1f} L{cx - .40 * w:.1f} {by - .10 * h:.1f} "
+            f"C{cx - .53 * w:.1f} {by - .22 * h:.1f} {cx - .53 * w:.1f} {by - .64 * h:.1f} {cx - .30 * w:.1f} {by - .88 * h:.1f} "
+            f"C{cx - .13 * w:.1f} {by - 1.04 * h:.1f} {cx + .13 * w:.1f} {by - 1.04 * h:.1f} {cx + .30 * w:.1f} {by - .88 * h:.1f} "
+            f"C{cx + .53 * w:.1f} {by - .64 * h:.1f} {cx + .53 * w:.1f} {by - .22 * h:.1f} {cx + .40 * w:.1f} {by - .10 * h:.1f} "
+            f"L{cx + .40 * w:.1f} {by:.1f} Z")
 
 
 def cut_ears():
@@ -268,13 +275,13 @@ def face_sew():
 def ear_sew():
     b = ""
     # 耳A：中表で重ねて縫う → 返す → ネコは耳の中を縫い付ける
-    b += t(150, 34, "耳A：ブタ・ネコ", 22, INK)
+    b += t(130, 30, "耳A：ブタ・ネコ", 22, INK)
     b += f'<path d="{ear_a_path(160, 230, 190, 170)}" fill="#fff" stroke="{INK}" stroke-width="2" transform="translate(10 -8)"/>'
     b += f'<path d="{ear_a_path(160, 230, 190, 170)}" fill="{URA}" stroke="{INK}" stroke-width="2.2"/>'
     b += f'<path d="M{160 - 74} 220 Q{160 - 54} 148 160 76 Q{160 + 54} 148 {160 + 74} 220" fill="none" stroke="{INK}" stroke-width="1.6" stroke-dasharray="6 4"/>'
     b += line(160 - 60, 226, 160 + 60, 226, "#ffffff", 3) + t(160, 256, "返し口は縫わない", 16, RED)
     b += badge(140, 170, "裏") + t(112, 176, "耳A", 18, INK, "end")
-    b += line(166, 64, 186, 40, SUB, 1.2) + t(190, 46, "端に切り込みを入れる", 15, INK, "start", False)
+    b += line(168, 80, 214, 62, SUB, 1.2) + t(218, 66, "先の端に切り込み", 15, INK, "start", False)
     b += t(70, 300, "中表に重ね、でき上がり線を", 16, INK, "start", False) + t(70, 322, "ミシンで縫って、表に返す", 16, INK, "start", False)
     # ネコの耳の中
     b += f'<path d="M296 160 l26 0 l-8 -8 M322 160 l-8 8" stroke="{SUB}" stroke-width="2" fill="none"/>'
@@ -300,24 +307,23 @@ def ear_sew():
 
 def panda_ear():
     b = ""
-    cx = 260
-    b += f'<path d="{ear_b_path(cx + 10, 240, 230, 190)}" fill="#55505a" transform="translate(0 -10)"/>'
-    b += f'<path d="{ear_b_path(cx, 240, 230, 190)}" fill="{BLACK}"/>'
-    # blanket stitch along the curve (not the bottom)
-    n = 26
-    for i in range(n + 1):
-        tt = i / n
-        a = math.pi * (1 - tt)
-        x = cx + 115 * math.cos(a); y = 240 - 86 - 104 * math.sin(a) * (0.9 if 0.2 < tt < 0.8 else 1)
-        if tt < 0.07 or tt > 0.93:
-            y = 240 - 86 + (1 if tt < .5 else 1) * (tt * 0)
-        nx, ny = math.cos(a), -math.sin(a)
-        b += line(x, y, x - 14 * nx, y - 14 * ny, "#d8d3da", 1.8)
-    b += f'<path d="M{cx - 115} 154 C{cx - 115} 30 {cx + 115} 30 {cx + 115} 154" fill="none" stroke="#d8d3da" stroke-width="1.8"/>'
-    b += line(cx - 115, 246, cx + 115, 246, INK, 2) + line(cx - 115, 238, cx - 115, 254, INK, 2) + line(cx + 115, 238, cx + 115, 254, INK, 2)
-    b += t(cx, 280, "この部分は縫わない", 18, RED)
-    b += line(cx + 70, 90, 500, 70, SUB, 1.3) + t(506, 76, "ブランケットステッチ（黒）", 20, INK, "start")
-    b += line(cx - 40, 150, 500, 150, SUB, 1.3) + t(506, 156, "カラーフェルト（黒）を2枚ずつ重ねる", 20, INK, "start", False)
+    cx, by, w, h = 250, 238, 250, 200
+    b += f'<path d="{ear_b_path(cx + 10, by, w, h)}" fill="#55505a" transform="translate(0 -10)"/>'
+    b += f'<path d="{ear_b_path(cx, by, w, h)}" fill="{BLACK}"/>'
+    # blanket stitch: a thread along the curved edge and short stitches into the felt (not the bottom)
+    b += f'<path d="{ear_b_path(cx, by, w - 10, h - 8)}" fill="none" stroke="#d8d3da" stroke-width="1.8" clip-path="url(#nb)"/>'
+    b += f'<defs><clipPath id="nb"><rect x="0" y="0" width="920" height="{by - 22}"/></clipPath></defs>'
+    import re as _re
+    for i in range(29):
+        a = math.radians(196 - i * 212 / 28)
+        x = cx + .47 * w * math.cos(a) * .96; y = by - .52 * h - .50 * h * math.sin(a) * .94
+        if y > by - 26:
+            continue
+        b += line(x, y, x - 16 * math.cos(a), y + 16 * math.sin(a), "#d8d3da", 1.8)
+    b += line(cx - .40 * w, by + 8, cx + .40 * w, by + 8, INK, 2) + line(cx - .40 * w, by, cx - .40 * w, by + 16, INK, 2) + line(cx + .40 * w, by, cx + .40 * w, by + 16, INK, 2)
+    b += t(cx, by + 42, "この部分は縫わない", 18, RED)
+    b += line(cx + 80, by - 170, 500, 70, SUB, 1.3) + t(506, 76, "ブランケットステッチ（黒）", 20, INK, "start")
+    b += line(cx - 30, by - 100, 500, 150, SUB, 1.3) + t(506, 156, "カラーフェルト（黒）を2枚ずつ重ねる", 20, INK, "start", False)
     b += t(506, 226, "パンダの耳は2つ作る（4枚使う）", 20, INK, "start", False)
     return svg(920, 300, b)
 
@@ -338,24 +344,47 @@ def stuff():
 
 
 # ------------------------------------------------------------------ ④ 耳をしつけ縫い
+def _outline_point(cx, cy, w, h, x):
+    """face_path の上側の曲線で、x の位置の点と接線の角度（度）。"""
+    P0 = (cx - w / 2, cy + h * .15); P1 = (cx - w / 2, cy - h * .75); P2 = (cx + w / 2, cy - h * .75); P3 = (cx + w / 2, cy + h * .15)
+    lo, hi = 0.0, 1.0
+    for _ in range(60):
+        tt = (lo + hi) / 2
+        bx = (1 - tt) ** 3 * P0[0] + 3 * (1 - tt) ** 2 * tt * P1[0] + 3 * (1 - tt) * tt * tt * P2[0] + tt ** 3 * P3[0]
+        lo, hi = (tt, hi) if bx < x else (lo, tt)
+    tt = (lo + hi) / 2
+    y = (1 - tt) ** 3 * P0[1] + 3 * (1 - tt) ** 2 * tt * P1[1] + 3 * (1 - tt) * tt * tt * P2[1] + tt ** 3 * P3[1]
+    dx = 3 * (1 - tt) ** 2 * (P1[0] - P0[0]) + 6 * (1 - tt) * tt * (P2[0] - P1[0]) + 3 * tt * tt * (P3[0] - P2[0])
+    dy = 3 * (1 - tt) ** 2 * (P1[1] - P0[1]) + 6 * (1 - tt) * tt * (P2[1] - P1[1]) + 3 * tt * tt * (P3[1] - P2[1])
+    return y, math.degrees(math.atan2(dy, dx))
+
+
 def baste():
     b = ""
-    cx, cy = 300, 220
-    b += f'<path d="{face_path(cx, cy, 400, 290)}" fill="#fff" stroke="{INK}" stroke-width="2.6"/>'
-    b += f'<path d="{face_path(cx, cy + 6, 372, 268)}" fill="none" stroke="{SUB}" stroke-width="1.4" stroke-dasharray="6 5"/>'
-    top = cy - 290 * .52
+    cx, cy, W, H = 290, 236, 400, 290
+    b += f'<path d="{face_path(cx, cy, W, H)}" fill="#fff" stroke="{INK}" stroke-width="2.6"/>'
+    b += f'<path d="{face_path(cx, cy + 6, W - 28, H - 22)}" fill="none" stroke="{SUB}" stroke-width="1.4" stroke-dasharray="6 5"/>'
     for d in (-1, 1):
-        ex = cx + d * 128; by = top + 52
-        b += f'<g transform="rotate({d * 22} {ex} {by})"><path d="{ear_a_path(ex, by, 104, 108)}" fill="{URA}" stroke="{INK}" stroke-width="2.2"/>'
-        b += line(ex - 50, by - 8, ex + 50, by - 8, BLUE, 2.2, "7 5") + '</g>'
-    b += badge(cx, cy + 110, "表") + t(cx - 32, cy + 116, "まえ", 18, INK, "end")
-    b += line(cx + 150, top + 40, 600, 70, SUB, 1.3) + t(606, 66, "しつけ縫い", 20, BLUE, "start")
-    b += t(606, 96, "でき上がり線より外側を縫う", 18, INK, "start", False)
-    b += t(606, 166, "耳つけ位置を目印に、", 18, INK, "start", False) + t(606, 192, "顔のまえの表面に付ける", 18, INK, "start", False)
+        ex = cx + d * 118
+        ey, ang = _outline_point(cx, cy, W, H, ex)
+        # 耳：付け根（返し口）を顔の端にそろえ、先を顔の内側（下）へ向ける
+        g = f'<g transform="translate({ex:.1f} {ey:.1f}) rotate({ang + 180:.1f})">'
+        g += f'<path d="{ear_a_path(0, 0, 110, 118)}" fill="#fff" stroke="{INK}" stroke-width="2.2"/>'
+        g += f'<path d="M-50 0 Q0 9 50 0 Q0 2 -50 0 Z" fill="{URA}" stroke="{INK}" stroke-width="1.2"/>'
+        g += f'<path d="M-46 -9 Q0 -1 46 -9" fill="none" stroke="{BLUE}" stroke-width="2.4" stroke-dasharray="7 5"/>'
+        b += g + '</g>'
+    b += badge(cx + 30, cy + 110, "表") + t(cx - 2, cy + 116, "まえ", 18, INK, "end")
+    b += line(cx + 132, cy - 132, 600, 52, SUB, 1.3) + t(606, 48, "しつけ縫い（でき上がり線より外側）", 19, BLUE, "start")
+    b += t(606, 104, "耳は下向き（先を顔の内側）に置き、", 19, RED, "start")
+    b += t(606, 130, "付け根（返し口）を顔の端にそろえる", 19, RED, "start")
+    b += t(606, 182, "うしろと中表に縫って表に返すと、", 17, INK, "start", False)
+    b += t(606, 206, "耳が外に出る", 17, INK, "start", False)
+    b += t(606, 258, "ネコは耳の中（ピンク）を顔の表に", 17, INK, "start", False)
+    b += t(606, 282, "向けて（下にして）重ねる", 17, INK, "start", False)
+    b += t(606, 334, "耳つけ位置は、顔のまえの裏の", 17, INK, "start", False) + t(606, 358, "プリントを目印にする", 17, INK, "start", False)
     return svg(920, 400, b)
 
 
-# ------------------------------------------------------------------ ④ 出し入れ口を三つ折り
 def back_hem():
     b = ""
     # cross-section of the three-fold hem (1cm then 1.5cm): base, folded layer 1.5cm, tucked raw edge 1cm
@@ -424,6 +453,10 @@ def snap():
     b = ""
     cx, cy = 290, 220
     W = 440
+    for d in (-1, 1):  # 表に返すと、耳は外に出ている
+        ex = cx + d * 140
+        ey, ang = _outline_point(cx, cy, W, 320, ex)
+        b += f'<g transform="translate({ex:.1f} {ey + 6:.1f}) rotate({ang:.1f})"><path d="{ear_a_path(0, 0, 120, 110)}" fill="#fff" stroke="{INK}" stroke-width="2.2"/></g>'
     b += f'<path d="{face_path(cx, cy, W, 320)}" fill="#fff" stroke="{INK}" stroke-width="2.4"/>'
     yo = cy + 46
     b += f'<path d="M{cx - W / 2 + 8} {yo} Q{cx} {yo + 26} {cx + W / 2 - 8} {yo}" fill="none" stroke="{INK}" stroke-width="2"/>'
@@ -445,7 +478,7 @@ def snap():
     b += f'<circle cx="{zx + 125}" cy="{zy + 76}" r="14" fill="#fff" stroke="{INK}" stroke-width="2"/><circle cx="{zx + 125}" cy="{zy + 76}" r="5" fill="{INK}"/>'
     b += vdim(zx + 60, zy + 46, zy + 62, "0.5", RED, (zx + 125, zx + 125), 16, side=-1)
     b += t(zx + 125, zy + 130, "折り山から0.5cm（スナップの端）", 15, INK, bold=False)
-    b += t(cx, 30, "出し入れ口から表に返して付ける（単位：cm）", 18, INK)
+    b += t(765, 26, "表に返して付ける（単位：cm）", 16, INK)
     return svg(920, 400, b)
 
 
@@ -453,7 +486,7 @@ def pig_ears():
     b = ""
     b += animal("buta", 230, 220, 1.45)
     for d in (-1, 1):
-        b += f'<path d="M{230 + d * 70} {76} q{d * 70} -14 {d * 66} {58}" fill="none" stroke="{RED}" stroke-width="2.6"/>' + head(230 + d * 136, 136, math.radians(95 - d * 5), RED, 11)
+        b += f'<path d="M{230 + d * 150} {120} Q{230 + d * 140} {50} {230 + d * 80} {86}" fill="none" stroke="{RED}" stroke-width="2.6"/>' + head(230 + d * 80, 86, math.atan2(50 - 86, d * 140 - d * 80), RED, 12)
     b += t(560, 120, "耳を前に折り曲げ、顔に縫い付ける", 20, INK, "start")
     b += t(560, 170, "縫い目が表に出ないよう、", 18, INK, "start", False) + t(560, 196, "耳の裏の先端近くを縫う", 18, RED, "start")
     return svg(920, 360, b)
