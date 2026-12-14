@@ -1,0 +1,1445 @@
+{
+ "title": "VHSlideの紹介",
+ "course": "VHSlide",
+ "layout": "phase-grid",
+ "theme": "pop",
+ "mascot": "sprout",
+ "sectionSlides": false,
+ "lessons": [
+  {
+   "title": "VHSlideの紹介",
+   "short": "紹介",
+   "hour": "全1回",
+   "goal": "VHSlideの特長と機能を知り、自分の授業で試すきっかけをつかむ",
+   "summarySlide": false,
+   "worksheet": {
+    "title": "VHSlideの紹介 アンケート",
+    "summarySlide": false
+   },
+   "phases": [
+    {
+     "name": "はじめに",
+     "slides": [
+      {
+       "kind": "form",
+       "id": "cover",
+       "header": false,
+       "mapButton": false,
+       "items": [
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 610,
+         "y": 8,
+         "w": 340,
+         "h": 340,
+         "fill": "#fff3bf",
+         "stroke": "#fff3bf"
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 380,
+         "y": 392,
+         "w": 140,
+         "h": 140,
+         "fill": "accentSoft",
+         "stroke": "accentSoft"
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 12,
+         "y": 12,
+         "w": 84,
+         "h": 84,
+         "fill": "primarySoft",
+         "stroke": "primarySoft"
+        },
+        {
+         "type": "image",
+         "image": "assets/cover.jpg",
+         "alt": "VHSlideの全体マップ・編集画面・発表画面を重ねたイメージ",
+         "x": 414,
+         "y": 82,
+         "w": 520,
+         "h": 405
+        },
+        {
+         "type": "shape",
+         "shape": "rounded",
+         "x": 44,
+         "y": 120,
+         "w": 360,
+         "h": 40,
+         "fill": "primary",
+         "stroke": "primary",
+         "text": "2次元グリッド型のスライド作成・発表アプリ",
+         "color": "#ffffff",
+         "fontSize": 16,
+         "pad": [
+          0.04,
+          0.05,
+          0.04,
+          0.05
+         ]
+        },
+        {
+         "type": "text",
+         "x": 40,
+         "y": 172,
+         "w": 380,
+         "h": 110,
+         "text": "VHSlide",
+         "fontSize": 80,
+         "bold": true,
+         "color": "primary",
+         "heading": true
+        },
+        {
+         "type": "text",
+         "x": 44,
+         "y": 288,
+         "w": 370,
+         "h": 104,
+         "text": "よこに話題を、\nたてに発見を。",
+         "fontSize": 34,
+         "bold": true,
+         "heading": true,
+         "valign": "top"
+        },
+        {
+         "type": "shape",
+         "shape": "rounded",
+         "x": 44,
+         "y": 424,
+         "w": 104,
+         "h": 40,
+         "fill": "#e7f1ff",
+         "stroke": "primary",
+         "strokeWidth": 2,
+         "text": "作る",
+         "color": "primary",
+         "fontSize": 18,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "shape",
+         "shape": "rounded",
+         "x": 158,
+         "y": 424,
+         "w": 104,
+         "h": 40,
+         "fill": "accentSoft",
+         "stroke": "accent",
+         "strokeWidth": 2,
+         "text": "集める",
+         "color": "accent",
+         "fontSize": 18,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "shape",
+         "shape": "rounded",
+         "x": 272,
+         "y": 424,
+         "w": 120,
+         "h": 40,
+         "fill": "#fff3bf",
+         "stroke": "#ffb000",
+         "strokeWidth": 2,
+         "text": "発表する",
+         "color": "#b26b00",
+         "fontSize": 18,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        }
+       ],
+       "notes": "みなさん、こんにちは。今日は VHSlide を紹介します。\nVHSlide は、児童・生徒のための、2次元グリッド型のスライド作成・発表アプリです。キャッチフレーズは「よこに話題を、たてに発見を。」\n実は、このスライド自体も VHSlide で作っています。最後に全体マップを開くと、今日の話の全体像がそのまま2次元のマップになっているのをお見せします。"
+      },
+      {
+       "kind": "compare",
+       "id": "vs",
+       "tag": "課題",
+       "heading": "ふつうのスライドとの違い",
+       "prompt": "話の「流れ」と「くわしさ」は、本来は別の方向を持つものです",
+       "left": {
+        "title": "ふつうのスライド",
+        "items": [
+         "ページは1列に並ぶだけ",
+         "くわしく説明すると、その分長くなる",
+         "生徒の反応は、その場では見えない",
+         "発表は先生からの一方通行になりがち"
+        ]
+       },
+       "right": {
+        "title": "VHSlide",
+        "items": [
+         "横に流れ、縦に深さを持つマップ",
+         "深さは縦に足すので、流れは太くならない",
+         "回答はその場で集まり、公開できる",
+         "生徒が発表し、操作も渡せる"
+        ]
+       },
+       "notes": "まず、ふつうのスライドとの違いです。\n（会場に）くわしく説明しようとしたら、スライドがどんどん長くなってしまった、という経験はありませんか？\nふつうのスライドは、ページが1列に並ぶだけです。でも、話の「流れ」と「くわしさ」は、本来は別の方向を持つものです。\nVHSlide では、流れは横に、深さは縦に足します。だから、くわしくしても流れが太くなりません。そして、回答はその場で集まり、生徒が発表することもできます。"
+      },
+      {
+       "kind": "question",
+       "id": "nayami",
+       "tag": "聞いてみよう",
+       "heading": "授業スライドで、困ることは？",
+       "prompt": "当てはまるものを選んでください（複数可）。結果はその場で集計されます",
+       "field": {
+        "id": "nayami",
+        "label": "困りごと",
+        "type": "multiple",
+        "public": true,
+        "options": [
+         "くわしくすると長くなる",
+         "生徒の反応が見えない",
+         "発表が一方的になる",
+         "作るのに時間がかかる"
+        ]
+       },
+       "notes": "ここで、みなさんに聞いてみます。授業スライドで困ることを、当てはまるだけ選んでください。\n（回答を待つ）……集計が出てきました。このページ自体が VHSlide の機能のデモです。参加者の回答がリアルタイムに集まり、そのまま公開できます。\n（多かった項目を読み上げて）この困りごとに、VHSlide がどう応えるかを、このあと見ていきます。"
+      }
+     ]
+    },
+    {
+     "name": "全体マップ",
+     "slides": [
+      {
+       "kind": "form",
+       "id": "mapfull",
+       "tag": "全体マップ",
+       "heading": "すべてのページが、1枚のマップに",
+       "items": [
+        {
+         "type": "image",
+         "image": "assets/map-full.jpg",
+         "alt": "VHSlideの全体マップの画面。話題が横に、くわしいページが縦に並ぶ",
+         "x": 30,
+         "y": 104,
+         "w": 700,
+         "h": 334
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 292,
+         "y": 173,
+         "w": 30,
+         "h": 30,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "①",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 386,
+         "y": 173,
+         "w": 30,
+         "h": 30,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "②",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 657,
+         "y": 151,
+         "w": 30,
+         "h": 30,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "③",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "text",
+         "x": 36,
+         "y": 452,
+         "w": 690,
+         "h": 64,
+         "fontSize": 21,
+         "bold": true,
+         "color": "primary",
+         "align": "center",
+         "text": "作品のすべてのページが、2次元に並びます"
+        },
+        {
+         "type": "shape",
+         "shape": "rounded",
+         "x": 748,
+         "y": 104,
+         "w": 180,
+         "h": 96,
+         "fill": "primarySoft",
+         "stroke": "primarySoft",
+         "strokeWidth": 1
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 756,
+         "y": 138.0,
+         "w": 28,
+         "h": 28,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "①",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "text",
+         "x": 792,
+         "y": 108,
+         "w": 128,
+         "h": 26,
+         "text": "フィルタ表示",
+         "fontSize": 19,
+         "bold": true,
+         "color": "primary",
+         "valign": "middle"
+        },
+        {
+         "type": "text",
+         "x": 792,
+         "y": 133,
+         "w": 128,
+         "h": 64,
+         "text": "見せたいページだけを選んで並べ直せる",
+         "fontSize": 15,
+         "color": "sub",
+         "valign": "top"
+        },
+        {
+         "type": "shape",
+         "shape": "rounded",
+         "x": 748,
+         "y": 212,
+         "w": 180,
+         "h": 96,
+         "fill": "primarySoft",
+         "stroke": "primarySoft",
+         "strokeWidth": 1
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 756,
+         "y": 246.0,
+         "w": 28,
+         "h": 28,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "②",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "text",
+         "x": 792,
+         "y": 216,
+         "w": 128,
+         "h": 26,
+         "text": "番号で集まる",
+         "fontSize": 19,
+         "bold": true,
+         "color": "primary",
+         "valign": "middle"
+        },
+        {
+         "type": "text",
+         "x": 792,
+         "y": 241,
+         "w": 128,
+         "h": 64,
+         "text": "「3.2を開いて」で全員が同じページへ",
+         "fontSize": 15,
+         "color": "sub",
+         "valign": "top"
+        },
+        {
+         "type": "shape",
+         "shape": "rounded",
+         "x": 748,
+         "y": 320,
+         "w": 180,
+         "h": 96,
+         "fill": "primarySoft",
+         "stroke": "primarySoft",
+         "strokeWidth": 1
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 756,
+         "y": 354.0,
+         "w": 28,
+         "h": 28,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "③",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "text",
+         "x": 792,
+         "y": 324,
+         "w": 128,
+         "h": 26,
+         "text": "発表する",
+         "fontSize": 19,
+         "bold": true,
+         "color": "primary",
+         "valign": "middle"
+        },
+        {
+         "type": "text",
+         "x": 792,
+         "y": 349,
+         "w": 128,
+         "h": 64,
+         "text": "マップからそのまま発表を始められる",
+         "fontSize": 15,
+         "color": "sub",
+         "valign": "top"
+        }
+       ],
+       "notes": "これが VHSlide の全体マップです。実際の画面です。\n作品のすべてのページが、この1枚のマップに2次元で並びます。横が話題の流れ、縦がくわしさです。\n上のバーには、①フィルタ、②ページ番号での移動、③発表するボタンがあります。フィルタで見せたいページだけを選んで並べ直しても、元の配置と番号は変わりません。"
+      },
+      {
+       "kind": "form",
+       "id": "mapfig",
+       "tag": "全体マップ",
+       "heading": "流れは横に、深さは縦に",
+       "items": [
+        {
+         "type": "text",
+         "x": 36,
+         "y": 100,
+         "w": 888,
+         "h": 40,
+         "fontSize": 17,
+         "color": "sub",
+         "text": "右の＋で新しい話題、下の＋でくわしいページを足せます"
+        },
+        {
+         "type": "image",
+         "image": "assets/map-grid.jpg",
+         "alt": "全体マップの拡大。1.1〜1.3が横に、2.1〜2.2が縦に並び、右と下に＋ボタンがある",
+         "x": 30,
+         "y": 148,
+         "w": 640,
+         "h": 326
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 105,
+         "y": 433,
+         "w": 30,
+         "h": 30,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "①",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 631,
+         "y": 241,
+         "w": 30,
+         "h": 30,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "②",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 360,
+         "y": 451,
+         "w": 30,
+         "h": 30,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "③",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "shape",
+         "shape": "rounded",
+         "x": 690,
+         "y": 148,
+         "w": 238,
+         "h": 88,
+         "fill": "primarySoft",
+         "stroke": "primarySoft",
+         "strokeWidth": 1
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 698,
+         "y": 178.0,
+         "w": 28,
+         "h": 28,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "①",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "text",
+         "x": 734,
+         "y": 152,
+         "w": 186,
+         "h": 26,
+         "text": "番号は「段．位置」",
+         "fontSize": 20,
+         "bold": true,
+         "color": "primary",
+         "valign": "middle"
+        },
+        {
+         "type": "text",
+         "x": 734,
+         "y": 177,
+         "w": 186,
+         "h": 56,
+         "text": "3.2は3段めの2枚目",
+         "fontSize": 16,
+         "color": "sub",
+         "valign": "top"
+        },
+        {
+         "type": "shape",
+         "shape": "rounded",
+         "x": 690,
+         "y": 248,
+         "w": 238,
+         "h": 88,
+         "fill": "primarySoft",
+         "stroke": "primarySoft",
+         "strokeWidth": 1
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 698,
+         "y": 278.0,
+         "w": 28,
+         "h": 28,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "②",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "text",
+         "x": 734,
+         "y": 252,
+         "w": 186,
+         "h": 26,
+         "text": "右の＋",
+         "fontSize": 20,
+         "bold": true,
+         "color": "primary",
+         "valign": "middle"
+        },
+        {
+         "type": "text",
+         "x": 734,
+         "y": 277,
+         "w": 186,
+         "h": 56,
+         "text": "新しい話題を足す",
+         "fontSize": 16,
+         "color": "sub",
+         "valign": "top"
+        },
+        {
+         "type": "shape",
+         "shape": "rounded",
+         "x": 690,
+         "y": 348,
+         "w": 238,
+         "h": 88,
+         "fill": "primarySoft",
+         "stroke": "primarySoft",
+         "strokeWidth": 1
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 698,
+         "y": 378.0,
+         "w": 28,
+         "h": 28,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "③",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "text",
+         "x": 734,
+         "y": 352,
+         "w": 186,
+         "h": 26,
+         "text": "下の＋",
+         "fontSize": 20,
+         "bold": true,
+         "color": "primary",
+         "valign": "middle"
+        },
+        {
+         "type": "text",
+         "x": 734,
+         "y": 377,
+         "w": 186,
+         "h": 56,
+         "text": "くわしいページを足す",
+         "fontSize": 16,
+         "color": "sub",
+         "valign": "top"
+        }
+       ],
+       "notes": "マップを拡大してみます。\n①ページ番号は「段．位置」です。3.2なら3段めの2枚目。この番号は、マップ・編集・発表の現在地表示で共通です。生徒とも「今どこにいるか」を番号で共有できます。\n②右の＋を押すと新しい話題、③下の＋を押すとくわしいページが足せます。深さは縦に足すので、話の流れは長くなりません。"
+      },
+      {
+       "kind": "cards",
+       "id": "mapcards",
+       "tag": "全体マップ",
+       "heading": "マップの工夫",
+       "lead": "たくさんのページでも、迷子にならないための仕掛けです",
+       "cards": [
+        {
+         "title": "番号は「3.2」式",
+         "body": "段と位置がそのまま住所になります。「3.2を開いて」と言うだけで全員が同じページに集まれます",
+         "tone": "primary"
+        },
+        {
+         "title": "フィルタ表示",
+         "body": "見せたいページだけを選んで並べ直せます。元の配置と番号は変わりません",
+         "tone": "plain"
+        },
+        {
+         "title": "ピンチで編集へ",
+         "body": "マップで2本指を広げると、そのページの編集画面へ。閉じればマップに戻ります",
+         "tone": "plain"
+        },
+        {
+         "title": "行・列まとめて操作",
+         "body": "行や列を選んで追加・削除・並べ替え。大きな単元の組み替えも一括でできます",
+         "tone": "accent"
+        }
+       ],
+       "notes": "マップには、たくさんのページでも迷子にならないための仕掛けがあります。\n番号が住所になるので「3.2を開いて」の一言で全員が集まれます。フィルタは発表の絞り込みにも使えます。\nタブレットでは、マップで2本指を広げるとそのページの編集画面に入り、閉じればマップに戻ります。\n行・列をまとめて追加・削除・並べ替えもできます。こちらは主催者（ホスト）だけの機能です。"
+      }
+     ]
+    },
+    {
+     "name": "作る",
+     "slides": [
+      {
+       "kind": "form",
+       "id": "editor",
+       "tag": "作る",
+       "heading": "編集画面：好きな場所に、自由に置く",
+       "items": [
+        {
+         "type": "image",
+         "image": "assets/editor-full.jpg",
+         "alt": "VHSlideの編集画面。上に道具のバー、左にページ一覧、中央にスライド、右に設定",
+         "x": 30,
+         "y": 102,
+         "w": 620,
+         "h": 412
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 285,
+         "y": 155,
+         "w": 30,
+         "h": 30,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "①",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 71,
+         "y": 275,
+         "w": 30,
+         "h": 30,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "②",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 123,
+         "y": 213,
+         "w": 30,
+         "h": 30,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "③",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 547,
+         "y": 185,
+         "w": 30,
+         "h": 30,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "④",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "shape",
+         "shape": "rounded",
+         "x": 668,
+         "y": 102,
+         "w": 260,
+         "h": 94,
+         "fill": "primarySoft",
+         "stroke": "primarySoft",
+         "strokeWidth": 1
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 676,
+         "y": 135.0,
+         "w": 28,
+         "h": 28,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "①",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "text",
+         "x": 712,
+         "y": 106,
+         "w": 208,
+         "h": 26,
+         "text": "道具のバー",
+         "fontSize": 19,
+         "bold": true,
+         "color": "primary",
+         "valign": "middle"
+        },
+        {
+         "type": "text",
+         "x": 712,
+         "y": 131,
+         "w": 208,
+         "h": 62,
+         "text": "文字・画像・表・図形・フォーム・手描き・図解・グラフ",
+         "fontSize": 15,
+         "color": "sub",
+         "valign": "top"
+        },
+        {
+         "type": "shape",
+         "shape": "rounded",
+         "x": 668,
+         "y": 204,
+         "w": 260,
+         "h": 94,
+         "fill": "primarySoft",
+         "stroke": "primarySoft",
+         "strokeWidth": 1
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 676,
+         "y": 237.0,
+         "w": 28,
+         "h": 28,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "②",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "text",
+         "x": 712,
+         "y": 208,
+         "w": 208,
+         "h": 26,
+         "text": "ページ一覧",
+         "fontSize": 19,
+         "bold": true,
+         "color": "primary",
+         "valign": "middle"
+        },
+        {
+         "type": "text",
+         "x": 712,
+         "y": 233,
+         "w": 208,
+         "h": 62,
+         "text": "番号つきで並び、段ごとに移動",
+         "fontSize": 15,
+         "color": "sub",
+         "valign": "top"
+        },
+        {
+         "type": "shape",
+         "shape": "rounded",
+         "x": 668,
+         "y": 306,
+         "w": 260,
+         "h": 94,
+         "fill": "primarySoft",
+         "stroke": "primarySoft",
+         "strokeWidth": 1
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 676,
+         "y": 339.0,
+         "w": 28,
+         "h": 28,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "③",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "text",
+         "x": 712,
+         "y": 310,
+         "w": 208,
+         "h": 26,
+         "text": "スライド",
+         "fontSize": 19,
+         "bold": true,
+         "color": "primary",
+         "valign": "middle"
+        },
+        {
+         "type": "text",
+         "x": 712,
+         "y": 335,
+         "w": 208,
+         "h": 62,
+         "text": "文字・図・写真を好きな場所に",
+         "fontSize": 15,
+         "color": "sub",
+         "valign": "top"
+        },
+        {
+         "type": "shape",
+         "shape": "rounded",
+         "x": 668,
+         "y": 408,
+         "w": 260,
+         "h": 94,
+         "fill": "primarySoft",
+         "stroke": "primarySoft",
+         "strokeWidth": 1
+        },
+        {
+         "type": "shape",
+         "shape": "circle",
+         "x": 676,
+         "y": 441.0,
+         "w": 28,
+         "h": 28,
+         "fill": "accent",
+         "stroke": "#ffffff",
+         "strokeWidth": 3,
+         "text": "④",
+         "color": "#ffffff",
+         "fontSize": 17,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "text",
+         "x": 712,
+         "y": 412,
+         "w": 208,
+         "h": 26,
+         "text": "設定",
+         "fontSize": 19,
+         "bold": true,
+         "color": "primary",
+         "valign": "middle"
+        },
+        {
+         "type": "text",
+         "x": 712,
+         "y": 437,
+         "w": 208,
+         "h": 62,
+         "text": "選んだものの色や大きさ",
+         "fontSize": 15,
+         "color": "sub",
+         "valign": "top"
+        }
+       ],
+       "notes": "次は「作る」です。これが編集画面です。\n①上の道具のバーから、文字・画像・表・図形・フォーム・手描き・図解やグラフを置けます。\n②左はページ一覧で、マップと同じ番号が付いています。③中央のスライドには、文字や図や写真を好きな場所に置けます。④右の設定では、選んだものの色や大きさを変えられます。\nアンケートやワークシートの入力欄も、スライド上の好きな場所に置けます。"
+      },
+      {
+       "kind": "cards",
+       "id": "answers",
+       "tag": "作る",
+       "heading": "回答の形は、学びの形に合わせて",
+       "lead": "設問ごとに、答え方を選べます。記述だけに頼らない授業設計ができます",
+       "cards": [
+        {
+         "title": "選択・クイズ",
+         "body": "1つ選ぶ・複数選ぶ・クイズ形式。選んだ理由を書く欄も付けられ、集計はその場で公開できます",
+         "tone": "primary"
+        },
+        {
+         "title": "描く・撮る",
+         "body": "手描きのキャンバスと写真。観察の記録や作品の撮影に。写真は回答ごとに最大10枚まで",
+         "tone": "plain"
+        },
+        {
+         "title": "書く・並べる",
+         "body": "記述、並べ替え、チェック、レーダーチャート。考えを深める場面に合わせて使い分けます",
+         "tone": "plain"
+        },
+        {
+         "title": "自由に編集",
+         "body": "自由編集のページでは、文字・図・写真を好きな場所に置けます。班で1枚を共同編集することも",
+         "tone": "accent"
+        }
+       ],
+       "notes": "回答の形は、学びの形に合わせて選べます。\nさきほどのアンケートのような選択やクイズ、手描きや写真、記述や並べ替え、チェック、レーダーチャート。自由編集のページでは、班で1枚を一緒に作ることもできます。\n回答は自動で保存されます。記述だけに頼らない授業が組めるのがポイントです。"
+      },
+      {
+       "kind": "form",
+       "id": "authoring",
+       "tag": "作る",
+       "heading": "作る人を助ける工夫",
+       "items": [
+        {
+         "type": "image",
+         "image": "assets/editor-tools.jpg",
+         "alt": "編集画面の道具のバー（文字・画像・表・図形・フォーム・手描き・線・図解・グラフ・ノート）",
+         "x": 36,
+         "y": 100,
+         "w": 888,
+         "h": 86
+        },
+        {
+         "type": "card",
+         "title": "自由配置の回答欄",
+         "text": "アンケートやワークシートの入力欄を、スライド上の好きな場所に。回答は「回答スライド」で見た目そのままに共有",
+         "tone": "primary",
+         "x": 36,
+         "y": 206,
+         "w": 436,
+         "h": 150,
+         "fontSize": 19
+        },
+        {
+         "type": "card",
+         "title": "図解・グラフ・表",
+         "text": "比較・手順・時系列の図解や、棒・折れ線・円グラフを編集。ページ同士のリンクも張れる",
+         "tone": "plain",
+         "x": 488,
+         "y": 206,
+         "w": 436,
+         "h": 150,
+         "fontSize": 19
+        },
+        {
+         "type": "card",
+         "title": "付箋コメント",
+         "text": "スライドの上に付箋でコメント。本文は変えずに、参加者同士でやり取り",
+         "tone": "plain",
+         "x": 36,
+         "y": 368,
+         "w": 436,
+         "h": 148,
+         "fontSize": 19
+        },
+        {
+         "type": "card",
+         "title": "シート分け",
+         "text": "シートは最大50枚、作品全体で1000ページまで。単元ごとにシートを分けて管理",
+         "tone": "accent",
+         "x": 488,
+         "y": 368,
+         "w": 436,
+         "h": 148,
+         "fontSize": 19
+        }
+       ],
+       "notes": "作る人を助ける工夫です。上は編集画面の道具のバーを拡大したものです。\n回答欄はスライドの好きな場所に置けて、回答は「回答スライド」で見た目そのままに共有できます。図解やグラフ、表も編集でき、ページ同士のリンクも張れます。\n付箋でコメントもできます。付箋は発表や作品のファイルには含まれません。シートは最大50枚、作品全体で1000ページまでです。"
+      }
+     ]
+    },
+    {
+     "name": "集める",
+     "slides": [
+      {
+       "kind": "points",
+       "id": "students",
+       "tag": "答える",
+       "heading": "生徒の画面は、シンプルに",
+       "items": [
+        [
+         "2つのタブだけ",
+         "生徒側は「取り組む」と「みんなの回答」。迷う場所がありません"
+        ],
+        [
+         "自動で保存",
+         "回答は自動保存。端末を閉じても、続きから再開できます"
+        ],
+        [
+         "ブラウザで動く",
+         "ブラウザだけで編集・発表・回答ができます。インストールは不要です"
+        ]
+       ],
+       "notes": "次は「集める」です。生徒の画面はとてもシンプルです。\n先生側は「作成・編集」「回答・集計」「共有・提示」の3つのタブ。生徒側は「取り組む」と「みんなの回答」の2つだけです。\n回答は自動で保存され、端末を閉じても続きから再開できます。ブラウザだけで動くので、インストールもいりません。"
+      },
+      {
+       "kind": "points",
+       "id": "collect",
+       "tag": "集める",
+       "heading": "集めて、残す",
+       "items": [
+        [
+         "その場で集計",
+         "選択式の結果はリアルタイムに集計され、公開して話し合いの材料にできます"
+        ],
+        [
+         "一人ずつ表示",
+         "回答を1人ずつ大きく表示。誰の考えかを大切にしながら共有できます"
+        ],
+        [
+         "学びの記録",
+         "設問と回答を対にして残せます。印刷・PDF保存（全員分の一括も）、CSV出力に対応します"
+        ],
+        [
+         "容量が見える",
+         "写真の保存容量はバーと割合で常時表示。8割で警告が出るので、突然いっぱいになりません"
+        ]
+       ],
+       "notes": "集めた回答は、その場で集計して公開できます。冒頭のアンケートがその例です。\n一人ずつ大きく表示して、誰の考えかを大切にしながら共有することもできます。\n学びの記録は、設問と回答を対にして残せます。印刷やPDF保存では、描画や写真は画像のまま、長い記述も切れずに全文が入ります。CSVでも出せます。"
+      }
+     ]
+    },
+    {
+     "name": "発表する",
+     "slides": [
+      {
+       "kind": "form",
+       "id": "presentshot",
+       "tag": "発表する",
+       "heading": "発表画面：矢印で、たてよこに進む",
+       "items": [
+        {
+         "type": "image",
+         "image": "assets/present-full.jpg",
+         "alt": "VHSlideの発表画面。スライドが画面いっぱいに映る",
+         "x": 30,
+         "y": 104,
+         "w": 560,
+         "h": 368
+        },
+        {
+         "type": "shape",
+         "shape": "rounded",
+         "x": 680,
+         "y": 218,
+         "w": 150,
+         "h": 64,
+         "fill": "#fff3bf",
+         "stroke": "#ffb000",
+         "strokeWidth": 2,
+         "text": "いまのページ",
+         "color": "#b26b00",
+         "fontSize": 18,
+         "pad": [
+          0,
+          0,
+          0,
+          0
+         ]
+        },
+        {
+         "type": "shape",
+         "shape": "arrow",
+         "x": 838,
+         "y": 230,
+         "w": 82,
+         "h": 40,
+         "fill": "primary",
+         "stroke": "primary"
+        },
+        {
+         "type": "shape",
+         "shape": "arrow",
+         "x": 590,
+         "y": 230,
+         "w": 82,
+         "h": 40,
+         "fill": "primary",
+         "stroke": "primary",
+         "flipX": true
+        },
+        {
+         "type": "shape",
+         "shape": "downArrow",
+         "x": 735,
+         "y": 288,
+         "w": 40,
+         "h": 74,
+         "fill": "accent",
+         "stroke": "accent"
+        },
+        {
+         "type": "shape",
+         "shape": "downArrow",
+         "x": 735,
+         "y": 138,
+         "w": 40,
+         "h": 74,
+         "fill": "accent",
+         "stroke": "accent",
+         "flipY": true
+        },
+        {
+         "type": "text",
+         "x": 604,
+         "y": 116,
+         "w": 120,
+         "h": 60,
+         "text": "左右：\n話題を移動",
+         "fontSize": 17,
+         "bold": true,
+         "color": "primary",
+         "align": "center"
+        },
+        {
+         "type": "text",
+         "x": 786,
+         "y": 300,
+         "w": 140,
+         "h": 60,
+         "text": "上下：\nその話題の深さへ",
+         "fontSize": 17,
+         "bold": true,
+         "color": "accent",
+         "align": "center"
+        },
+        {
+         "type": "card",
+         "text": "矢印キーやスワイプで操作。\n発表は必ず先頭（1.1）から",
+         "tone": "primary",
+         "x": 606,
+         "y": 384,
+         "w": 318,
+         "h": 110,
+         "fontSize": 19,
+         "valign": "middle",
+         "align": "center"
+        }
+       ],
+       "notes": "次は「発表する」です。左が発表画面です。\n発表は必ず先頭の1.1から始まります。矢印キーやスワイプで、左右は話題の移動、上下は同じ話題の深さへの移動です。\n時間がなければ横だけ進み、質問が出たら下に降りてくわしく説明する。そんな発表ができます。"
+      },
+      {
+       "kind": "points",
+       "id": "present",
+       "tag": "発表する",
+       "heading": "発表は、みんなのものに",
+       "items": [
+        [
+         "集合発表",
+         "みんなの画面を集めて発表できます。発表の場が、先生の画面だけに閉じません"
+        ],
+        [
+         "操作の委譲",
+         "発表の操作を生徒に渡せます。自分のペースで説明する発表ができます"
+        ],
+        [
+         "埋め込みを直接操作",
+         "発表中でも、埋め込んだアプリを覆いなしでそのまま操作できます"
+        ],
+        [
+         "入力が消えない",
+         "ページを移っても、開いたアプリの入力は裏で保持されます。動画は離れると自動で止まります"
+        ]
+       ],
+       "notes": "発表は、先生だけのものではありません。\nみんなの画面を集めて発表したり、発表の操作を生徒に渡したりできます。生徒が自分のペースで説明できます。\n発表中でも、埋め込んだアプリはそのまま操作できます。ページを移っても入力は消えず、動画は離れると自動で止まります。"
+      }
+     ]
+    },
+    {
+     "name": "広げる",
+     "slides": [
+      {
+       "kind": "cards",
+       "id": "extend",
+       "tag": "広げる",
+       "heading": "スライドの外と、つながる",
+       "cards": [
+        {
+         "title": "アプリの埋め込み",
+         "body": "自作の学習アプリやWebサービスをスライドに埋め込めます。アプリの結果は、回答欄に集めて残すこともできます",
+         "tone": "primary"
+        },
+        {
+         "title": "教材の取り込み",
+         "body": "教材の設計図（スペック）から、デッキを自動で組み立てる仕組みがあります。先生自身のAIに設計図を書かせて取り込む使い方もできます",
+         "tone": "plain"
+        },
+        {
+         "title": "共同編集と権限",
+         "body": "招待と承認で参加を管理し、編集できる範囲は行・列・ページ単位で設定できます。変更はリアルタイムに共有されます",
+         "tone": "plain"
+        },
+        {
+         "title": "学校での利用",
+         "body": "学校単位の管理や運営コンソールがあり、学校全体の利用状況も見られます",
+         "tone": "accent"
+        }
+       ],
+       "notes": "VHSlide は、スライドの外ともつながります。\n自作の学習アプリを埋め込んで、その結果を回答欄に残せます。教材の設計図からデッキを組み立てる仕組みもあります。AIが関わるのは設計図を書くところまでで、組み立てと検証は決まったプログラムの処理です。アプリ自体はAIを呼びません。\n共同編集では、編集できる範囲を行・列・ページ単位で決められます。学校単位の管理もできます。"
+      }
+     ]
+    },
+    {
+     "name": "はじめ方",
+     "slides": [
+      {
+       "kind": "steps",
+       "id": "start3",
+       "tag": "はじめ方",
+       "heading": "始めるのは、3ステップ",
+       "lead": "アカウントの事前準備なしに、まず触れます",
+       "items": [
+        {
+         "title": "ブラウザで開く",
+         "body": "開いたら、編集できるサンプル作品が表示されます。「新しく」で白紙からも作れます"
+        },
+        {
+         "title": "サンプルを触る",
+         "body": "マップを広げたり閉じたり、ページを足したり。全体マップの感覚をまず手で確かめます"
+        },
+        {
+         "title": "1単元、作ってみる",
+         "body": "次の授業の1単元を、横に流れ・縦に深さで置いてみてください。保存はJSONファイルでも、クラウドでも"
+        }
+       ],
+       "notes": "始めるのは3ステップです。アカウントの準備をしなくても、まず触れます。\nブラウザで開くと、編集できるサンプル作品が出てきます。マップを広げたり、ページを足したりして、まず手で感覚をつかんでください。\nそして、次の授業の1単元を、横に流れ・縦に深さで置いてみてください。クラウド保存や共同編集には Google ログインを使います。"
+      }
+     ]
+    },
+    {
+     "name": "まとめ",
+     "slides": [
+      {
+       "kind": "statement",
+       "id": "closing",
+       "tag": "まとめ",
+       "big": "流れは横に、深さは縦に。",
+       "caption": "まずは1つの授業で、試してみてください",
+       "note": "このデッキ自体が全体マップで組まれています。マップに戻ると、今日の話の全体像が見えます。",
+       "notes": "最後に。流れは横に、深さは縦に。まずは1つの授業で試してみてください。\n（全体マップを開いて）ご覧ください。今日の話は、この8つの話題が横に並び、くわしい話が縦に続くマップになっていました。これが VHSlide です。ありがとうございました。"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
