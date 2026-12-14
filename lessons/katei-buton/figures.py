@@ -89,13 +89,17 @@ def animal(kind, cx, cy, s=1.0, ears=True):
     b += f'<path d="{face_path(cx, cy, w, h)}" fill="{fill}" stroke="{INK}" stroke-width="{2.6 * s:.1f}"/>'
     if ears and kind == "buta":
         for d in (-1, 1):
-            ex = cx + d * 66 * s
-            b += f'<path d="M{ex - d * 26 * s:.1f} {top + 18 * s:.1f} L{ex + d * 22 * s:.1f} {top + 2 * s:.1f} L{ex + d * 16 * s:.1f} {top + 40 * s:.1f} Z" fill="{fill}" stroke="{INK}" stroke-width="{2.2 * s:.1f}" stroke-linejoin="round"/>'
+            ax, ay = cx + d * 38 * s, top + 8 * s      # fold line (inner end)
+            bx, by = cx + d * 88 * s, top + 34 * s     # fold line (outer end, on the head outline)
+            mx, my = cx + d * 70 * s, top - 14 * s     # top of the fold (ear thickness above the head)
+            tx, ty = cx + d * 76 * s, top + 64 * s     # tip of the flap, hanging down onto the face
+            b += f'<path d="M{ax:.1f} {ay:.1f} Q{mx:.1f} {my - 10 * s:.1f} {bx:.1f} {by:.1f} Z" fill="{fill}" stroke="{INK}" stroke-width="{2.2 * s:.1f}" stroke-linejoin="round"/>'
+            b += f'<path d="M{ax:.1f} {ay:.1f} Q{(ax + tx) / 2 - d * 2 * s:.1f} {(ay + ty) / 2 + 6 * s:.1f} {tx:.1f} {ty:.1f} Q{(bx + tx) / 2 + d * 6 * s:.1f} {(by + ty) / 2:.1f} {bx:.1f} {by:.1f} Q{mx:.1f} {(ay + by) / 2 + 2 * s:.1f} {ax:.1f} {ay:.1f} Z" fill="{fill}" stroke="{INK}" stroke-width="{2.2 * s:.1f}" stroke-linejoin="round"/>'
     ey = cy + 6 * s
     if kind == "panda":
         for d in (-1, 1):
-            b += f'<ellipse cx="{cx + d * 42 * s:.1f}" cy="{ey:.1f}" rx="{20 * s:.1f}" ry="{15 * s:.1f}" transform="rotate({-d * 25} {cx + d * 42 * s:.1f} {ey:.1f})" fill="{BLACK}"/>'
-            b += f'<circle cx="{cx + d * 40 * s:.1f}" cy="{ey - 3 * s:.1f}" r="{3.5 * s:.1f}" fill="#fff"/>'
+            b += f'<ellipse cx="{cx + d * 42 * s:.1f}" cy="{ey:.1f}" rx="{20 * s:.1f}" ry="{15 * s:.1f}" transform="rotate({d * 25} {cx + d * 42 * s:.1f} {ey:.1f})" fill="{BLACK}"/>'
+            b += f'<circle cx="{cx + d * 38 * s:.1f}" cy="{ey - 2 * s:.1f}" r="{3.5 * s:.1f}" fill="#fff"/>'
     else:
         for d in (-1, 1):
             b += f'<circle cx="{cx + d * 44 * s:.1f}" cy="{ey:.1f}" r="{9 * s:.1f}" fill="{BLACK}"/>'
@@ -201,7 +205,7 @@ def felt_parts():
                 b += f'<path d="{ear_b_path(cx + d * 48, 150, 74, 68)}" fill="{BLACK}"/>'
             b += t(cx, 176, "耳（くろ）×4", 16, INK, bold=False)
             for d in (-1, 1):
-                b += f'<ellipse cx="{cx + d * 42}" cy="214" rx="26" ry="18" transform="rotate({-d * 25} {cx + d * 42} 214)" fill="{BLACK}"/>'
+                b += f'<ellipse cx="{cx + d * 42}" cy="214" rx="26" ry="18" transform="rotate({d * 25} {cx + d * 42} 214)" fill="{BLACK}"/>'
             b += t(cx, 252, "目（くろ）×2", 16, INK, bold=False)
             b += f'<ellipse cx="{cx - 48}" cy="282" rx="22" ry="14" fill="{FELT}" stroke="{INK}" stroke-width="1.6"/><ellipse cx="{cx + 8}" cy="282" rx="22" ry="14" fill="{FELT}" stroke="{INK}" stroke-width="1.6"/>'
             b += f'<path d="M{cx + 52} 276 h22 q0 10 -11 14 q-11 -4 -11 -14 Z" fill="{BLACK}"/>'
@@ -238,14 +242,25 @@ def face_sew():
     b += whiskers(cx, cy + 46, 1.6, -1) + whiskers(cx, cy + 46, 1.6, 1)
     b += line(cx + 82, cy - 2, 470, 70, SUB, 1.3) + t(476, 66, "フェルトと同じ色の刺しゅう糸で", 18, INK, "start", False) + t(476, 90, "たてまつりで縫い付ける", 18, INK, "start")
     b += line(cx + 112, cy + 46, 470, 150, SUB, 1.3) + t(476, 146, "口・ヒゲは刺しゅう", 18, INK, "start") + t(476, 170, "（裏面のプリント線を目安に縫う）", 18, INK, "start", False)
-    b += f'<rect x="466" y="214" width="430" height="150" rx="14" fill="#fffafb" stroke="{PINK}" stroke-width="2" stroke-dasharray="6 5"/>'
-    for i, (dy, gap) in enumerate([(0, 44), (-10, 36), (8, 52)]):
-        fx = 540 + i * 140
-        b += f'<path d="{face_path(fx, 290, 120, 90)}" fill="#fff" stroke="{INK}" stroke-width="1.8"/>'
+    b += f'<rect x="466" y="200" width="430" height="168" rx="14" fill="#fffafb" stroke="{PINK}" stroke-width="2" stroke-dasharray="6 5"/>'
+    for i, (dy, gap, mt) in enumerate([(0, 46, "w"), (4, 30, "smile"), (-14, 62, "he")]):
+        fx, fy, k = 540 + i * 140, 300, .6
+        top = fy - 45
         for d in (-1, 1):
-            b += f'<circle cx="{fx + d * gap / 2}" cy="{288 + dy}" r="5" fill="{BLACK}"/>'
-        b += f'<path d="M{fx - 5} {300} h10 q0 5 -5 7 q-5 -2 -5 -7 Z" fill="{BLACK}"/>' + mouth(fx, 309, .55)
-    b += t(681, 354, "目や鼻の位置を変えるだけで、表情が変わる", 16, INK, bold=False)
+            ex = fx + d * 62 * k
+            b += f'<path d="M{ex - 32 * k:.1f} {top + 26 * k:.1f} L{ex + d * 6 * k:.1f} {top - 34 * k:.1f} L{ex + 34 * k:.1f} {top + 22 * k:.1f} Z" fill="#fff" stroke="{INK}" stroke-width="1.6" stroke-linejoin="round"/>'
+        b += f'<path d="{face_path(fx, fy, 120, 90)}" fill="#fff" stroke="{INK}" stroke-width="1.8"/>'
+        for d in (-1, 1):
+            b += f'<circle cx="{fx + d * gap / 2}" cy="{fy + dy}" r="5" fill="{BLACK}"/>'
+        b += f'<path d="M{fx - 5} {fy + 10} h10 q0 5 -5 7 q-5 -2 -5 -7 Z" fill="{BLACK}"/>'
+        if mt == "w":
+            b += mouth(fx, fy + 19, .55)
+        elif mt == "smile":
+            b += f'<path d="M{fx - 10} {fy + 18} q10 12 20 0" fill="none" stroke="{INK}" stroke-width="1.6" stroke-linecap="round"/>'
+        else:
+            b += f'<path d="M{fx - 6} {fy + 24} l6 -5 l6 5" fill="none" stroke="{INK}" stroke-width="1.6" stroke-linecap="round"/>'
+        b += whiskers(fx, fy + 14, .6, -1) + whiskers(fx, fy + 14, .6, 1)
+    b += t(681, 362, "目や鼻の位置、口やヒゲで表情が変わる", 16, INK, bold=False)
     return svg(920, 380, b)
 
 
@@ -376,22 +391,31 @@ def back_hem():
 # ------------------------------------------------------------------ ④ 中表に重ねて縫う
 def sew_all():
     b = ""
-    cx, cy = 330, 210
-    b += f'<path d="{face_path(cx, cy, 440, 320)}" fill="#fff" stroke="{INK}" stroke-width="2.4" transform="translate(-14 -10)"/>'
-    b += t(cx - 236, cy - 120, "まえ", 18, INK, "end") + badge(cx - 216, cy - 100, "表")
-    # back upper and lower (裏)
-    b += f'<path d="M{cx - 220} {cy + 30} C{cx - 220} {cy - 170} {cx + 220} {cy - 170} {cx + 220} {cy + 30} Z" fill="{URA}" stroke="{INK}" stroke-width="2.2"/>'
-    b += f'<path d="M{cx - 220} {cy + 14} C{cx - 220} {cy + 160} {cx + 220} {cy + 160} {cx + 220} {cy + 14} Z" fill="{URA}" stroke="{INK}" stroke-width="2.2"/>'
-    b += f'<rect x="{cx - 222}" y="{cy + 16}" width="444" height="16" fill="#fff" stroke="{INK}" stroke-width="1.6"/>'
-    b += f'<path d="{face_path(cx, cy, 412, 296)}" fill="none" stroke="{INK}" stroke-width="1.6" stroke-dasharray="7 5"/>'
-    b += badge(cx, cy - 50, "裏") + t(cx - 30, cy - 44, "うしろ（上）", 18, INK, "end")
-    b += badge(cx, cy + 100, "裏") + t(cx - 30, cy + 106, "うしろ（下）", 18, INK, "end")
-    for (x, y) in ((cx, cy - 152), (cx - 206, cy - 10), (cx + 206, cy - 10), (cx, cy + 146)):
-        b += f'<circle cx="{x}" cy="{y}" r="6" fill="{RED}"/>'
-    b += line(cx + 6, cy - 152, 620, 50, SUB, 1.3) + t(626, 46, "合いじるしを合わせて縫う", 18, RED, "start")
-    b += t(626, 110, "まえ・うしろ（上）（下）を中表に", 18, INK, "start", False) + t(626, 136, "重ね、でき上がり線をミシン縫い", 18, INK, "start", False)
-    b += t(626, 196, "うしろ（上）が上になるように重ねる", 18, INK, "start")
-    b += line(cx + 214, cy + 24, 620, 260, SUB, 1.3) + t(626, 256, "上と下が重なる部分は", 18, INK, "start", False) + t(626, 282, "二度縫いする", 18, RED, "start")
+    cx, cy, W, H = 320, 214, 440, 330
+    fp = face_path(cx, cy, W, H)
+    oy = cy + 22  # 出し入れ口（うしろ（上）と（下）の重なり）
+    b += '<defs><clipPath id="up"><rect x="0" y="0" width="920" height="' + f'{oy + 10}' + '"/></clipPath><clipPath id="lo"><rect x="0" y="' + f'{oy - 8}' + '" width="920" height="400"/></clipPath></defs>'
+    # まえ（表）：うしろと同じ形。少しずらして、下に重なっているのが見えるように
+    b += f'<path d="{fp}" fill="#fff" stroke="{INK}" stroke-width="2.4" transform="translate(-16 -12)"/>'
+    b += t(cx - W / 2 - 26, cy - 96, "まえ", 18, INK, "end") + badge(cx - W / 2 - 8, cy - 76, "表")
+    # うしろ（下）（裏）→ その上に うしろ（上）（裏）
+    b += f'<path d="{fp}" fill="{URA}" stroke="{INK}" stroke-width="2.2" clip-path="url(#lo)"/>'
+    b += f'<path d="{fp}" fill="{URA}" stroke="{INK}" stroke-width="2.2" clip-path="url(#up)"/>'
+    b += f'<rect x="{cx - W / 2 + 1}" y="{oy}" width="{W - 2}" height="10" fill="#fff" stroke="{INK}" stroke-width="1.6"/>'
+    b += line(cx - W / 2 + 4, oy + 5, cx + W / 2 - 4, oy + 5, INK, 1.2, "4 3")
+    # でき上がり線（ぬいしろ1cm）
+    b += f'<path d="{face_path(cx, cy, W - 22, H - 22)}" fill="none" stroke="{RED}" stroke-width="1.8" stroke-dasharray="8 5"/>'
+    b += badge(cx, cy - 54, "裏") + t(cx - 30, cy - 48, "うしろ（上）", 18, INK, "end")
+    b += badge(cx, cy + 86, "裏") + t(cx - 30, cy + 92, "うしろ（下）", 18, INK, "end")
+    top, bot = cy - H * .5, cy + H * .5
+    for (x, y) in ((cx, top + 12), (cx - W / 2 + 6, cy - 14), (cx + W / 2 - 6, cy - 14), (cx, bot - 12)):
+        b += f'<circle cx="{x}" cy="{y}" r="6" fill="{BLUE}"/>'
+    b += line(cx + 6, top + 12, 610, 46, SUB, 1.3) + t(616, 42, "合いじるしを合わせる", 18, BLUE, "start")
+    b += t(616, 96, "まえ・うしろ（上）（下）を中表にして重ね、", 17, INK, "start", False)
+    b += t(616, 120, "でき上がり線（赤の点線）をミシン縫い", 17, INK, "start", False)
+    b += t(616, 176, "うしろ（上）が上になるように重ねる", 18, INK, "start")
+    b += line(cx + W / 2 - 2, oy + 5, 610, 250, SUB, 1.3) + t(616, 246, "上と下が重なる部分は", 18, INK, "start", False) + t(616, 272, "二度縫いする", 18, RED, "start")
+    b += t(616, 330, "耳は、まえとうしろの間に", 17, INK, "start", False) + t(616, 354, "はさまる（耳の先を縫い込まない）", 17, INK, "start", False)
     return svg(920, 400, b)
 
 
@@ -429,7 +453,7 @@ def pig_ears():
     b = ""
     b += animal("buta", 230, 220, 1.45)
     for d in (-1, 1):
-        b += f'<path d="M{230 + d * 96} {120} q{d * 18} -22 {d * 34} 2" fill="none" stroke="{RED}" stroke-width="2.4"/>' + head(230 + d * 130, 124, math.radians(90 + d * 20), RED, 10)
+        b += f'<path d="M{230 + d * 70} {76} q{d * 70} -14 {d * 66} {58}" fill="none" stroke="{RED}" stroke-width="2.6"/>' + head(230 + d * 136, 136, math.radians(95 - d * 5), RED, 11)
     b += t(560, 120, "耳を前に折り曲げ、顔に縫い付ける", 20, INK, "start")
     b += t(560, 170, "縫い目が表に出ないよう、", 18, INK, "start", False) + t(560, 196, "耳の裏の先端近くを縫う", 18, RED, "start")
     return svg(920, 360, b)

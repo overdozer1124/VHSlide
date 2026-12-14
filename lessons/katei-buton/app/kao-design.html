@@ -92,9 +92,12 @@
     });
     facePath(c, x, y, w, h); c.fillStyle = fill; c.fill(); c.lineWidth = 2.6 * s; c.stroke();
     if (st.kind === "buta") [-1, 1].forEach(function (d) {
-      var ex = x + d * 66 * s;
-      c.beginPath(); c.moveTo(ex - d * 26 * s, top + 18 * s); c.lineTo(ex + d * 22 * s, top + 2 * s); c.lineTo(ex + d * 16 * s, top + 40 * s); c.closePath();
-      c.fillStyle = fill; c.fill(); c.lineWidth = 2.2 * s; c.stroke();
+      // ears folded forward: a small fold above the head, and a flap hanging down onto the face
+      var ax = x + d * 38 * s, ay = top + 8 * s, bx = x + d * 88 * s, by = top + 34 * s, mx = x + d * 70 * s, my = top - 14 * s, tx = x + d * 76 * s, ty = top + 64 * s;
+      c.lineWidth = 2.2 * s; c.fillStyle = fill;
+      c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo(mx, my - 10 * s, bx, by); c.closePath(); c.fill(); c.stroke();
+      c.beginPath(); c.moveTo(ax, ay); c.quadraticCurveTo((ax + tx) / 2 - d * 2 * s, (ay + ty) / 2 + 6 * s, tx, ty);
+      c.quadraticCurveTo((bx + tx) / 2 + d * 6 * s, (by + ty) / 2, bx, by); c.quadraticCurveTo(mx, (ay + by) / 2 + 2 * s, ax, ay); c.closePath(); c.fill(); c.stroke();
     });
     var ey = y + st.ey * s, half = st.gap / 2 * s, er = st.es * s;
     if (st.hoppe) [-1, 1].forEach(function (d) {
@@ -103,9 +106,9 @@
     [-1, 1].forEach(function (d) {
       var exx = x + d * half;
       if (st.kind === "panda") {
-        c.save(); c.translate(exx, ey); c.rotate(-d * 25 * Math.PI / 180);
+        c.save(); c.translate(exx, ey); c.rotate(d * 25 * Math.PI / 180);
         c.beginPath(); c.ellipse(0, 0, er * 2.2, er * 1.65, 0, 0, Math.PI * 2); c.fillStyle = BLACK; c.fill(); c.restore();
-        c.beginPath(); c.arc(exx - d * 2 * s, ey - 3 * s, er * .4, 0, Math.PI * 2); c.fillStyle = "#fff"; c.fill();
+        c.beginPath(); c.arc(exx - d * 4 * s, ey - 2 * s, er * .4, 0, Math.PI * 2); c.fillStyle = "#fff"; c.fill();
       } else { c.beginPath(); c.arc(exx, ey, er, 0, Math.PI * 2); c.fillStyle = BLACK; c.fill(); }
     });
     var ny = y + st.ny * s;
