@@ -66,6 +66,8 @@ import {
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
+  ChevronDown,
+  ChevronRight,
   Type,
   Users,
   EyeOff,
@@ -254,6 +256,25 @@ export function Editor({
   const [formError, setFormError] = useState("");
   const [separatingWorksheet, setSeparatingWorksheet] = useState(false);
   const [inspectorDraft, setInspectorDraft] = useState<number>();
+  const [preludeOpen, setPreludeOpen] = useState(() => {
+    try {
+      return localStorage.getItem("vhslide-inspector-prelude-open") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const togglePrelude = () =>
+    setPreludeOpen((open) => {
+      try {
+        localStorage.setItem(
+          "vhslide-inspector-prelude-open",
+          open ? "0" : "1",
+        );
+      } catch {
+        /* The toggle still works for this session. */
+      }
+      return !open;
+    });
   const inspectorResize = useRef<{
     id: number;
     x: number;
@@ -722,6 +743,22 @@ export function Editor({
       </button>
     );
   }
+
+  const hasPrelude = Boolean(
+    editable &&
+      (element?.responseField ||
+        (!formDraft && sidebarSheet) ||
+        (!formDraft && sidebarSurvey) ||
+        element?.embed),
+  );
+  const preludeLabel =
+    !formDraft && sidebarSheet
+      ? "ワークシートの設定"
+      : !formDraft && sidebarSurvey
+        ? "アンケートの設定"
+        : element?.embed
+          ? "埋め込みアプリ"
+          : "回答欄の見た目";
 
   return (
     <main
@@ -1291,7 +1328,29 @@ export function Editor({
                 onInspectorScale(clampInspectorScale(next));
               }}
             />
-            <div className="inspector-prelude">
+            <div className="inspector-topbar">
+              {panelToggle("inspector")}
+              <span>設定</span>
+            </div>
+            {hasPrelude && (
+              <button
+                type="button"
+                className="inspector-section-toggle"
+                aria-expanded={preludeOpen}
+                onClick={togglePrelude}
+              >
+                {preludeOpen ? (
+                  <ChevronDown size={16} />
+                ) : (
+                  <ChevronRight size={16} />
+                )}
+                <span>{preludeLabel}</span>
+              </button>
+            )}
+            <div
+              className="inspector-prelude"
+              hidden={hasPrelude && !preludeOpen}
+            >
               {editable && element?.responseField && (
                 <ResponseFieldAppearance
                   element={element}
@@ -1331,7 +1390,6 @@ export function Editor({
               )}
             </div>
             <EditorInspector
-              headerAction={panelToggle("inspector")}
               pageKey={`${cloud?.active?.id ?? "local"}:${slide.id}`}
               pageElements={slide.elements}
               cellSelection={cellSelection}

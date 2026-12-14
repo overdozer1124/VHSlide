@@ -8299,6 +8299,17 @@ html.embed-screen-capturing .selected-element {outline:none;}
    field appearance, the form editor) could overflow the aside and become
    unreachable. They now live in their own scrollable prelude. */
 .inspector-prelude { flex:0 1 auto; min-height:0; max-height:60%; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+.inspector-prelude[hidden] { display:none; }
+/* Always-visible bar at the top of the right sidebar: the whole-sidebar
+   collapse button lives here instead of inside a section header, where a
+   long section above it could push it off screen. */
+.inspector-topbar { display:flex; align-items:center; gap:8px; padding:10px 12px 8px; flex-shrink:0; font-weight:600; color:#315d4e; border-bottom:1px solid #e1e7de; }
+.inspector-section-toggle { display:flex; align-items:center; gap:6px; margin:10px 12px 0; padding:7px 10px; border:1px solid #cfdccf; border-radius:8px; background:#eef4ec; color:#31543c; font-weight:600; font-size:13px; cursor:pointer; flex-shrink:0; text-align:left; }
+.inspector-section-toggle:hover { background:#e2eee0; }
+.inspector-body { display:flex; flex-direction:column; flex:1; min-height:0; }
+.inspector-body[hidden] { display:none; }
+.inspector-body-toggle { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; padding:0; border:1px solid #d4dfce; border-radius:6px; background:#fff; color:#315d4e; cursor:pointer; flex-shrink:0; }
+.inspector-body-toggle:hover { background:#e5f0dc; }
 /* Host sidebar form editor (selected worksheet/survey object) */
 .form-sidebar-editor { display:flex; flex-direction:column; gap:8px; background:#f6f9f6; border:1px solid #cfdccf; border-radius:12px; padding:0 12px 12px; margin:12px; font-size:13px; }
 .form-sidebar-editor > div { min-width:0; }
