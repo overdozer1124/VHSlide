@@ -613,7 +613,7 @@ const kinds = {
           els.push(text(it.text, it.x + it.w * p[0], it.y + it.h * p[1], it.w * (1 - p[0] - p[2]), it.h * (1 - p[1] - p[3]), it.fontSize ?? 20, { bold: it.bold ?? true, align: it.align ?? "center", valign: it.valign ?? "middle", color: col(it.color) ?? T.ink, heading: it.heading, font: it.font, vertical: it.vertical, noFit: it.vertical })); }
       }
       else els.push(text(it.text, it.x, it.y, it.w, it.h, it.fontSize ?? 18, { bold: it.bold, align: it.align, valign: it.valign ?? "middle", color: col(it.color) ?? T.ink, heading: it.heading, font: it.font, vertical: it.vertical, noFit: it.vertical }));
-      if (it.link) for (const e of els.slice(before)) if (e.type !== "line") e.link = { slideId: it.link }; // jump to another page (same deck)
+      if (it.link) for (const e of els.slice(before)) if (e.type !== "line") e.link = /^https?:\/\//.test(it.link) ? { url: it.link } : { slideId: it.link }; // jump to another page (same deck)
     }
     return els;
   },
