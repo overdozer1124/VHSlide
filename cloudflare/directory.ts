@@ -454,25 +454,35 @@ export class Directory extends DurableObject<Env> {
     );
     this.sql.exec("DELETE FROM blobs WHERE owner=? AND hash=?", owner, hash);
   }
+  private migrationBlobKeys() {
+    return rows<{ owner: string; hash: string }>(
+      this.sql,
+      "SELECT owner, hash FROM blobs ORDER BY owner, hash",
+    ).map((blob) => `${blob.owner}/${blob.hash}`);
+  }
+  private migrationBlobBase64(owner: string, hash: string) {
+    const parts = rows<{ data: ArrayBuffer }>(
+      this.sql,
+      "SELECT data FROM blob_chunks WHERE owner=? AND hash=? ORDER BY part",
+      owner,
+      hash,
+    );
+    return parts.length
+      ? concatChunksToBase64(parts.map((p) => new Uint8Array(p.data)))
+      : null;
+  }
   // Full directory dump for data migration, with blob bodies reassembled
   // from blob_chunks so the importer never sees the chunking.
   private migrationDirectoryDump() {
     const dump = dumpSqlTables(this.sql);
     const blobData: Record<string, string> = {};
-    for (const blob of rows<{ owner: string; hash: string }>(
-      this.sql,
-      "SELECT owner, hash FROM blobs",
-    )) {
-      const parts = rows<{ data: ArrayBuffer }>(
-        this.sql,
-        "SELECT data FROM blob_chunks WHERE owner=? AND hash=? ORDER BY part",
-        blob.owner,
-        blob.hash,
+    for (const key of this.migrationBlobKeys()) {
+      const slash = key.lastIndexOf("/");
+      const data = this.migrationBlobBase64(
+        key.slice(0, slash),
+        key.slice(slash + 1),
       );
-      if (parts.length)
-        blobData[`${blob.owner}/${blob.hash}`] = concatChunksToBase64(
-          parts.map((p) => new Uint8Array(p.data)),
-        );
+      if (data !== null) blobData[key] = data;
     }
     return { ...dump, blobData };
   }
@@ -1250,11 +1260,35 @@ export class Directory extends DurableObject<Env> {
         return json({ version: 2, exportedAt: Date.now(), deckIds });
       }
       if (rest === "/directory") {
+        // Blob bodies travel one per request (the /blobs/ route below):
+        // the directory holds every work photo, and reassembling all of
+        // them into this single response exceeded the isolate limits on
+        // the production dataset. The part carries the tables plus the
+        // blob key list; downloaders merge the bodies back into
+        // directory.blobData.
         return json({
           version: 2,
           part: "directory",
-          directory: this.migrationDirectoryDump(),
+          directory: dumpSqlTables(this.sql),
+          blobKeys: this.migrationBlobKeys(),
         });
+      }
+      const blobPart = /^\/blobs\/(.+)$/.exec(rest);
+      if (blobPart) {
+        let key = blobPart[1];
+        try {
+          key = decodeURIComponent(key);
+        } catch {
+          throw new HttpError(404, "写真が見つかりません。");
+        }
+        const slash = key.lastIndexOf("/");
+        if (slash <= 0) throw new HttpError(404, "写真が見つかりません。");
+        const data = this.migrationBlobBase64(
+          key.slice(0, slash),
+          key.slice(slash + 1),
+        );
+        if (data === null) throw new HttpError(404, "写真が見つかりません。");
+        return json({ version: 2, part: "blob", key, data });
       }
       const deckPart = /^\/decks\/([a-f0-9-]{36})$/.exec(rest);
       if (deckPart) {
