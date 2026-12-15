@@ -202,8 +202,12 @@ export function dumpSqlTables(sql: SqlStorage): {
   const defs = [
     ...sql.exec<{ name: string; sql: string }>(
       // _cf_* tables are the runtime's own metadata (their key column is
-      // not readable) and are never part of the app's data.
-      "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
+      // not readable) and are never part of the app's data. The chunk
+      // tables are storage-internal too: blob/asset bodies are attached
+      // to the dump reassembled (blobData / assetData), and carrying the
+      // chunks as rows as well would multiply the dump size and can push
+      // the export over the isolate memory limit on real datasets.
+      "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT IN ('blob_chunks', 'asset_chunks') ORDER BY name",
     ),
   ];
   for (const def of defs) schema[def.name] = def.sql;

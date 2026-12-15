@@ -120,6 +120,11 @@ test("migration: split export imports into the node app", async () => {
       const roomDump = await (
         await roomStub.fetch("https://internal/internal/migration-export")
       ).json();
+      assert.equal(
+        (roomDump as any).tables.asset_chunks,
+        undefined,
+        "room chunk rows stay out of the dump (bodies ride in assetData)",
+      );
       await writeFile(
         join(partsDir, "decks", `${deckId}.json`),
         JSON.stringify({ version: 2, part: "deck", deckId, room: roomDump }),
@@ -136,6 +141,11 @@ test("migration: split export imports into the node app", async () => {
     assert.ok(
       blobBodies.some((b) => Buffer.from(b, "base64").equals(JPEG)),
       "photo bytes exported reassembled",
+    );
+    assert.equal(
+      dirTables.blob_chunks,
+      undefined,
+      "chunk rows stay out of the dump (bodies ride in blobData)",
     );
 
     // Boot the node app once to create the schema, then stop it.
