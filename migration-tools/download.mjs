@@ -38,8 +38,34 @@ console.log(`manifest: ${manifest.deckIds.length} decks`);
 const directoryText = await fetchPart(
   "/api/stage1/operators/migration-export/directory",
 );
-writeFileSync(join(outDir, "directory.json"), directoryText);
-console.log(`directory: ${(directoryText.length / 1024).toFixed(0)} KiB`);
+const directoryPart = JSON.parse(directoryText);
+if (Array.isArray(directoryPart.blobKeys)) {
+  // Blob bodies are served one per request; merge them back into the
+  // directory part so directory.json has the shape import.mjs expects.
+  const blobData = {};
+  for (const [index, key] of directoryPart.blobKeys.entries()) {
+    const blobPart = JSON.parse(
+      await fetchPart(
+        `/api/stage1/operators/migration-export/blobs/${encodeURIComponent(key)}`,
+      ),
+    );
+    if (blobPart.key !== key || typeof blobPart.data !== "string")
+      throw new Error(`unexpected blob part for ${key}`);
+    blobData[key] = blobPart.data;
+    console.log(
+      `blob ${index + 1}/${directoryPart.blobKeys.length} ${key}: ${(blobPart.data.length / 1024).toFixed(0)} KiB`,
+    );
+  }
+  directoryPart.directory.blobData = blobData;
+  delete directoryPart.blobKeys;
+  writeFileSync(join(outDir, "directory.json"), JSON.stringify(directoryPart));
+  console.log(
+    `directory: ${(JSON.stringify(directoryPart).length / 1024).toFixed(0)} KiB (with ${Object.keys(blobData).length} blobs)`,
+  );
+} else {
+  writeFileSync(join(outDir, "directory.json"), directoryText);
+  console.log(`directory: ${(directoryText.length / 1024).toFixed(0)} KiB`);
+}
 
 for (const [index, deckId] of manifest.deckIds.entries()) {
   const text = await fetchPart(
