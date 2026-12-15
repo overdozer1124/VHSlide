@@ -16,6 +16,8 @@
 // - Directory `assets` gains `mime` (from its blob, or from the room asset
 //   for legacy per-deck copies). CF `decks.status` has no Node counterpart
 //   and is dropped (non-"ready" decks are reported).
+// - `feature_versions` counters are restored after all inserts: the
+//   target's fv_* triggers recreate rows while feature tables load.
 //
 // Usage: node import.mjs <export.json|export-dir> <target.sqlite>
 // The export is either a single version-1 JSON (directory + all rooms in
@@ -76,6 +78,64 @@ const known = new Set(
     .all()
     .map((r) => r.name),
 );
+// Tables the app creates lazily on first use (CREATE TABLE IF NOT EXISTS
+// in the shared source) may not exist yet in a fresh target that never
+// used the feature. Create them with the app's own DDL so their export
+// rows have somewhere to land. Any other missing table stays a loud
+// error: it means a schema difference nobody has reviewed.
+const LAZY_TABLES = {
+  // src/responseGallery.ts (both runtimes use this exact DDL).
+  response_gallery:
+    "CREATE TABLE IF NOT EXISTS response_gallery(deck TEXT PRIMARY KEY REFERENCES decks(id) ON DELETE CASCADE,slide TEXT NOT NULL,config TEXT NOT NULL,snapshot TEXT NOT NULL)",
+};
+for (const [table, ddl] of Object.entries(LAZY_TABLES)) {
+  if (known.has(table)) continue;
+  const inExport =
+    (dump.directory.tables[table]?.length ?? 0) > 0 ||
+    Object.values(dump.rooms).some((r) => (r.tables[table]?.length ?? 0) > 0);
+  if (!inExport) continue;
+  db.exec(ddl);
+  known.add(table);
+}
+// Same laziness, one level down: several columns exist in the source
+// only because a feature module's ALTER TABLE migration ran there
+// (webbing grouped/creator/grp, edit-slide base_kind/mode, ...). A fresh
+// target has not run them yet. Add any column the export carries but
+// the target lacks, with the type the export's own values imply — the
+// app's migrations check for the column before adding it, so a column
+// added here is simply seen as already migrated.
+function addMissingColumns(table, rows) {
+  if (!known.has(table) || rows.length === 0) return;
+  const have = new Set(
+    db.prepare(`PRAGMA table_info("${table}")`).all().map((r) => r.name),
+  );
+  const keys = new Set();
+  for (const row of rows) for (const k of Object.keys(row)) keys.add(k);
+  keys.delete("__rowid");
+  for (const key of keys) {
+    if (have.has(key)) continue;
+    let type = "TEXT";
+    let sawNumber = false;
+    let sawString = false;
+    let sawBlob = false;
+    for (const row of rows) {
+      const v = row[key];
+      if (v === null || v === undefined) continue;
+      if (typeof v === "number") sawNumber = true;
+      else if (typeof v === "string") sawString = true;
+      else if (typeof v === "object" && typeof v.$blob === "string") sawBlob = true;
+    }
+    if (sawBlob) type = "BLOB";
+    else if (sawNumber && !sawString) type = "INTEGER";
+    db.exec(`ALTER TABLE "${table}" ADD COLUMN "${key}" ${type}`);
+    console.log(`schema: added missing column ${table}.${key} ${type}`);
+  }
+}
+for (const [table, rows] of Object.entries(dump.directory.tables))
+  addMissingColumns(table, rows);
+for (const room of Object.values(dump.rooms))
+  for (const [table, rows] of Object.entries(room.tables))
+    addMissingColumns(table, rows);
 const existing = db
   .prepare("SELECT (SELECT COUNT(*) FROM users) + (SELECT COUNT(*) FROM decks) AS n")
   .get();
@@ -144,6 +204,10 @@ const HANDLED_SHARED = new Set([
   // assets: directory rows win; room rows merge in unless the id is
   // already covered by a directory row (see the room assets branch).
   "assets",
+  // feature_versions: per-(deck, feature) change counters. The target's
+  // fv_* triggers recreate rows while the feature tables are inserted,
+  // so the export's rows are restored after both loops (below).
+  "feature_versions",
 ]);
 for (const [table, rows] of Object.entries(dirTables)) {
   if (HANDLED_SHARED.has(table) || rows.length === 0) continue;
@@ -181,11 +245,13 @@ try {
     // schema_migrations: each runtime keeps its own bookkeeping; the
     // target already recorded its migrations when its schema was built.
     // backup_revisions: merged by id after both loops.
+    // feature_versions: restored after both loops (trigger side effects).
     if (
       table === "blob_chunks" ||
       table === "rates" ||
       table === "schema_migrations" ||
-      table === "backup_revisions"
+      table === "backup_revisions" ||
+      table === "feature_versions"
     )
       continue;
     if (table === "decks") {
@@ -223,13 +289,18 @@ try {
     }
     for (const row of rows) insert(table, row);
   }
-  // Blob bodies -> files.
+  // Blob bodies -> files. The blobs table is keyed by (owner, hash):
+  // the same content under several owners is several rows but one
+  // content-addressed file, so write each hash only once.
+  const writtenBlobs = new Set();
   for (const blob of dirTables.blobs ?? []) {
     const body = dump.directory.blobData?.[`${blob.owner}/${blob.hash}`];
     if (body === undefined) {
       warnings.push(`blob ${blob.hash}: no body in export (0-byte or missing chunks)`);
       continue;
     }
+    if (writtenBlobs.has(blob.hash)) continue;
+    writtenBlobs.add(blob.hash);
     writeBodyFile(`blob-${blob.hash}`, body, blob.bytes, `blob ${blob.hash}`);
   }
   // Room tables.
@@ -239,7 +310,8 @@ try {
         table === "asset_chunks" ||
         table === "meta" ||
         table === "snapshot" ||
-        table === "backup_revisions"
+        table === "backup_revisions" ||
+        table === "feature_versions"
       )
         continue;
       if (table === "assets") {
@@ -299,6 +371,28 @@ try {
     db.exec(`DELETE FROM "backup_revisions"`);
     for (const row of revisionById.values())
       insert("backup_revisions", row, { keepRowid: false });
+  }
+  // feature_versions restore: one row per (deck, feature), version = max
+  // across the directory and all rooms. The target's fv_* triggers have
+  // been creating and bumping rows while the feature tables were
+  // inserted above, so clear first and write the export's counters as
+  // the source of truth (polling clients compare against these values).
+  const versionByKey = new Map();
+  const collectVersions = (rows) => {
+    for (const row of rows ?? []) {
+      const key = `${row.deck}${row.feature}`;
+      const prev = versionByKey.get(key);
+      if (prev === undefined || Number(row.version) > Number(prev.version))
+        versionByKey.set(key, row);
+    }
+  };
+  collectVersions(dirTables.feature_versions);
+  for (const room of Object.values(dump.rooms))
+    collectVersions(room.tables.feature_versions);
+  if (versionByKey.size) {
+    db.exec(`DELETE FROM "feature_versions"`);
+    for (const row of versionByKey.values())
+      insert("feature_versions", row, { keepRowid: false });
   }
   db.exec("COMMIT");
 } catch (error) {
