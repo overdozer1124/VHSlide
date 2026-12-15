@@ -1,0 +1,53 @@
+// VHSlide migration download: fetch the split (version-2) export parts
+// from a running Cloudflare deployment into a local directory that
+// import.mjs accepts. Run it signed in as an operator: the session
+// cookie is read from the VHSLIDE_COOKIE environment variable and is
+// never written to disk.
+//
+// Usage: VHSLIDE_COOKIE='<cookie header>' node download.mjs <baseUrl> <outDir>
+import { writeFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+
+const [baseUrl, outDir] = process.argv.slice(2);
+const cookie = process.env.VHSLIDE_COOKIE;
+if (!baseUrl || !outDir || !cookie) {
+  console.error(
+    "usage: VHSLIDE_COOKIE='<cookie header>' node download.mjs <baseUrl> <outDir>",
+  );
+  process.exit(2);
+}
+const base = baseUrl.replace(/\/$/, "");
+
+async function fetchPart(path) {
+  const response = await fetch(`${base}${path}`, {
+    headers: { Cookie: cookie },
+  });
+  if (!response.ok)
+    throw new Error(`${path}: HTTP ${response.status} ${await response.text()}`);
+  return response.text();
+}
+
+mkdirSync(join(outDir, "decks"), { recursive: true });
+const manifestText = await fetchPart("/api/stage1/operators/migration-export");
+const manifest = JSON.parse(manifestText);
+if (manifest.version !== 2 || !Array.isArray(manifest.deckIds))
+  throw new Error("unexpected manifest (not a version-2 export)");
+writeFileSync(join(outDir, "manifest.json"), manifestText);
+console.log(`manifest: ${manifest.deckIds.length} decks`);
+
+const directoryText = await fetchPart(
+  "/api/stage1/operators/migration-export/directory",
+);
+writeFileSync(join(outDir, "directory.json"), directoryText);
+console.log(`directory: ${(directoryText.length / 1024).toFixed(0)} KiB`);
+
+for (const [index, deckId] of manifest.deckIds.entries()) {
+  const text = await fetchPart(
+    `/api/stage1/operators/migration-export/decks/${deckId}`,
+  );
+  writeFileSync(join(outDir, "decks", `${deckId}.json`), text);
+  console.log(
+    `deck ${index + 1}/${manifest.deckIds.length} ${deckId}: ${(text.length / 1024).toFixed(0)} KiB`,
+  );
+}
+console.log(`done: ${outDir}`);

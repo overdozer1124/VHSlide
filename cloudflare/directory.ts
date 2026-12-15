@@ -155,6 +155,8 @@ import { fromBase64 } from "../src/sharedDeck.ts";
 import {
   body,
   checked,
+  concatChunksToBase64,
+  dumpSqlTables,
   failure,
   HttpError,
   input,
@@ -451,6 +453,28 @@ export class Directory extends DurableObject<Env> {
       hash,
     );
     this.sql.exec("DELETE FROM blobs WHERE owner=? AND hash=?", owner, hash);
+  }
+  // Full directory dump for data migration, with blob bodies reassembled
+  // from blob_chunks so the importer never sees the chunking.
+  private migrationDirectoryDump() {
+    const dump = dumpSqlTables(this.sql);
+    const blobData: Record<string, string> = {};
+    for (const blob of rows<{ owner: string; hash: string }>(
+      this.sql,
+      "SELECT owner, hash FROM blobs",
+    )) {
+      const parts = rows<{ data: ArrayBuffer }>(
+        this.sql,
+        "SELECT data FROM blob_chunks WHERE owner=? AND hash=? ORDER BY part",
+        blob.owner,
+        blob.hash,
+      );
+      if (parts.length)
+        blobData[`${blob.owner}/${blob.hash}`] = concatChunksToBase64(
+          parts.map((p) => new Uint8Array(p.data)),
+        );
+    }
+    return { ...dump, blobData };
   }
   private storeBlob(
     owner: string,
@@ -829,6 +853,9 @@ export class Directory extends DurableObject<Env> {
       );
       return json({ ok: true });
     }
+    if (path === "/internal/migration-export" && method === "GET") {
+      return json(this.migrationDirectoryDump());
+    }
     if (path === "/api/config" && method === "GET")
       return json({
         clientId: this.env.GOOGLE_CLIENT_ID,
@@ -1197,6 +1224,54 @@ export class Directory extends DurableObject<Env> {
         operators: listOperators(durableOperatorSql(this.sql)),
         generation: Number(generation?.value ?? 0),
       });
+    }
+    if (
+      stage1FeaturesEnabled(this.env) &&
+      path.startsWith("/api/stage1/operators/migration-export") &&
+      method === "GET"
+    ) {
+      if (
+        !one(
+          this.sql,
+          "SELECT public_id FROM stage1_operators WHERE subject=?",
+          user.id,
+        )
+      )
+        throw new HttpError(403, "運営者として登録されていません。");
+      // The export is split into parts so no single response has to hold
+      // the whole dataset: a manifest, the directory, then one part per
+      // deck. migration-tools/download.mjs walks the parts in order.
+      const rest = path.slice("/api/stage1/operators/migration-export".length);
+      if (rest === "") {
+        const deckIds = rows<{ id: string }>(
+          this.sql,
+          "SELECT id FROM decks ORDER BY id",
+        ).map((d) => d.id);
+        return json({ version: 2, exportedAt: Date.now(), deckIds });
+      }
+      if (rest === "/directory") {
+        return json({
+          version: 2,
+          part: "directory",
+          directory: this.migrationDirectoryDump(),
+        });
+      }
+      const deckPart = /^\/decks\/([a-f0-9-]{36})$/.exec(rest);
+      if (deckPart) {
+        const deckId = deckPart[1];
+        if (!one(this.sql, "SELECT id FROM decks WHERE id=?", deckId))
+          throw new HttpError(404, "作品が見つかりません。");
+        const response = await room(this.env, deckId).fetch(
+          internal("/internal/migration-export"),
+        );
+        return json({
+          version: 2,
+          part: "deck",
+          deckId,
+          room: await (await checked(response)).json(),
+        });
+      }
+      throw new HttpError(404, "書き出しのパスが違います。");
     }
     if (
       stage1FeaturesEnabled(this.env) &&

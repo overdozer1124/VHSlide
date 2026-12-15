@@ -169,6 +169,73 @@ export function internal(path: string, data?: unknown) {
         },
   );
 }
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+/** Reassemble chunked BLOB parts (stored split across rows) as base64. */
+export function concatChunksToBase64(chunks: Uint8Array[]): string {
+  const total = chunks.reduce((n, c) => n + c.length, 0);
+  const all = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    all.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return bytesToBase64(all);
+}
+
+/**
+ * Migration export (prototype): dump every table of a DO's SQLite with
+ * rowids preserved. BLOB values are encoded as { $blob: base64 } so the
+ * whole dump stays JSON-safe. Table order and row order are stable.
+ */
+export function dumpSqlTables(sql: SqlStorage): {
+  schema: Record<string, string>;
+  tables: Record<string, Record<string, unknown>[]>;
+} {
+  const tables: Record<string, Record<string, unknown>[]> = {};
+  const schema: Record<string, string> = {};
+  const defs = [
+    ...sql.exec<{ name: string; sql: string }>(
+      // _cf_* tables are the runtime's own metadata (their key column is
+      // not readable) and are never part of the app's data.
+      "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name",
+    ),
+  ];
+  for (const def of defs) schema[def.name] = def.sql;
+  const names = defs.map((r) => r.name);
+  for (const name of names) {
+    const rows: Record<string, unknown>[] = [];
+    for (const row of sql.exec<Record<string, SqlStorageValue>>(
+      `SELECT rowid AS __rowid, * FROM "${name}" ORDER BY rowid`,
+    )) {
+      const out: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(row))
+        out[key] =
+          value instanceof ArrayBuffer
+            ? { $blob: bytesToBase64(new Uint8Array(value)) }
+            : ArrayBuffer.isView(value)
+              ? {
+                  $blob: bytesToBase64(
+                    new Uint8Array(
+                      value.buffer,
+                      value.byteOffset,
+                      value.byteLength,
+                    ),
+                  ),
+                }
+              : value;
+      rows.push(out);
+    }
+    tables[name] = rows;
+  }
+  return { schema, tables };
+}
+
 export async function checked(response: Response) {
   if (!response.ok) {
     const data = (await response.json().catch(() => ({}))) as {

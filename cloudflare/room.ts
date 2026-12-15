@@ -46,7 +46,9 @@ import {
   body,
   HttpError,
   checked,
+  concatChunksToBase64,
   directory,
+  dumpSqlTables,
   failure,
   input,
   insist,
@@ -614,6 +616,24 @@ export class SlideRoom extends DurableObject<Env> {
       return json({ state: toBase64(Y.encodeStateAsUpdate(this.doc())) });
     if (path === "/deck-json" && request.method === "GET")
       return json(readSharedDeck(this.doc()));
+    if (path === "/internal/migration-export" && request.method === "GET") {
+      const dump = dumpSqlTables(this.sql);
+      // Asset bodies live in asset_chunks on this side; the export carries
+      // them reassembled so the importer never sees the chunking.
+      const assetData: Record<string, string> = {};
+      for (const asset of rows<{ id: string }>(this.sql, "SELECT id FROM assets")) {
+        const parts = rows<{ data: ArrayBuffer }>(
+          this.sql,
+          "SELECT data FROM asset_chunks WHERE asset=? ORDER BY part",
+          asset.id,
+        );
+        if (parts.length)
+          assetData[asset.id] = concatChunksToBase64(
+            parts.map((p) => new Uint8Array(p.data)),
+          );
+      }
+      return json({ ...dump, assetData });
+    }
     // The chart the host is currently showing the class (stage 4c):
     // the directory builds the sanitized student payload from this,
     // so the share never leaves the server side anywhere else.
