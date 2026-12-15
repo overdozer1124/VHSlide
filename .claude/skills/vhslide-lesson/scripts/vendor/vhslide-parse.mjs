@@ -1,4 +1,4 @@
-// Bundled from VHSlide 0.204.2 (85fe7ad): parseDeck and worksheet adoption.
+// Bundled from VHSlide 0.205.0 (91d8c48): parseDeck and worksheet adoption.
 // Regenerate with: node scripts/update-vendor.mjs <vhslide checkout>
 // src/featureVersions.ts
 var featureVersionSchema = `
