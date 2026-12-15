@@ -618,21 +618,40 @@ export class SlideRoom extends DurableObject<Env> {
       return json(readSharedDeck(this.doc()));
     if (path === "/internal/migration-export" && request.method === "GET") {
       const dump = dumpSqlTables(this.sql);
-      // Asset bodies live in asset_chunks on this side; the export carries
-      // them reassembled so the importer never sees the chunking.
-      const assetData: Record<string, string> = {};
-      for (const asset of rows<{ id: string }>(this.sql, "SELECT id FROM assets")) {
-        const parts = rows<{ data: ArrayBuffer }>(
-          this.sql,
-          "SELECT data FROM asset_chunks WHERE asset=? ORDER BY part",
-          asset.id,
-        );
-        if (parts.length)
-          assetData[asset.id] = concatChunksToBase64(
-            parts.map((p) => new Uint8Array(p.data)),
-          );
+      // Asset bodies that live in this room (asset_chunks) travel one per
+      // request (the /assets/ route below): reassembling all of them into
+      // this single response exceeded the isolate limits on decks with
+      // many photos. Most deck assets are shared blobs whose bytes live
+      // in the directory (the room holds only the binding, no chunks);
+      // those are not listed here — their bodies ride in the directory
+      // part's blobData and the importer resolves them through the
+      // directory assets table. Downloaders merge the listed bodies back
+      // into assetData for the importer.
+      const assetIds = rows<{ id: string }>(
+        this.sql,
+        "SELECT id FROM assets WHERE EXISTS (SELECT 1 FROM asset_chunks WHERE asset = assets.id) ORDER BY id",
+      ).map((asset) => asset.id);
+      return json({ ...dump, assetIds });
+    }
+    const assetPart = /^\/internal\/migration-export\/assets\/(.+)$/.exec(path);
+    if (assetPart && request.method === "GET") {
+      let assetId = assetPart[1];
+      try {
+        assetId = decodeURIComponent(assetId);
+      } catch {
+        return json({ error: "アセットが見つかりません。" }, 404);
       }
-      return json({ ...dump, assetData });
+      const parts = rows<{ data: ArrayBuffer }>(
+        this.sql,
+        "SELECT data FROM asset_chunks WHERE asset=? ORDER BY part",
+        assetId,
+      );
+      if (!parts.length)
+        return json({ error: "アセットが見つかりません。" }, 404);
+      return json({
+        assetId,
+        data: concatChunksToBase64(parts.map((p) => new Uint8Array(p.data))),
+      });
     }
     // The chart the host is currently showing the class (stage 4c):
     // the directory builds the sanitized student payload from this,
