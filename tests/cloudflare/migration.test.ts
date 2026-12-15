@@ -117,14 +117,28 @@ test("migration: split export imports into the node app", async () => {
     );
     for (const deckId of [deckIdA, deckIdB]) {
       const roomStub = roomsNs.get(roomsNs.idFromName(deckId));
-      const roomDump = await (
+      const roomDump = (await (
         await roomStub.fetch("https://internal/internal/migration-export")
-      ).json();
+      ).json()) as any;
       assert.equal(
-        (roomDump as any).tables.asset_chunks,
+        roomDump.tables.asset_chunks,
         undefined,
-        "room chunk rows stay out of the dump (bodies ride in assetData)",
+        "room chunk rows stay out of the dump (bodies are fetched per asset)",
       );
+      // Mirror download.mjs: fetch each asset body and merge it back into
+      // the room dump as assetData for the importer.
+      const assetData: Record<string, string> = {};
+      for (const assetId of roomDump.assetIds ?? []) {
+        const assetPart = (await (
+          await roomStub.fetch(
+            `https://internal/internal/migration-export/assets/${encodeURIComponent(assetId)}`,
+          )
+        ).json()) as any;
+        assert.equal(assetPart.assetId, assetId);
+        assetData[assetId] = assetPart.data;
+      }
+      roomDump.assetData = assetData;
+      delete roomDump.assetIds;
       await writeFile(
         join(partsDir, "decks", `${deckId}.json`),
         JSON.stringify({ version: 2, part: "deck", deckId, room: roomDump }),

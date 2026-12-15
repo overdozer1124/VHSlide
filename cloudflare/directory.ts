@@ -1298,11 +1298,47 @@ export class Directory extends DurableObject<Env> {
         const response = await room(this.env, deckId).fetch(
           internal("/internal/migration-export"),
         );
+        // Wrap the room dump without parsing it: a large deck's dump
+        // parsed and re-serialized here doubled this isolate's memory
+        // and could push the export over the limit.
+        const roomText = await (await checked(response)).text();
+        return new Response(
+          `{"version":2,"part":"deck","deckId":"${deckId}","room":${roomText}}`,
+          {
+            headers: {
+              "Content-Type": "application/json",
+              "Cache-Control": "no-store",
+            },
+          },
+        );
+      }
+      const deckAssetPart = /^\/decks\/([a-f0-9-]{36})\/assets\/(.+)$/.exec(rest);
+      if (deckAssetPart) {
+        const deckId = deckAssetPart[1];
+        if (!one(this.sql, "SELECT id FROM decks WHERE id=?", deckId))
+          throw new HttpError(404, "作品が見つかりません。");
+        let assetId = deckAssetPart[2];
+        try {
+          assetId = decodeURIComponent(assetId);
+        } catch {
+          throw new HttpError(404, "写真が見つかりません。");
+        }
+        const response = await room(this.env, deckId).fetch(
+          internal(
+            `/internal/migration-export/assets/${encodeURIComponent(assetId)}`,
+          ),
+        );
+        const body = (await (await checked(response)).json()) as {
+          data?: unknown;
+        };
+        if (typeof body.data !== "string")
+          throw new HttpError(404, "写真が見つかりません。");
         return json({
           version: 2,
-          part: "deck",
+          part: "deckAsset",
           deckId,
-          room: await (await checked(response)).json(),
+          assetId,
+          data: body.data,
         });
       }
       throw new HttpError(404, "書き出しのパスが違います。");

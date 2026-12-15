@@ -8,6 +8,16 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "0.206.3",
+    date: "2026-12-15",
+    title: "運営者向けのデータ書き出しを直しました",
+    changes: [
+      "運営者向けのデータ書き出しで、写真の多い作品の書き出しが失敗する問題を直しました。作品内の写真も1枚ずつ分けて書き出す形に変え、欠けないよう取り込み側で元に戻します",
+      "利用者の画面や操作に変化はありません",
+    ],
+    retrospective: false,
+  },
+  {
     version: "0.206.2",
     date: "2026-12-15",
     title: "運営者向けのデータ書き出しを直しました",
