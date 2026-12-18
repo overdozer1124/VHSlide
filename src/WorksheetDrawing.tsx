@@ -23,6 +23,8 @@ import {
   type DrawingObject,
   type DrawingScene,
 } from "./drawingScene";
+import { studentText } from "./studentText";
+import { useStudentText } from "./StudentTextContext";
 
 const MAX_DATA = 120000;
 const W = 960,
@@ -57,7 +59,7 @@ function encode(canvas: HTMLCanvasElement): string {
       .drawImage(current, 0, 0, smaller.width, smaller.height);
     current = smaller;
   }
-  throw new Error("画像を保存できる大きさに縮小できませんでした。");
+  throw new Error(studentText("normal", "draw.shrinkFailed"));
 }
 
 /** Encode a canvas as one object's image, small enough to store. */
@@ -184,6 +186,15 @@ export function WorksheetDrawing({
   // on the canvas, next to images and hand drawing.
   allowText?: boolean;
 }) {
+  const t = useStudentText();
+  // The size error is raised outside React (in normal wording); show it in
+  // the current mode's wording.
+  const errorText = (e: unknown) => {
+    const message = (e as Error).message;
+    return message === studentText("normal", "draw.shrinkFailed")
+      ? t("draw.shrinkFailed")
+      : message;
+  };
   const ratio =
     aspect && Number.isFinite(aspect) && aspect > 0
       ? Math.min(4, Math.max(0.2, aspect))
@@ -357,7 +368,7 @@ export function WorksheetDrawing({
       setError("");
       onChange(json);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e));
     }
   }
 
@@ -475,7 +486,7 @@ export function WorksheetDrawing({
       !/^image\/(png|jpeg|webp|gif)$/.test(file.type) ||
       file.size > 10_000_000
     ) {
-      setError("PNG・JPEG・WebP・GIFの10MB以下の画像を選んでください。");
+      setError(t("draw.fileType"));
       setNotice("");
       return;
     }
@@ -484,10 +495,10 @@ export function WorksheetDrawing({
         DRAWING_OBJECT_MAX_COUNT ||
       sceneRef.current.objects.length >= DRAWING_OBJECT_TOTAL_MAX
     ) {
-      setError(`画像は${DRAWING_OBJECT_MAX_COUNT}枚までです。`);
+      setError(t("draw.imageLimit", { max: DRAWING_OBJECT_MAX_COUNT }));
       return;
     }
-    setNotice(`「${file.name}」を読み込み中…`);
+    setNotice(t("draw.loadingFile", { name: file.name }));
     loadingFile.current = true;
     const url = URL.createObjectURL(file);
     const image = new Image();
@@ -522,14 +533,14 @@ export function WorksheetDrawing({
         setError("");
         void emit(next);
       } catch (e) {
-        setError((e as Error).message);
+        setError(errorText(e));
       }
     };
     image.onerror = () => {
       URL.revokeObjectURL(url);
       loadingFile.current = false;
       setNotice("");
-      setError("画像を読み込めませんでした。");
+      setError(t("draw.loadFailed"));
     };
     image.src = url;
   }
@@ -670,9 +681,7 @@ export function WorksheetDrawing({
   // --- Text objects (free fields) -----------------------------------------
   function addText() {
     if (sceneRef.current.objects.length >= DRAWING_OBJECT_TOTAL_MAX) {
-      setError(
-        `画像と文字は合わせて${DRAWING_OBJECT_TOTAL_MAX}個までです。`,
-      );
+      setError(t("draw.objectLimit", { max: DRAWING_OBJECT_TOTAL_MAX }));
       return;
     }
     pushHistory();
@@ -957,7 +966,7 @@ export function WorksheetDrawing({
       />
     ) : (
       <div className="worksheet-drawing-placeholder">
-        {allowText ? "手描き・文字の回答欄" : "画像・手描きの回答欄"}
+        {allowText ? t("draw.placeholderFree") : t("draw.placeholderImage")}
       </div>
     );
   if (!active)
@@ -982,8 +991,8 @@ export function WorksheetDrawing({
               {placeholder?.trim()
                 ? placeholder
                 : allowText
-                  ? "クリックして手描き・文字・画像で入力"
-                  : "クリックして画像を貼り付け・手描き"}
+                  ? t("draw.clickFree")
+                  : t("draw.clickImage")}
             </span>
           )}
         </button>
@@ -1049,17 +1058,17 @@ export function WorksheetDrawing({
         {cropping ? (
           <>
             <span className="worksheet-drawing-crop-note">
-              枠をドラッグして切り抜く範囲を選んでください
+              {t("draw.cropHint")}
             </span>
             <button type="button" onClick={() => setCropping(false)}>
-              切り抜きをやめる
+              {t("draw.cropCancel")}
             </button>
             <button
               type="button"
               className="worksheet-drawing-done"
               onClick={applyCrop}
             >
-              切り抜く
+              {t("draw.cropDo")}
             </button>
           </>
         ) : (
@@ -1070,14 +1079,14 @@ export function WorksheetDrawing({
               aria-expanded={toolsOpen}
               onClick={() => setToolsOpen((open) => !open)}
             >
-              ツール：
+              {t("draw.tool")}
               {mode === "select"
                 ? allowText
-                  ? "動かす"
-                  : "画像を動かす"
+                  ? t("draw.move")
+                  : t("draw.moveImage")
                 : mode === "pen"
-                  ? "ペン"
-                  : "消しゴム"}
+                  ? t("draw.pen")
+                  : t("draw.eraser")}
               {toolsOpen ? " ▲" : " ▼"}
             </button>
             <button
@@ -1085,7 +1094,7 @@ export function WorksheetDrawing({
               className="worksheet-drawing-done"
               onClick={() => setActive(false)}
             >
-              完了
+              {t("draw.done")}
             </button>
           </>
         )}
@@ -1104,7 +1113,7 @@ export function WorksheetDrawing({
                 setToolsOpen(false);
               }}
             >
-              {allowText ? "動かす" : "画像を動かす"}
+              {allowText ? t("draw.move") : t("draw.moveImage")}
             </button>
             {allowText && (
               <button
@@ -1112,7 +1121,7 @@ export function WorksheetDrawing({
                 disabled={!ready}
                 onClick={addText}
               >
-                文字を追加
+                {t("draw.addText")}
               </button>
             )}
             <button
@@ -1123,7 +1132,7 @@ export function WorksheetDrawing({
                 setToolsOpen(false);
               }}
             >
-              ペン
+              {t("draw.pen")}
             </button>
             <button
               type="button"
@@ -1133,7 +1142,7 @@ export function WorksheetDrawing({
                 setToolsOpen(false);
               }}
             >
-              消しゴム
+              {t("draw.eraser")}
             </button>
             <label
               className="worksheet-drawing-upload"
@@ -1156,7 +1165,7 @@ export function WorksheetDrawing({
                 guardUntil.current = Date.now() + 5000;
               }}
             >
-              画像を追加
+              {t("draw.addImage")}
             </label>
             <button
               type="button"
@@ -1166,7 +1175,7 @@ export function WorksheetDrawing({
                 setToolsOpen(false);
               }}
             >
-              戻す
+              {t("draw.undo")}
             </button>
             {selected && (
               <>
@@ -1176,7 +1185,7 @@ export function WorksheetDrawing({
                       type="button"
                       onClick={() => startTextEdit(selected)}
                     >
-                      文字を編集
+                      {t("draw.editText")}
                     </button>
                     <button
                       type="button"
@@ -1185,7 +1194,7 @@ export function WorksheetDrawing({
                         setToolsOpen(false);
                       }}
                     >
-                      文字を大きく
+                      {t("draw.textBigger")}
                     </button>
                     <button
                       type="button"
@@ -1194,7 +1203,7 @@ export function WorksheetDrawing({
                         setToolsOpen(false);
                       }}
                     >
-                      文字を小さく
+                      {t("draw.textSmaller")}
                     </button>
                   </>
                 )}
@@ -1206,8 +1215,8 @@ export function WorksheetDrawing({
                   }}
                 >
                   {isTextObject(selected)
-                    ? "選んだ文字を削除"
-                    : "選んだ画像を削除"}
+                    ? t("draw.deleteText")
+                    : t("draw.deleteImage")}
                 </button>
                 <button
                   type="button"
@@ -1216,7 +1225,7 @@ export function WorksheetDrawing({
                     setToolsOpen(false);
                   }}
                 >
-                  前面へ
+                  {t("draw.front")}
                 </button>
                 <button
                   type="button"
@@ -1225,7 +1234,7 @@ export function WorksheetDrawing({
                     setToolsOpen(false);
                   }}
                 >
-                  背面へ
+                  {t("draw.back")}
                 </button>
               </>
             )}
@@ -1237,7 +1246,7 @@ export function WorksheetDrawing({
                 setToolsOpen(false);
               }}
             >
-              消去
+              {t("draw.clear")}
             </button>
             <button
               type="button"
@@ -1248,7 +1257,7 @@ export function WorksheetDrawing({
                 setToolsOpen(false);
               }}
             >
-              切り抜き
+              {t("draw.crop")}
             </button>
         </div>
       )}

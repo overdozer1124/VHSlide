@@ -9,6 +9,7 @@ import {
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { useWorksheets } from "./WorksheetContext";
+import { useStudentText } from "./StudentTextContext";
 type Kind = "survey" | "worksheet" | "gallery" | "fields" | "apps" | "thinking" | "prevanswer" | "editslide" | "create" | "results";
 type Group = "create" | "view" | "share" | "work" | "gallery";
 const Context = createContext({
@@ -145,6 +146,7 @@ export function ActivitiesPanel({
   const modal = useRef<HTMLElement>(null);
   const id = useId();
   const student = ctx.enabled && !ctx.host;
+  const t = useStudentText();
   const groups = student ? STUDENT_GROUPS : HOST_GROUPS;
   const primary = student ? STUDENT_PRIMARY : HOST_PRIMARY;
   const [group, setGroup] = useState<Group>(() => primary[active]);
@@ -168,9 +170,9 @@ export function ActivitiesPanel({
       select("worksheet");
   }, [open, student, active, ctx.sheets.length, hasSurveys, select]);
   const labels: Record<Kind, string> = {
-    survey: "アンケート",
-    worksheet: "ワークシート",
-    gallery: ctx.host ? "回答スライド" : "みんなの回答",
+    survey: student ? t("forms.survey") : "アンケート",
+    worksheet: student ? t("forms.worksheet") : "ワークシート",
+    gallery: ctx.host ? "回答スライド" : t("forms.groupGallery"),
     fields: "回答欄の追加",
     apps: "アプリ",
     thinking: "思考ツール",
@@ -182,7 +184,7 @@ export function ActivitiesPanel({
   const title = labels[active];
   const guide = ctx.host
     ? "作って置く・集まった回答を見る・生徒に出す、の3つの入口です。"
-    : "今のスライドで取り組むものと、みんなの回答を見る入口です。";
+    : t("forms.studentGuide");
   useEffect(() => {
     if (open) modal.current?.focus();
   }, [open ]);
@@ -274,7 +276,9 @@ export function ActivitiesPanel({
             {guide}
           </span>
           <header>
-            <h2 title={guide}>ユーザーフォーム</h2>
+            <h2 title={guide}>
+              {student ? t("forms.title") : "ユーザーフォーム"}
+            </h2>
             <div
             className="activity-tabs"
             role="tablist"
@@ -297,7 +301,9 @@ export function ActivitiesPanel({
                 disabled={busy}
                 onClick={() => pickGroup(g.id)}
               >
-                {g.label}
+                {student
+                  ? t(g.id === "work" ? "forms.groupWork" : "forms.groupGallery")
+                  : g.label}
               </button>
             ))}
             </div>
@@ -348,7 +354,7 @@ export function ActivitiesPanel({
                   {kind === "fields" ? "回答欄を追加" : labels[kind]}
                   {kind === "survey" && student && (
                     <small className="activity-tab-note">
-                      集計では名前は出ません
+                      {t("forms.surveyNote")}
                     </small>
                   )}
                 </button>
@@ -364,7 +370,7 @@ export function ActivitiesPanel({
           >
             {student && (
               <p className="activity-guest-purpose">
-                先生のアンケートに答える場所です。集計では名前は出ません。
+                {t("forms.surveyPurpose")}
               </p>
             )}
             {survey}
@@ -378,7 +384,7 @@ export function ActivitiesPanel({
           >
             {student && (
               <p className="activity-guest-purpose">
-                先生のワークシートに答える場所です。自分の回答の確認もできます。
+                {t("forms.worksheetPurpose")}
               </p>
             )}
             {worksheet}
@@ -401,7 +407,7 @@ export function ActivitiesPanel({
           >
             {student && (
               <p className="activity-guest-purpose">
-                先生が共有した、みんなの回答スライドを見る場所です。
+                {t("forms.galleryPurpose")}
               </p>
             )}
             {gallery}

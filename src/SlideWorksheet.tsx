@@ -14,6 +14,7 @@ import type {
   WorksheetView,
 } from "./worksheets";
 import { useWorksheets } from "./WorksheetContext";
+import { useStudentText } from "./StudentTextContext";
 import { useAnswers } from "./AnswerStore";
 import { worksheetReasonKey } from "./worksheets";
 import { WorksheetSummary } from "./WorksheetSummary";
@@ -60,6 +61,7 @@ function WorksheetOrder({
   preview?: boolean;
   onChange: (value: number[]) => void;
 }) {
+  const t = useStudentText();
   const chosen = (Array.isArray(value) ? value : []).filter(
     (n): n is number =>
       typeof n === "number" &&
@@ -74,7 +76,7 @@ function WorksheetOrder({
   const optionLabel = (n: number) =>
     n >= 0 && n < field.options.length
       ? field.options[n]
-      : "（削除された選択肢）";
+      : t("ws.deletedOption");
   const poolOrder = useMemo(
     () =>
       field.orderAsListed
@@ -96,7 +98,9 @@ function WorksheetOrder({
     return (
       <div className="worksheet-order">
         {rawChosen.length === 0 ? (
-          <span className="worksheet-order-unanswered">（未回答）</span>
+          <span className="worksheet-order-unanswered">
+            {t("ws.unanswered")}
+          </span>
         ) : (
           rawChosen.map((n, i) => (
             <span key={i} className="worksheet-order-chip static">
@@ -114,7 +118,7 @@ function WorksheetOrder({
       <div className="worksheet-order-sequence">
         {chosen.length === 0 && (
           <span className="worksheet-order-hint">
-            下の項目を、順番に選んでください
+            {t("ws.orderHint")}
           </span>
         )}
         {chosen.map((n, i) => (
@@ -122,7 +126,7 @@ function WorksheetOrder({
             type="button"
             key={n}
             className="worksheet-order-chip chosen"
-            title="タップで取り消し"
+            title={t("ws.orderUndo")}
             onClick={() => onChange(chosen.filter((x) => x !== n))}
           >
             <b>{i + 1}</b>
@@ -177,6 +181,7 @@ export function WorksheetInputs({
     immediate: boolean,
   ) => void;
 }) {
+  const t = useStudentText();
   const prefix = useId();
   const change = (
     id: string,
@@ -449,7 +454,7 @@ export function WorksheetInputs({
                                 className="answer-clear-choice"
                                 onClick={() => change(f.id, [], true)}
                               >
-                                選択を取り消す
+                                {t("answer.clearChoice")}
                               </button>
                             )}
                           </>
@@ -457,7 +462,7 @@ export function WorksheetInputs({
                         {f.reason && (
                           <div className="worksheet-reason">
                             <label htmlFor={`${prefix}-${f.id}-reason`}>
-                              理由・考え
+                              {t("ws.reason")}
                             </label>
                             {preview || disabled ? (
                               <div className="worksheet-preview-text">
@@ -469,7 +474,7 @@ export function WorksheetInputs({
                               <textarea
                                 id={`${prefix}-${f.id}-reason`}
                                 maxLength={2000}
-                                placeholder="選んだ理由や考えを入力"
+                                placeholder={t("ws.reasonPlaceholder")}
                                 value={String(
                                   values[worksheetReasonKey(f.id)] ?? "",
                                 )}
@@ -491,7 +496,7 @@ export function WorksheetInputs({
               </div>
               {!hideScore && checks.length > 0 && (
                 <p className="worksheet-score">
-                  チェックした数：
+                  {t("ws.checkedCount")}
                   {preview
                     ? "—"
                     : checks.filter((f) => values[f.id] === true).length}{" "}
@@ -518,6 +523,7 @@ export function WorksheetAnswer({
   onEdit?: (definition: WorksheetDefinition) => void;
   modal?: boolean;
 }) {
+  const t = useStudentText();
   const ctx = useWorksheets();
   const answers = useAnswers();
   const values = {
@@ -590,24 +596,24 @@ export function WorksheetAnswer({
           role={status.error ? "alert" : "status"}
         >
           {status.error ? (
-            `未保存：${status.error}`
+            t("save.unsaved", { error: status.error })
           ) : (
             <>
               {!status.saving && !status.dirty && sheet.own && (
                 <span aria-hidden="true">✓ </span>
               )}
               {status.saving
-                ? "保存中…"
+                ? t("save.saving")
                 : status.dirty
-                  ? "入力を自動保存します…"
+                  ? t("answer.autosavePending")
                   : sheet.own
-                    ? "入力は保存済みです。"
-                    : "入力すると自動保存します。"}
+                    ? t("ws.saved")
+                    : t("answer.autosaveHint")}
               {sheet.status === "open"
-                ? " 受付が終わるまでは直せます。"
+                ? t("answer.openNote")
                 : sheet.status === "draft"
-                  ? " 先生が受付を始めると入力できます。"
-                  : " 受付は終了しました。"}
+                  ? t("answer.draftNote")
+                  : t("answer.closedNote")}
             </>
           )}
         </p>
@@ -628,6 +634,7 @@ export function SlideWorksheet({
   draft?: FormDraft;
   onDraftChange?: (draft: FormDraft) => void;
 }) {
+  const t = useStudentText();
   const ctx = useWorksheets();
   const binding = element.worksheet!;
   const live =
@@ -724,11 +731,11 @@ export function SlideWorksheet({
           />
           <p>
             {interactive
-              ? "この開き方では入力できません。クラウドの共有作品から開くと、受付中に入力できます。"
+              ? t("ws.cannotInput")
               : ownSheet?.own &&
                   Object.keys(ownSheet.own.values).length > 0
-                ? "プレビュー · 自分の入力内容を表示しています。"
-                : "プレビュー · 個人の入力内容は含みません。"}
+                ? t("ws.previewOwn")
+                : t("ws.previewEmpty")}
           </p>
         </>
       )}

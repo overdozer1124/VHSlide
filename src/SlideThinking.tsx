@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ActivityStatusChip } from "./ActivityStatusChip";
+import { useStudentText } from "./StudentTextContext";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { Element } from "./model";
 import { useThinking } from "./ThinkingContext";
@@ -41,6 +42,7 @@ export function SlideThinking(props: {
   interactive?: boolean;
   onMoveStart?: (event: ReactPointerEvent) => void;
 }) {
+  const t = useStudentText();
   const ctx = useThinking();
   const binding = props.element.thinking!;
   const tool =
@@ -78,7 +80,9 @@ export function SlideThinking(props: {
     >
       <header className="webbing-header">
         <span className="webbing-title">
-          思考ツール · {tool?.definition.title ?? binding.title}
+          {t("thinking.heading", {
+            title: tool?.definition.title ?? binding.title,
+          })}
         </span>
         {tool && (
           <span className="webbing-status">
@@ -89,13 +93,13 @@ export function SlideThinking(props: {
       {props.interactive && tool && tool.status !== "open" && (
         <p className="thinking-status-hint" role="status">
           {tool.status === "closed"
-            ? "書き込みの受付は終了しました"
-            : "先生が受付を始めると書き込めます"}
+            ? t("thinking.closed")
+            : t("thinking.notStarted")}
         </p>
       )}
       {props.interactive && tool && !ctx.host && (
         <p className="thinking-own-note">
-          ここには自分の分だけが出ます。みんなの分は先生が共有したときに見られます
+          {t("thinking.ownNote")}
         </p>
       )}
       {tool ? (
@@ -115,17 +119,17 @@ export function SlideThinking(props: {
           <WebbingToolSurface tool={tool} interactive={!!props.interactive} />
         ) : (
           <div className="webbing-unavailable">
-            <p>このツールは、新しい版のVHSlideで開いてください。</p>
+            <p>{t("thinking.newerVersion")}</p>
           </div>
         )
       ) : (
         <div className="webbing-unavailable">
           <p>
             {!props.interactive
-              ? "共有作品の編集・発表画面で書き込めます。"
+              ? t("thinking.openShared")
               : binding.deckId !== ctx.deckId
-                ? "書き込みは元のクラウド作品で受け付けます。"
-                : "未公開・削除済み、または接続を確認中です。"}
+                ? t("thinking.otherWork")
+                : t("common.unavailable")}
           </p>
         </div>
       )}
@@ -140,6 +144,7 @@ function ThinkingSurface({
   tool: ThinkingView;
   interactive: boolean;
 }) {
+  const t = useStudentText();
   const ctx = useThinking();
   const groupsCtx = useGroups();
   const def = tool.definition;
@@ -264,7 +269,7 @@ function ThinkingSurface({
   if (tool.unit === "group" && !tool.myGroupId && !ctx.host) {
     return (
       <div className="thinking-join">
-        <p>この思考ツールは班ごとに書き込みます。班に入ってください。</p>
+        <p>{t("thinking.joinGroup")}</p>
         <div className="thinking-join-buttons">
           {groupsCtx.groups.map((g) => (
             <button
@@ -272,7 +277,7 @@ function ThinkingSurface({
               type="button"
               onClick={() => void groupsCtx.command("join", { groupId: g.id })}
             >
-              {g.name}に入る
+              {t("thinking.joinGroupButton", { name: g.name })}
             </button>
           ))}
         </div>
@@ -343,7 +348,9 @@ function ThinkingSurface({
             </button>
           ))}
           {def.sceneMode === "teacher" && !ctx.host && (
-            <span className="thinking-scene-note">先生が場面を切り替えます</span>
+            <span className="thinking-scene-note">
+              {t("thinking.teacherScenes")}
+            </span>
           )}
         </div>
       )}
@@ -407,7 +414,9 @@ function ThinkingSurface({
         />
       )}
       {lockedByOther && (
-        <p className="thinking-lock-note">{lock.name}さんが編集中です</p>
+        <p className="thinking-lock-note">
+          {t("thinking.lockedBy", { name: lock.name })}
+        </p>
       )}
       {notice && <p className="thinking-lock-note">{notice}</p>}
       {def.reason && (
@@ -416,14 +425,14 @@ function ThinkingSurface({
           onPointerDown={(e) => e.stopPropagation()}
         >
           <label>
-            理由
+            {t("thinking.reason")}
             <textarea
               aria-label="理由"
               value={shownReason}
               disabled={!interactive || tool.status !== "open"}
               maxLength={200}
               rows={2}
-              placeholder="そう考えた理由を書こう"
+              placeholder={t("thinking.reasonPlaceholder")}
               onChange={(e) => setReason(e.target.value)}
               onBlur={() => {
                 if (shownValue && reason !== undefined)
@@ -439,7 +448,7 @@ function ThinkingSurface({
           onPointerDown={(e) => e.stopPropagation()}
         >
           <button type="button" onClick={() => void clearPoint()}>
-            この場面の点を消す
+            {t("thinking.clearScenePoint")}
           </button>
         </div>
       )}
@@ -464,6 +473,7 @@ function CurveSurface({
   tool: ThinkingView;
   interactive: boolean;
 }) {
+  const t = useStudentText();
   const ctx = useThinking();
   const groupsCtx = useGroups();
   const def = tool.definition;
@@ -608,7 +618,7 @@ function CurveSurface({
   if (tool.unit === "group" && !tool.myGroupId && !ctx.host) {
     return (
       <div className="thinking-join">
-        <p>この思考ツールは班ごとに書き込みます。班に入ってください。</p>
+        <p>{t("thinking.joinGroup")}</p>
         <div className="thinking-join-buttons">
           {groupsCtx.groups.map((g) => (
             <button
@@ -616,7 +626,7 @@ function CurveSurface({
               type="button"
               onClick={() => void groupsCtx.command("join", { groupId: g.id })}
             >
-              {g.name}に入る
+              {t("thinking.joinGroupButton", { name: g.name })}
             </button>
           ))}
         </div>
@@ -883,7 +893,7 @@ function CurveSurface({
             })}
             {!myPoints.length && canEdit && (
               <span className="thinking-hint">
-                場面の列をタップして、気持ちの点を置こう
+                {t("thinking.curveHint")}
               </span>
             )}
           </div>
@@ -896,7 +906,7 @@ function CurveSurface({
       </div>
       {selectedLockedByOther && (
         <p className="thinking-lock-note">
-          {selectedLock?.name}さんが編集中です
+          {t("thinking.lockedBy", { name: selectedLock?.name ?? "" })}
         </p>
       )}
       {notice && <p className="thinking-lock-note">{notice}</p>}
@@ -914,7 +924,9 @@ function CurveSurface({
               const lineLabel = def.lines.find(
                 (l) => l.id === parts?.lineId,
               )?.label;
-              return `${sceneLabel ?? ""}${lineLabel ? `・${lineLabel}` : ""}の一言`;
+              return t("thinking.oneWord", {
+                label: `${sceneLabel ?? ""}${lineLabel ? `・${lineLabel}` : ""}`,
+              });
             })()}
             <textarea
               aria-label="一言"
@@ -922,7 +934,7 @@ function CurveSurface({
               disabled={!canEdit}
               maxLength={200}
               rows={2}
-              placeholder="この場面の気持ちを一言で書こう"
+              placeholder={t("thinking.oneWordPlaceholder")}
               onChange={(e) => setReasonDraft(e.target.value)}
               onBlur={() => {
                 const v = drafts[selected] ?? selectedPoint?.value.v;
@@ -937,7 +949,7 @@ function CurveSurface({
                 type="button"
                 onClick={() => void clearPoint(selected)}
               >
-                この点を消す
+                {t("thinking.clearPoint")}
               </button>
             </div>
           )}
@@ -973,6 +985,7 @@ function AxisSurface({
   onKeyCommit: (v: ThinkingPointValue) => void;
   onDragStart: () => void;
 }) {
+  const t = useStudentText();
   const def = tool.definition;
   const two = tool.template === "axis2";
   const vertical = !two && def.vertical;
@@ -1149,7 +1162,7 @@ function AxisSurface({
           )}
           {!value && canEdit && (
             <span className="thinking-hint">
-              {two ? "タップして点を置こう" : "タップして気持ちを置こう"}
+              {two ? t("thinking.tapPoint") : t("thinking.tapFeeling")}
             </span>
           )}
         </div>
@@ -1184,6 +1197,7 @@ function RatioSurface({
   onDragStart: () => void;
   onCommit: (v: ThinkingPointValue) => void;
 }) {
+  const t = useStudentText();
   const def = tool.definition;
   const ref = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
@@ -1254,7 +1268,7 @@ function RatioSurface({
         />
         {ghosts.length > 0 && (
           <p className="thinking-ratio-ghosts">
-            前の場面：
+            {t("thinking.prevScene")}
             {ghosts.map((g) => (
               <span key={g.scene}>
                 {def.scenes.find((s) => s.id === g.scene)?.label ?? ""}{" "}
@@ -1264,7 +1278,7 @@ function RatioSurface({
           </p>
         )}
         {!value && canEdit && (
-          <p className="thinking-hint">円をタップするか、スライダーで割合を決めよう</p>
+          <p className="thinking-hint">{t("thinking.ratioHint")}</p>
         )}
       </div>
     </div>
@@ -1287,6 +1301,7 @@ function StepsSurface({
   tool: ThinkingView;
   interactive: boolean;
 }) {
+  const t = useStudentText();
   const ctx = useThinking();
   const groupsCtx = useGroups();
   const def = tool.definition;
@@ -1316,7 +1331,7 @@ function StepsSurface({
   if (tool.unit === "group" && !tool.myGroupId && !ctx.host) {
     return (
       <div className="thinking-join">
-        <p>この思考ツールは班ごとに書き込みます。班に入ってください。</p>
+        <p>{t("thinking.joinGroup")}</p>
         <div className="thinking-join-buttons">
           {groupsCtx.groups.map((g) => (
             <button
@@ -1324,7 +1339,7 @@ function StepsSurface({
               type="button"
               onClick={() => void groupsCtx.command("join", { groupId: g.id })}
             >
-              {g.name}に入る
+              {t("thinking.joinGroupButton", { name: g.name })}
             </button>
           ))}
         </div>
@@ -1429,7 +1444,7 @@ function StepsSurface({
       await ctx.refresh().catch(() => {});
       setNotice(
         (e as Error).message.includes("並びが変わっています")
-          ? "並びが変わっていたので、最新の並びに直しました。もう一度お試しください。"
+          ? t("thinking.reordered")
           : (e as Error).message,
       );
     }
@@ -1510,8 +1525,8 @@ function StepsSurface({
       {ordered.length === 0 && (
         <p className="thinking-zone-empty">
           {focusOwner
-            ? "まだカードがありません。"
-            : "まだカードがありません。下の欄から最初の手順を書いてください。"}
+            ? t("thinking.noCards")
+            : t("thinking.noCardsHint")}
         </p>
       )}
       <ol className="thinking-steps-list">
@@ -1541,7 +1556,7 @@ function StepsSurface({
                 <span className="thinking-step-num">{i + 1}</span>
                 <span className="thinking-step-text">{card.text}</span>
                 {lock && !lock.mine && (
-                  <span className="thinking-step-lock">編集中</span>
+                  <span className="thinking-step-lock">{t("thinking.editing")}</span>
                 )}
                 {canWrite && (
                   <span className="thinking-step-move">
@@ -1587,7 +1602,7 @@ function StepsSurface({
                           aria-label="カードの色"
                           onChange={(e) => setEditColor(e.target.value)}
                         >
-                          <option value="">色なし</option>
+                          <option value="">{t("thinking.noColor")}</option>
                           {def.cardColors.map((c) => (
                             <option key={c.color} value={c.color}>
                               {c.label || c.color}
@@ -1596,14 +1611,14 @@ function StepsSurface({
                         </select>
                       )}
                       <button type="button" className="button" onClick={() => void saveEdit()}>
-                        保存する
+                        {t("thinking.save")}
                       </button>
                       <button
                         type="button"
                         className="button outline"
                         onClick={() => setEditing(false)}
                       >
-                        やめる
+                        {t("thinking.cancel")}
                       </button>
                     </>
                   ) : (
@@ -1613,24 +1628,24 @@ function StepsSurface({
                         className="button"
                         onClick={() => beginEdit(card)}
                       >
-                        内容を直す
+                        {t("thinking.editCard")}
                       </button>
                       {confirmDelete ? (
                         <>
-                          <span>このカードを消しますか。</span>
+                          <span>{t("thinking.deleteCardConfirm")}</span>
                           <button
                             type="button"
                             className="button"
                             onClick={() => void deleteSelected()}
                           >
-                            消す
+                            {t("thinking.delete")}
                           </button>
                           <button
                             type="button"
                             className="button outline"
                             onClick={() => setConfirmDelete(false)}
                           >
-                            やめる
+                            {t("thinking.cancel")}
                           </button>
                         </>
                       ) : (
@@ -1639,7 +1654,7 @@ function StepsSurface({
                           className="button outline"
                           onClick={() => setConfirmDelete(true)}
                         >
-                          消す
+                          {t("thinking.delete")}
                         </button>
                       )}
                     </>
@@ -1648,7 +1663,7 @@ function StepsSurface({
               )}
               {isSelected && selectedLockedByOther && (
                 <p className="thinking-step-note">
-                  ほかの人がこのカードを直しています。
+                  {t("thinking.cardLockedByOther")}
                 </p>
               )}
               {i < ordered.length - 1 && (
@@ -1666,7 +1681,7 @@ function StepsSurface({
             value={draftText}
             maxLength={80}
             rows={2}
-            placeholder="次の手順を書く"
+            placeholder={t("thinking.nextStepPlaceholder")}
             aria-label="次の手順"
             onChange={(e) => setDraftText(e.target.value)}
           />
@@ -1676,7 +1691,7 @@ function StepsSurface({
               aria-label="カードの色"
               onChange={(e) => setDraftColor(e.target.value)}
             >
-              <option value="">色なし</option>
+              <option value="">{t("thinking.noColor")}</option>
               {def.cardColors.map((c) => (
                 <option key={c.color} value={c.color}>
                   {c.label || c.color}
@@ -1690,7 +1705,7 @@ function StepsSurface({
             disabled={!draftText.trim()}
             onClick={() => void addCard()}
           >
-            カードを足す
+            {t("thinking.addCard")}
           </button>
         </div>
       )}
@@ -1710,6 +1725,7 @@ function BoardSurface({
   tool: ThinkingView;
   interactive: boolean;
 }) {
+  const t = useStudentText();
   const ctx = useThinking();
   const groupsCtx = useGroups();
   const def = tool.definition;
@@ -1767,7 +1783,7 @@ function BoardSurface({
   if (tool.unit === "group" && !tool.myGroupId && !ctx.host) {
     return (
       <div className="thinking-join">
-        <p>この思考ツールは班ごとに書き込みます。班に入ってください。</p>
+        <p>{t("thinking.joinGroup")}</p>
         <div className="thinking-join-buttons">
           {groupsCtx.groups.map((g) => (
             <button
@@ -1775,7 +1791,7 @@ function BoardSurface({
               type="button"
               onClick={() => void groupsCtx.command("join", { groupId: g.id })}
             >
-              {g.name}に入る
+              {t("thinking.joinGroupButton", { name: g.name })}
             </button>
           ))}
         </div>
@@ -1955,7 +1971,9 @@ function BoardSurface({
           <span className="thinking-card-author">{card.authorName}</span>
         )}
         {lockedByOther && (
-          <span className="thinking-card-lock">ほかの人が編集中です</span>
+          <span className="thinking-card-lock">
+                {t("thinking.otherEditing")}
+              </span>
         )}
       </div>
     );
@@ -1973,7 +1991,7 @@ function BoardSurface({
           maxLength={80}
           rows={2}
           autoFocus
-          placeholder="カードに書くこと"
+          placeholder={t("thinking.cardPlaceholder")}
           onChange={(e) => setDraftText(e.target.value)}
         />
         {def.cardColors.length > 0 && (
@@ -1982,7 +2000,7 @@ function BoardSurface({
             value={draftColor}
             onChange={(e) => setDraftColor(e.target.value)}
           >
-            <option value="">色なし</option>
+            <option value="">{t("thinking.noColor")}</option>
             {def.cardColors.map((c) => (
               <option key={c.color} value={c.color}>
                 {c.label || c.color}
@@ -1996,10 +2014,10 @@ function BoardSurface({
             disabled={!draftText.trim()}
             onClick={() => void addCard(zone)}
           >
-            追加する
+            {t("thinking.add")}
           </button>
           <button type="button" onClick={() => setComposing("")}>
-            やめる
+            {t("thinking.cancel")}
           </button>
         </div>
       </div>
@@ -2117,7 +2135,7 @@ function BoardSurface({
                           setDraftColor("");
                         }}
                       >
-                        ＋カードを書く
+                        {t("thinking.writeCard")}
                       </button>
                     )}
               </div>
@@ -2186,7 +2204,7 @@ function BoardSurface({
                   value={editColor}
                   onChange={(e) => setEditColor(e.target.value)}
                 >
-                  <option value="">色なし</option>
+                  <option value="">{t("thinking.noColor")}</option>
                   {def.cardColors.map((c) => (
                     <option key={c.color} value={c.color}>
                       {c.label || c.color}
@@ -2199,10 +2217,10 @@ function BoardSurface({
                 disabled={!editText.trim()}
                 onClick={() => void saveEdit()}
               >
-                保存する
+                {t("thinking.save")}
               </button>
               <button type="button" onClick={() => setEditing(false)}>
-                やめる
+                {t("thinking.cancel")}
               </button>
             </>
           ) : (
@@ -2212,7 +2230,7 @@ function BoardSurface({
               </span>
               {canMove && def.zones.length > 1 && (
                 <label>
-                  区切りを移す
+                  {t("thinking.moveZone")}
                   <select
                     aria-label="移す先の区切り"
                     value={moveZone}
@@ -2238,12 +2256,12 @@ function BoardSurface({
                     )
                   }
                 >
-                  移す
+                  {t("thinking.move")}
                 </button>
               )}
               {canEditSelected && (
                 <button type="button" onClick={() => beginEdit(selected)}>
-                  内容を変える
+                  {t("thinking.changeCard")}
                 </button>
               )}
               {canEditSelected &&
@@ -2261,13 +2279,13 @@ function BoardSurface({
                         })
                       }
                     >
-                      本当に削除する
+                      {t("thinking.reallyDelete")}
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
                     >
-                      やめる
+                      {t("thinking.cancel")}
                     </button>
                   </>
                 ) : (
@@ -2275,12 +2293,12 @@ function BoardSurface({
                     type="button"
                     onClick={() => setConfirmDelete(true)}
                   >
-                    削除
+                    {t("thinking.deleteShort")}
                   </button>
                 ))}
               {selectedLockedByOther && (
                 <span className="thinking-lock-note">
-                  ほかの人が編集中です
+                  {t("thinking.otherEditing")}
                 </span>
               )}
             </>
@@ -2305,6 +2323,7 @@ function WebbingToolSurface({
   tool: ThinkingView;
   interactive: boolean;
 }) {
+  const t = useStudentText();
   const ctx = useThinking();
   const groupsCtx = useGroups();
   const myOwner =
@@ -2333,7 +2352,7 @@ function WebbingToolSurface({
   if (tool.unit === "group" && !tool.myGroupId && !ctx.host) {
     return (
       <div className="thinking-join">
-        <p>この思考ツールは班ごとに書き込みます。班に入ってください。</p>
+        <p>{t("thinking.joinGroup")}</p>
         <div className="thinking-join-buttons">
           {groupsCtx.groups.map((g) => (
             <button
@@ -2341,7 +2360,7 @@ function WebbingToolSurface({
               type="button"
               onClick={() => void groupsCtx.command("join", { groupId: g.id })}
             >
-              {g.name}に入る
+              {t("thinking.joinGroupButton", { name: g.name })}
             </button>
           ))}
         </div>
@@ -2592,7 +2611,9 @@ function WebbingToolSurface({
                 <span className="thinking-webbing-author">{n.authorName}</span>
               )}
               {lock && !lock.mine && (
-                <span className="thinking-webbing-lock">{lock.name}さんが編集中</span>
+                <span className="thinking-webbing-lock">
+                    {t("thinking.lockedByShort", { name: lock.name })}
+                  </span>
               )}
             </div>
           );
@@ -2600,8 +2621,8 @@ function WebbingToolSurface({
         {nodes.length === 0 && (
           <p className="thinking-webbing-empty">
             {focusOwner
-              ? "まだ言葉がありません。"
-              : "まだ言葉がありません。下の欄から中心に言葉を足してください。"}
+              ? t("thinking.noWords")
+              : t("thinking.noWordsHint")}
           </p>
         )}
       </div>
@@ -2612,8 +2633,8 @@ function WebbingToolSurface({
             maxLength={100}
             placeholder={
               selected
-                ? `「${selected.text}」から広げる言葉`
-                : "中心から広げる言葉"
+                ? t("thinking.expandFrom", { text: selected.text })
+                : t("thinking.expandCenter")
             }
             aria-label="新しい言葉"
             onChange={(e) => setDraftText(e.target.value)}
@@ -2629,11 +2650,11 @@ function WebbingToolSurface({
             disabled={!draftText.trim()}
             onClick={() => void addNode()}
           >
-            {selected ? "子を足す" : "中心に足す"}
+            {selected ? t("thinking.addChild") : t("thinking.addCenter")}
           </button>
           {selected && (
             <button type="button" onClick={() => setSelectedId("")}>
-              選択をやめる
+              {t("thinking.unselect")}
             </button>
           )}
         </div>
@@ -2650,30 +2671,30 @@ function WebbingToolSurface({
                 onChange={(e) => setEditText(e.target.value)}
               />
               <button type="button" onClick={() => void saveEdit()}>
-                保存
+                {t("thinking.saveShort")}
               </button>
               <button type="button" onClick={() => setEditing(false)}>
-                やめる
+                {t("thinking.cancel")}
               </button>
             </>
           ) : (
             <>
               <button type="button" onClick={() => beginEdit(selected)}>
-                言葉を直す
+                {t("thinking.editWord")}
               </button>
               {confirmDelete ? (
                 <>
-                  <span>この言葉を消しますか（子は親につなぎ直されます）。</span>
+                  <span>{t("thinking.deleteWordConfirm")}</span>
                   <button type="button" onClick={() => void deleteSelected()}>
-                    消す
+                    {t("thinking.delete")}
                   </button>
                   <button type="button" onClick={() => setConfirmDelete(false)}>
-                    やめる
+                    {t("thinking.cancel")}
                   </button>
                 </>
               ) : (
                 <button type="button" onClick={() => setConfirmDelete(true)}>
-                  消す
+                  {t("thinking.delete")}
                 </button>
               )}
             </>
@@ -2682,7 +2703,9 @@ function WebbingToolSurface({
       )}
       {selected && selectedLockedByOther && (
         <p className="thinking-notice">
-          {selectedLock?.name ?? "他の参加者"}さんが編集中です。
+          {t("thinking.lockedByDot", {
+              name: selectedLock?.name ?? t("thinking.someone"),
+            })}
         </p>
       )}
       {notice && (

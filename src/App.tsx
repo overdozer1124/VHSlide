@@ -206,6 +206,8 @@ import {
 import { SheetTabs } from "./SheetTabs";
 import { matchesFilter } from "./mapFilter";
 import type { MapFilter } from "./mapFilter";
+import { DisplayModeContext } from "./StudentTextContext";
+import { effectiveDisplayMode } from "./displayMode";
 const ReleaseHistory = lazy(() => import("./ReleaseHistory"));
 const KEY = "vhslide-deck-v1";
 function initial(): { deck: Deck; error?: string } {
@@ -264,6 +266,14 @@ export default function App() {
   const currentSheetId = activeSheet(workbook).id;
   const forceAssigned =
     !!cloud.active && !cloud.isHost && !!workbook.restrictGuests;
+  // Students' wording mode (0.207.0): the work's setting, else the
+  // environment default; the host keeps the normal wording.
+  const displayMode = effectiveDisplayMode({
+    inWork: !!cloud.active,
+    host: cloud.isHost,
+    workMode: workbook.displayMode,
+    environment: cloud.defaultDisplayMode,
+  });
   const followLocked = !!cloud.active && !cloud.isHost && cloud.follow.active;
   const amFollowPresenter =
     followLocked &&
@@ -2719,6 +2729,7 @@ export default function App() {
         x,
         y,
         preview ? "__guest_page_preview__" : undefined,
+        displayMode,
       );
       if (preview) return true;
       const page = next.slides.at(-1)!;
@@ -5413,7 +5424,7 @@ export default function App() {
       )}
     </CloudDocument.Provider>,
   );
-  return createElement(AnswerProvider, {
+  const providers = createElement(AnswerProvider, {
     deckId: cloud.active?.id,
     userId: cloud.user?.id,
     enabled: !!cloud.active && !cloud.viewingRevoked && !cloud.recoveryOnly,
@@ -5472,5 +5483,9 @@ export default function App() {
         ),
       ),
     ),
+  });
+  return createElement(DisplayModeContext.Provider, {
+    value: displayMode,
+    children: providers,
   });
 }

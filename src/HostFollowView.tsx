@@ -1,6 +1,7 @@
 import { ResponseFieldLauncher } from "./ResponseFieldLauncher";
 import { sheetList } from "./workbook";
 import { useActivityPanel } from "./ActivitiesPanel";
+import { useStudentText } from "./StudentTextContext";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Deck, Slide } from "./model";
 import { studentDeck } from "./hiddenSlides";
@@ -33,6 +34,7 @@ export function HostFollowView({
   actions: FollowGuestActions;
 }) {
   const activity = useActivityPanel();
+  const t = useStudentText();
   // Guests never receive hidden pages: resolve the target against the
   // student view of the deck, and when the host opens a hidden page,
   // stay on the last visible page instead of following.
@@ -68,7 +70,7 @@ export function HostFollowView({
     setActionError("");
     void p.catch((error) =>
       setActionError(
-        error instanceof Error ? error.message : "操作できませんでした。",
+        error instanceof Error ? error.message : t("follow.actionFailed"),
       ),
     );
   };
@@ -136,28 +138,28 @@ export function HostFollowView({
           <header>
             <strong>
               {state.pinned
-                ? "スライドを固定表示中"
+                ? t("follow.pinned")
                 : amPresenter
-                  ? "あなたが発表中です"
+                  ? t("follow.youPresenting")
                   : presenter
-                    ? `${presenter.name}さんが発表中`
-                    : `${state.host.name}さんの画面を表示中`}
+                    ? t("follow.presenterNow", { name: presenter.name })
+                    : t("follow.hostScreen", { name: state.host.name })}
             </strong>
             <span>
               {amPresenter
-                ? "ページの移動ができます。終わったら「発表を終える」を押してください。"
-                : "ページ移動とスライド編集はできません。フォームの回答はできます。"}
+                ? t("follow.presenterHint")
+                : t("follow.lockedHint")}
             </span>
             <ResponseFieldLauncher />
           </header>
           <p className="host-follow-notice" role="status">
             {state.pinned
-              ? "先生がこのスライドを固定しています。"
+              ? t("follow.pinnedNotice")
               : amPresenter
-                ? "あなたが発表しています。移動したページが全員に表示されます。"
+                ? t("follow.youPresentingNotice")
                 : presenter
-                  ? `${presenter.name}さんが発表しています。`
-                  : "ホストが集合をかけました。入力中だった内容は保存されています。"}
+                  ? t("follow.presenterNotice", { name: presenter.name })
+                  : t("follow.gatherNotice")}
           </p>
           <div className="host-follow-presenter-bar">
             {amPresenter ? (
@@ -171,7 +173,7 @@ export function HostFollowView({
                       disabled={currentIndex <= 0}
                       onClick={() => moveTo(orderedPages[currentIndex - 1])}
                     >
-                      前のページ
+                      {t("follow.prevPage")}
                     </button>
                     <button
                       type="button"
@@ -181,7 +183,7 @@ export function HostFollowView({
                       }
                       onClick={() => moveTo(orderedPages[currentIndex + 1])}
                     >
-                      次のページ
+                      {t("follow.nextPage")}
                     </button>
                     <select
                       aria-label="移動先のページ"
@@ -212,40 +214,40 @@ export function HostFollowView({
                 )}
                 <span className="host-follow-presenter-hint">
                   {state.target.mode === "map"
-                    ? "マップのページを選ぶと、そのページを全員に表示します"
-                    : "←・→キーでもページを移動できます"}
+                    ? t("follow.mapHint")
+                    : t("follow.keyHint")}
                 </span>
                 <button
                   type="button"
                   aria-pressed={notesOpen}
                   onClick={() => setNotesOpen((v) => !v)}
                 >
-                  {notesOpen ? "ノートを閉じる" : "ノートを見る"}
+                  {notesOpen ? t("follow.notesClose") : t("follow.notesOpen")}
                 </button>
                 <button type="button" onClick={() => run(actions.release())}>
-                  発表を終える
+                  {t("follow.endPresent")}
                 </button>
               </>
             ) : !presenter && !state.pinned ? (
               myRequest ? (
                 <>
-                  <span role="status">発表を申請中です（先生の承認待ち）。</span>
+                  <span role="status">{t("follow.requesting")}</span>
                   <button
                     type="button"
                     onClick={() => run(actions.cancelRequest())}
                   >
-                    申請を取り消す
+                    {t("follow.cancelRequest")}
                   </button>
                 </>
               ) : (
                 <>
-                  <span>自分の端末から発表できます。</span>
+                  <span>{t("follow.canPresent")}</span>
                   <button
                     type="button"
                     className="button primary"
                     onClick={() => run(actions.request())}
                   >
-                    発表する（先生に許可をもらう）
+                    {t("follow.request")}
                   </button>
                 </>
               )
@@ -259,7 +261,7 @@ export function HostFollowView({
           {amPresenter && notesOpen && (
             <div className="host-follow-presenter-notes">
               <strong>
-                スピーカーノート
+                {t("follow.speakerNotes")}
                 {orderedPages[currentIndex]
                   ? `（${orderedPages[currentIndex].y + 1}.${orderedPages[currentIndex].x + 1}　${orderedPages[currentIndex].title}）`
                   : ""}
@@ -268,7 +270,7 @@ export function HostFollowView({
                 <p>{orderedPages[currentIndex].speakerNotes}</p>
               ) : (
                 <p className="host-follow-presenter-notes-empty">
-                  このページにノートはありません。
+                  {t("follow.noNotes")}
                 </p>
               )}
             </div>
@@ -277,7 +279,7 @@ export function HostFollowView({
       )}
       {!ready ? (
         <div className="host-follow-wait" role="status">
-          ホストの画面へ切り替えます…
+          {t("follow.switching")}
         </div>
       ) : state.target.mode === "map" ? (
         <FollowMap
@@ -307,11 +309,12 @@ function FollowPage({
   page?: Slide;
   presenting?: boolean;
 }) {
+  const t = useStudentText();
   return page ? (
     <FittedFollowPage page={page} presenting={presenting} />
   ) : (
     <div className="host-follow-page">
-      <p role="status">ホストのページを読み込んでいます…</p>
+      <p role="status">{t("follow.loadingHostPage")}</p>
     </div>
   );
 }
@@ -348,11 +351,12 @@ function FollowGroupMap({
 }) {
   const webbing = useWebbing();
   const groups = useGroups();
+  const t = useStudentText();
   const map = webbing.maps.find((m) => m.id === target.mapId);
   if (!map)
     return (
       <div className="host-follow-wait" role="status">
-        マップを読み込んでいます…
+        {t("follow.loadingMap")}
       </div>
     );
   const group = target.groupId
@@ -386,6 +390,7 @@ function FollowThinkingChart({
   deckId: string;
   shareId?: string;
 }) {
+  const t = useStudentText();
   const [view, setView] = useState<ThinkingShareView | null>(null);
   const [gone, setGone] = useState(false);
   useEffect(() => {
@@ -416,8 +421,8 @@ function FollowThinkingChart({
     return (
       <div className="host-follow-wait" role="status">
         {gone
-          ? "見せているチャートはありません。"
-          : "チャートを読み込んでいます…"}
+          ? t("follow.noChart")
+          : t("follow.loadingChart")}
       </div>
     );
   const tool: ThinkingView = {
@@ -465,12 +470,12 @@ function FollowThinkingChart({
   // names (group names always show, as with the labels).
   const banner =
     view.unit === "class"
-      ? "みんなのチャートを全員で見ています"
+      ? t("follow.chartClass")
       : view.unit === "group"
-        ? `${view.label}のチャートを全員で見ています`
+        ? t("follow.chartOf", { label: view.label })
         : view.showNames
-          ? `${view.label}さんのチャートを全員で見ています`
-          : `${view.label}のチャートを全員で見ています`;
+          ? t("follow.chartOfPerson", { label: view.label })
+          : t("follow.chartOf", { label: view.label });
   const showMine =
     view.mine && (view.unit === "group" || view.showNames);
   return (
@@ -478,7 +483,7 @@ function FollowThinkingChart({
       <p className="host-follow-share-banner" role="status">
         {banner}
         {showMine && (
-          <span className="host-follow-mine">あなたのチャートです</span>
+          <span className="host-follow-mine">{t("follow.chartMine")}</span>
         )}
       </p>
       <ExpandedChart
@@ -503,6 +508,7 @@ function FollowMap({
   state: Extract<PublicFollowState, { active: true }>;
   onPickPage?: (page: Slide) => void;
 }) {
+  const t = useStudentText();
   const viewport = useRef<HTMLDivElement>(null),
     [view, setView] = useState({ left: 0, top: 0, width: 1400, height: 800 });
   const pages = book.slides.filter(
@@ -568,7 +574,7 @@ function FollowMap({
             key={x}
             style={{ left: 54 + x * 240 }}
           >
-            {x + 1}　{sheet?.columnLabels?.[x] ?? `話題 ${x + 1}`}
+            {x + 1}　{sheet?.columnLabels?.[x] ?? t("follow.topic", { n: x + 1 })}
           </div>
         ))}
         {Array.from({ length: y1 - y0 + 1 }, (_, i) => i + y0).map((y) => (
@@ -596,7 +602,7 @@ function FollowMap({
                     role: "button",
                     tabIndex: 0,
                     "aria-label": `${p.title}を全員に表示`,
-                    title: "このページを全員に表示",
+                    title: t("follow.showPage"),
                     onClick: () => onPickPage(p),
                     onKeyDown: (event: React.KeyboardEvent) => {
                       if (event.key === "Enter" || event.key === " ") {
@@ -629,6 +635,7 @@ function FollowEditSlide({
   deckId: string;
   shareId?: string;
 }) {
+  const t = useStudentText();
   const [view, setView] = useState<{ name?: string; slide: Slide } | null>(
     null,
   );
@@ -663,13 +670,13 @@ function FollowEditSlide({
     return (
       <div className="host-follow-wait" role="status">
         {gone
-          ? "見せているスライドはありません。"
-          : "スライドを読み込んでいます…"}
+          ? t("follow.noSlide")
+          : t("follow.loadingSlide")}
       </div>
     );
   return (
     <div className="host-follow-page">
-      {view.name && <p>{view.name}さんのスライド</p>}
+      {view.name && <p>{t("common.slideOf", { name: view.name })}</p>}
       <FittedFollowPage page={view.slide} presenting />
     </div>
   );

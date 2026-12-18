@@ -46,6 +46,8 @@ import {
   consoleSlides,
   fieldAnswered,
 } from "./teacherConsole";
+import { parseDisplayMode } from "./displayMode";
+import type { DisplayMode } from "./displayMode";
 
 type ConsoleMode = "list" | "fields" | "slides" | "groups" | "thinking" | "surveys" | "record";
 
@@ -84,6 +86,7 @@ export function TeacherConsole({
   onGuestPolicy?: (patch: {
     restrictGuests?: boolean;
     guestPageCreation?: "none" | "append" | "insert";
+    displayMode?: DisplayMode;
   }) => void;
   /** The slide the editor had open when the console was opened: the
    * console starts there (unless a follow is live). */
@@ -489,6 +492,7 @@ function ConsoleMain({
   onGuestPolicy?: (patch: {
     restrictGuests?: boolean;
     guestPageCreation?: "none" | "append" | "insert";
+    displayMode?: DisplayMode;
   }) => void;
   onOpenGallery?: () => void;
   groupShow?: FollowTarget;
@@ -729,6 +733,25 @@ function ConsoleMain({
                 </select>
               </label>
             )}
+            <label
+              className="guest-display-policy"
+              title="生徒の画面の言葉を選びます。「やさしい」は小学生向けの言葉で表示します。先生の画面は変わりません。"
+            >
+              表示モード
+              <select
+                aria-label="表示モード"
+                value={workbook.displayMode ?? cloud.defaultDisplayMode}
+                onChange={(event) =>
+                  onGuestPolicy({
+                    displayMode:
+                      parseDisplayMode(event.target.value) ?? "normal",
+                  })
+                }
+              >
+                <option value="normal">ふつう</option>
+                <option value="easy">やさしい</option>
+              </select>
+            </label>
           </div>
         )}
         {showHead && (
