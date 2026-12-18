@@ -206,6 +206,7 @@ import { createRemoteJWKSet, jwtVerify } from "jose";
 import { WebSocket, WebSocketServer } from "ws";
 import * as Y from "yjs";
 import { parseDeck, blank, MAX_FILE_BYTES } from "../src/model.ts";
+import { environmentDisplayMode } from "../src/displayMode.ts";
 import type { Deck } from "../src/model.ts";
 import {
   createSharedDeck,
@@ -226,6 +227,8 @@ interface Options {
   clientId: string;
   schoolClientId?: string;
   schoolDomain?: string;
+  /** Environment default of the students' wording mode (0.207.0). */
+  defaultDisplayMode?: string;
   /** Tests inject an identity verifier; production always verifies Google's signature. */
   verifyIdentity?: (credential: string) => Promise<User>;
   /** Operator routes require a fresh Google ID token and its nonce. */
@@ -980,6 +983,7 @@ export function createApplication(options: Options) {
           clientId: options.clientId,
           schoolClientId: options.schoolClientId || "",
           schoolDomain: options.schoolDomain || "",
+          displayMode: environmentDisplayMode(options.defaultDisplayMode),
           enabled: !!options.clientId,
         });
       if (path === "/api/session" && method === "GET") {

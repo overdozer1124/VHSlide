@@ -4,6 +4,7 @@ import { parseRichText, richPlain, textDelta } from "./richText.ts";
 import { CELL_STYLE_KEYS } from "./tableData.ts";
 import type { TableData } from "./tableData.ts";
 import * as Y from "yjs";
+import { parseDisplayMode } from "./displayMode.ts";
 import type { Deck, Element, Slide, Sheet } from "./model.ts";
 
 export const LOCAL_CHANGE = "vhslide-local";
@@ -48,6 +49,11 @@ export function applyDeckChange(doc: Y.Doc, before: Deck, after: Deck) {
       const settings = doc.getMap("settings");
       if (after.restrictGuests === undefined) settings.delete("restrictGuests");
       else settings.set("restrictGuests", after.restrictGuests);
+    }
+    if (before.displayMode !== after.displayMode) {
+      const settings = doc.getMap("settings");
+      if (after.displayMode === undefined) settings.delete("displayMode");
+      else settings.set("displayMode", after.displayMode);
     }
     if (before.guestPageCreation !== after.guestPageCreation) {
       const settings = doc.getMap("settings");
@@ -479,6 +485,13 @@ export function readSharedDeck(doc: Y.Doc): Deck {
           restrictGuests: doc
             .getMap("settings")
             .get("restrictGuests") as boolean,
+        }
+      : {}),
+    ...(parseDisplayMode(doc.getMap("settings").get("displayMode"))
+      ? {
+          displayMode: parseDisplayMode(
+            doc.getMap("settings").get("displayMode"),
+          ),
         }
       : {}),
     ...(doc.getMap("settings").has("guestPageCreation")

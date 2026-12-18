@@ -15,6 +15,8 @@ import type { PrevAnswerBinding } from "./prevAnswer.ts";
 import { parseEmbedBinding } from "./embedBinding.ts";
 import type { EmbedBinding } from "./embedBinding.ts";
 import { webLink } from "./webLink.ts";
+import { parseDisplayMode } from "./displayMode.ts";
+import type { DisplayMode } from "./displayMode.ts";
 import { parseChart } from "./chartData.ts";
 import type { ChartData } from "./chartData.ts";
 import { parseAnchor, copyPages } from "./structureData.ts";
@@ -133,6 +135,9 @@ export interface Sheet {
 export type PresentationRoute = { id: string; name: string; slides: string[] };
 export interface Deck {
   restrictGuests?: boolean;
+  /** Wording used on the students' screens ("easy" = for younger
+   * pupils). Unset = the environment's default. Host-only setting. */
+  displayMode?: DisplayMode;
   guestPageCreation?: "none" | "append" | "insert";
   routes?: PresentationRoute[];
   version: 1;
@@ -1190,6 +1195,8 @@ export function parseDeck(input: string): Deck {
       : fail();
   if (d.restrictGuests !== undefined)
     result.restrictGuests = bool(d.restrictGuests);
+  if (d.displayMode !== undefined)
+    result.displayMode = parseDisplayMode(d.displayMode) ?? fail();
   if (d.routes !== undefined) {
     if (!Array.isArray(d.routes) || d.routes.length > 30) fail();
     const ids = new Set<string>();

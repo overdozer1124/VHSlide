@@ -15,6 +15,7 @@ const app = createApplication({
   clientId,
   schoolClientId: process.env.GOOGLE_SCHOOL_CLIENT_ID || "",
   schoolDomain: process.env.GOOGLE_SCHOOL_DOMAIN || "",
+  defaultDisplayMode: process.env.DEFAULT_DISPLAY_MODE || "",
 });
 app.server.listen(port, "0.0.0.0", () =>
   console.log(

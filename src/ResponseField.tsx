@@ -3,6 +3,7 @@ import { useContext } from "react";
 import type { PointerEvent } from "react";
 import type { Element } from "./model";
 import { useWorksheets } from "./WorksheetContext";
+import { useStudentText } from "./StudentTextContext";
 import { SurveySlideContext } from "./SurveySlideContext";
 import { useAnswers } from "./AnswerStore";
 import { WorksheetInputs } from "./SlideWorksheet";
@@ -19,6 +20,7 @@ export function ResponseField({
 }) {
   const binding = e.responseField!;
   const worksheets = useWorksheets();
+  const t = useStudentText();
   const surveys = useContext(SurveySlideContext);
   const answers = useAnswers();
   const sheet =
@@ -147,14 +149,14 @@ export function ResponseField({
             <div className="response-field-placeholder">
               {binding.source === "survey" && binding.kind !== "text"
                 ? binding.options.map((o, i) => <p key={i}>□ {o}</p>)
-                : "ここに入力"}
+                : t("field.placeholder")}
             </div>
           )}
         </>
       )}
       {interactive && field && sheet && fieldStatus.error ? (
         <p className="answer-inline-status is-error" role="alert">
-          {`未保存：${fieldStatus.error}`}
+          {t("save.unsaved", { error: fieldStatus.error })}
         </p>
       ) : null}
     </section>

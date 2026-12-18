@@ -150,6 +150,7 @@ import {
 import { DurableObject } from "cloudflare:workers";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { parseDeck } from "../src/model.ts";
+import { environmentDisplayMode } from "../src/displayMode.ts";
 import type { Deck } from "../src/model.ts";
 import { fromBase64 } from "../src/sharedDeck.ts";
 import {
@@ -871,6 +872,7 @@ export class Directory extends DurableObject<Env> {
         clientId: this.env.GOOGLE_CLIENT_ID,
         schoolClientId: this.env.GOOGLE_SCHOOL_CLIENT_ID || "",
         schoolDomain: this.env.GOOGLE_SCHOOL_DOMAIN || "",
+        displayMode: environmentDisplayMode(this.env.DEFAULT_DISPLAY_MODE),
         enabled: !!this.env.GOOGLE_CLIENT_ID,
         syncIntervalMs: 1000,
         notice:

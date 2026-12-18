@@ -22,6 +22,8 @@ import * as Y from "yjs";
 import { QuillBinding } from "y-quill";
 import type { Deck, Slide } from "./model";
 import { serializeDeck } from "./model";
+import { environmentDisplayMode } from "./displayMode";
+import type { DisplayMode } from "./displayMode";
 import {
   cacheDocument,
   cachedDocument,
@@ -404,6 +406,8 @@ export class CloudWorkspace {
   clientId = "";
   schoolClientId = "";
   schoolDomain = "";
+  /** The environment default of the students' wording mode (/api/config). */
+  defaultDisplayMode: DisplayMode = "normal";
   user: CloudUser | null = null;
   decks: CloudDeck[] = [];
   active?: { id: string; owner: string };
@@ -886,6 +890,7 @@ export class CloudWorkspace {
       this.clientId = config.clientId || "";
       this.schoolClientId = config.schoolClientId || "";
       this.schoolDomain = config.schoolDomain || "";
+      this.defaultDisplayMode = environmentDisplayMode(config.displayMode);
       this.notice = typeof config.notice === "string" ? config.notice : "";
       if (Number.isFinite(config.syncIntervalMs))
         this.syncIntervalMs = Math.max(
@@ -1044,7 +1049,13 @@ export class CloudWorkspace {
         throw new Error(
           "現在の作品の保存が完了してからコピーを作ってください。",
         );
-      const { deck: portable, missingPhotos } = await portableDeck(deck);
+      // A new work starts in the environment's default wording mode; a
+      // "normal" environment leaves the setting unset (same data as before).
+      const { deck: portable, missingPhotos } = await portableDeck(
+        deck.displayMode === undefined && this.defaultDisplayMode !== "normal"
+          ? { ...deck, displayMode: this.defaultDisplayMode }
+          : deck,
+      );
       if (missingPhotos)
         throw new Error(
           "写真を取得できませんでした。接続と参加権限を確認してください。",

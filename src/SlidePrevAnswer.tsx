@@ -5,6 +5,8 @@ import { api } from "./cloud";
 import { useThinking } from "./ThinkingContext";
 import { valueText } from "./ThinkingResults";
 import type { ThinkingView } from "./thinkingTools";
+import { useStudentText } from "./StudentTextContext";
+import type { StudentTextFn } from "./StudentTextContext";
 
 /**
  * Stage 3b: renders a 「前の自分の回答」 part. Each viewer sees only
@@ -14,6 +16,7 @@ import type { ThinkingView } from "./thinkingTools";
 export function SlidePrevAnswer({ element }: { element: Element }) {
   const binding = element.prevAnswer!;
   const ctx = useThinking();
+  const t = useStudentText();
   const deckId = ctx.deckId ?? binding.deckId;
   const [data, setData] = useState<PrevAnswerData | null | undefined>(
     undefined,
@@ -55,7 +58,7 @@ export function SlidePrevAnswer({ element }: { element: Element }) {
 
   const head = (
     <div className="prev-answer-head">
-      <span className="prev-answer-tag">前の自分の回答</span>
+      <span className="prev-answer-tag">{t("prev.tag")}</span>
       <span className="prev-answer-source">
         {binding.title}
         {binding.label ? `（${binding.label}）` : ""}
@@ -81,9 +84,9 @@ export function SlidePrevAnswer({ element }: { element: Element }) {
     <div className="prev-answer" style={frameStyle}>
       {head}
       {data === undefined ? (
-        <p className="prev-answer-note">読み込んでいます…</p>
+        <p className="prev-answer-note">{t("common.loading")}</p>
       ) : data === null ? (
-        <p className="prev-answer-note">まだ回答がありません。</p>
+        <p className="prev-answer-note">{t("prev.none")}</p>
       ) : (
         <PrevAnswerBody data={data} />
       )}
@@ -92,14 +95,17 @@ export function SlidePrevAnswer({ element }: { element: Element }) {
 }
 
 function PrevAnswerBody({ data }: { data: PrevAnswerData }) {
+  const t = useStudentText();
   if (data.source === "worksheet") {
     return (
       <>
         <p className="prev-answer-value">
-          {worksheetValueText(data)}
+          {worksheetValueText(data, t)}
         </p>
         {data.reason && (
-          <p className="prev-answer-reason">理由：{data.reason}</p>
+          <p className="prev-answer-reason">
+            {t("prev.reason", { reason: data.reason })}
+          </p>
         )}
       </>
     );
@@ -112,7 +118,7 @@ function PrevAnswerBody({ data }: { data: PrevAnswerData }) {
             .map((i) => data.options[i] ?? "")
             .filter(Boolean)
             .join("、");
-    return <p className="prev-answer-value">{text || "（未入力）"}</p>;
+    return <p className="prev-answer-value">{text || t("prev.empty")}</p>;
   }
   const tool = {
     template: data.template,
@@ -122,22 +128,29 @@ function PrevAnswerBody({ data }: { data: PrevAnswerData }) {
     <>
       {data.unit === "group" && (
         <p className="prev-answer-group">
-          {data.groupName ?? "班"}の回答
-          {data.groupCurrent ? "（今の班）" : ""}
+          {t("prev.groupAnswer", {
+            group: data.groupName ?? t("prev.groupDefault"),
+          })}
+          {data.groupCurrent ? t("prev.currentGroup") : ""}
         </p>
       )}
       <p className="prev-answer-value">{valueText(tool, data.value)}</p>
       {data.reason && (
-        <p className="prev-answer-reason">理由：{data.reason}</p>
+        <p className="prev-answer-reason">
+          {t("prev.reason", { reason: data.reason })}
+        </p>
       )}
     </>
   );
 }
 
-function worksheetValueText(data: Extract<PrevAnswerData, { source: "worksheet" }>): string {
+function worksheetValueText(
+  data: Extract<PrevAnswerData, { source: "worksheet" }>,
+  t: StudentTextFn,
+): string {
   const v = data.value;
-  if (v === null || v === undefined || v === "") return "（未入力）";
-  if (data.fieldKind === "drawing") return "（描いた絵は「学びの記録」で見られます）";
+  if (v === null || v === undefined || v === "") return t("prev.empty");
+  if (data.fieldKind === "drawing") return t("prev.drawing");
   if (Array.isArray(v)) {
     const parts = v
       .map((i) =>
@@ -146,9 +159,9 @@ function worksheetValueText(data: Extract<PrevAnswerData, { source: "worksheet" 
       .filter(Boolean);
     return parts.length
       ? parts.join(data.fieldKind === "order" ? " → " : "、")
-      : "（未入力）";
+      : t("prev.empty");
   }
-  if (typeof v === "boolean") return v ? "チェック済み" : "（未入力）";
+  if (typeof v === "boolean") return v ? t("prev.checked") : t("prev.empty");
   if (typeof v === "object")
     return Object.entries(v as Record<string, unknown>)
       .map(([k, val]) => `${k}：${String(val)}`)

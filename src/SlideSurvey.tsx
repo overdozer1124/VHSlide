@@ -6,6 +6,7 @@ import type { PointerEvent } from "react";
 import type { Element } from "./model";
 import { SurveySlideContext } from "./SurveySlideContext";
 import { SurveyAnswerForm } from "./SurveyAnswerForm";
+import { useStudentText } from "./StudentTextContext";
 
 export function SlideSurvey(props: {
   element: Element;
@@ -36,6 +37,7 @@ function SurveyCard({
   onDraftChange?: (draft: FormDraft) => void;
 }) {
   const context = useContext(SurveySlideContext);
+  const t = useStudentText();
   const binding = element.survey!;
   const survey =
     interactive && context.enabled && binding.deckId === context.deckId
@@ -74,12 +76,12 @@ function SurveyCard({
     >
       <header>
         <span>
-          アンケート ·{" "}
+          {t("survey.heading")}{" "}
           {question.kind === "text"
-            ? "記述式"
+            ? t("survey.kindText")
             : question.kind === "multiple"
-              ? "複数選択"
-              : "1つ選ぶ"}
+              ? t("survey.kindMultiple")
+              : t("survey.kindSingle")}
         </span>
         <h3>
           {edit ? (
@@ -130,7 +132,9 @@ function SurveyCard({
         <>
           <div className="slide-survey-preview">
             {question.kind === "text" ? (
-              <div className="slide-survey-placeholder">ここに回答を入力</div>
+              <div className="slide-survey-placeholder">
+                {t("survey.placeholder")}
+              </div>
             ) : (
               question.options.map((option, i) => <div key={i}>○ {option}</div>)
             )}
@@ -138,9 +142,9 @@ function SurveyCard({
           <p>
             {interactive
               ? binding.deckId !== context.deckId
-                ? "回答は元のクラウド作品で受け付けます。"
-                : "未公開・削除済み、または接続を確認中です。"
-              : "共有作品の編集・発表画面から回答できます。"}
+                ? t("survey.otherWork")
+                : t("common.unavailable")
+              : t("survey.openShared")}
           </p>
         </>
       ) : (
