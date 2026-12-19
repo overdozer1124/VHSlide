@@ -2605,7 +2605,7 @@ export default function App() {
       const failures = (await staged?.activate()) ?? 0;
       setSurveyRefresh((n) => n + 1);
       notify(
-        `JSONの${imported.slides.length}ページを現在のシートの下に追加しました。${failures ? ` ${failures}件のフォームは受付を開始できませんでした。ユーザーフォームで確認してください。` : ""}`,
+        `JSONの${imported.slides.length}ページを現在のシートの下に追加しました。${failures ? ` ${failures}件のフォームは受付を開始できませんでした。フォーム管理で確認してください。` : ""}`,
       );
     } catch (error) {
       notify(
