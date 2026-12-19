@@ -71,7 +71,9 @@ export function CloudPanel({
   function returnToLibraryMore() {
     requestAnimationFrame(() =>
       dialog.current
-        ?.querySelector<HTMLButtonElement>('[aria-label="作品一覧のその他"]')
+        ?.querySelector<HTMLButtonElement>(
+          `[aria-label="${t("cloud.moreMenu")}"]`,
+        )
         ?.focus({ preventScroll: true }),
     );
   }
@@ -291,7 +293,7 @@ export function CloudPanel({
                 }
               >
                 <LogOut size={15} />
-                <span>サインアウト</span>
+                <span>{t("cloud.signOut")}</span>
               </button>
             </div>
           )}
@@ -462,18 +464,18 @@ export function CloudPanel({
                   </div>
                   <div className="cloud-library-actions">
                     <ActionMenu
-                      label="作品一覧のその他"
-                      text="その他"
+                      label={t("cloud.moreMenu")}
+                      text={t("cloud.more")}
                       showLabel
                       portal
                       portalContainer={() => dialog.current}
                       items={[
                         {
-                          label: "ごみ箱を開く",
+                          label: t("cloud.openTrash"),
                           action: () => setTrashOpen(true),
                         },
                         {
-                          label: "バックアップと復元",
+                          label: t("cloud.backup"),
                           action: () => setBackupOpen(true),
                         },
                       ]}
@@ -512,7 +514,7 @@ export function CloudPanel({
                       returnToLibraryMore();
                     }}
                   >
-                    ごみ箱を閉じる
+                    {t("cloud.closeTrash")}
                   </button>
                   <CloudTrash cloud={cloud} />
                 </div>

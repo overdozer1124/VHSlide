@@ -3,6 +3,7 @@ import {
   type WorksheetMergeInfo,
 } from "./worksheetMerge";
 import { useActivityPanel } from "./ActivitiesPanel";
+import { useStudentText } from "./StudentTextContext";
 import { ActivityStatusChip } from "./ActivityStatusChip";
 import { useEffect, useRef, useState } from "react";
 import { useWorksheets } from "./WorksheetContext";
@@ -43,6 +44,7 @@ export function WorksheetPanel({
 }) {
   const ctx = useWorksheets();
   const activity = useActivityPanel();
+  const t = useStudentText();
   const open = activity.open && activity.active === "worksheet";
   const visible = usePageVisible();
   const connectionError = ctx.error;
@@ -352,14 +354,10 @@ export function WorksheetPanel({
         </div>
       )}
       {!ctx.enabled ? (
-        <p>
-          クラウドの共有作品で利用できます。作品を共有して開くと、ホストがワークシートを作成し、参加者が自分のアカウントで入力できます。
-        </p>
+        <p>{t("ws.needWork")}</p>
       ) : (
         <>
-          <p>
-            ホストは名前・メールアドレスと最新の保存内容を確認できます。ホストが共有した回答・氏名は他の参加者にも表示されます。メールアドレスは共有されません。
-          </p>
+          <p>{t("ws.privacyNote")}</p>
           <div className="survey-layout">
             <aside>
               {host && (
@@ -399,7 +397,7 @@ export function WorksheetPanel({
                   <ActivityStatusChip status={s.status} student={!host} />
                 </button>
               ))}
-              {!ctx.sheets.length && <p>まだワークシートがありません。</p>}
+              {!ctx.sheets.length && <p>{t("ws.none")}</p>}
             </aside>
             <main ref={content}>
               {host && layoutEditing ? (
@@ -1691,7 +1689,7 @@ export function WorksheetPanel({
                   </div>
                 </>
               ) : (
-                <p>ワークシートを選択してください。</p>
+                <p>{t("ws.pick")}</p>
               )}
             </main>
           </div>

@@ -639,7 +639,7 @@ export function ResponseGalleryView({ onClose }: { onClose: () => void }) {
               })
             : authorGroups.map((group, groupIndex) => {
                 const heading = group.name
-                  ? `${group.name}さん`
+                  ? t("gallery.authorName", { name: group.name })
                   : authorGroups.length > 1
                     ? t("gallery.studentN", { n: groupIndex + 1 })
                     : t("gallery.wordStudent");

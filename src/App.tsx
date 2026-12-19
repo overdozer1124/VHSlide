@@ -208,6 +208,7 @@ import { matchesFilter } from "./mapFilter";
 import type { MapFilter } from "./mapFilter";
 import { DisplayModeContext } from "./StudentTextContext";
 import { effectiveDisplayMode } from "./displayMode";
+import { studentText } from "./studentText";
 const ReleaseHistory = lazy(() => import("./ReleaseHistory"));
 const KEY = "vhslide-deck-v1";
 function initial(): { deck: Deck; error?: string } {
@@ -2930,14 +2931,18 @@ export default function App() {
           {cloud.isHost
             ? "ホスト"
             : cloud.access.mode === "none"
-              ? "閲覧のみ"
+              ? studentText(displayMode, "presence.viewOnly")
               : cloud.access.mode === "scoped"
                 ? assignmentReadiness(workbook, cloud.access).kind === "waiting"
-                  ? "担当ページの準備待ち"
-                  : "指定範囲を編集"
-                : "スライドを編集"}
+                  ? studentText(displayMode, "presence.waiting")
+                  : studentText(displayMode, "presence.scoped")
+                : studentText(displayMode, "presence.all")}
         </span>
-        <span>{cloud.members.length}人が参加中</span>
+        <span>
+          {studentText(displayMode, "presence.members", {
+            n: cloud.members.length,
+          })}
+        </span>
         <span className="cloud-participants">
           {cloud.members.map((member) => member.name).join("、")}
         </span>
