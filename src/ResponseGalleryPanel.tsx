@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { useActivityPanel } from "./ActivitiesPanel";
+import { useStudentText } from "./StudentTextContext";
 import { WorksheetContext, useWorksheets } from "./WorksheetContext";
 import { SurveySlideContext } from "./SurveySlideContext";
 import type { Deck, Slide } from "./model";
@@ -49,6 +50,7 @@ export function ResponseGalleryPanel({
 }) {
   const activity = useActivityPanel(),
     ctx = useWorksheets();
+  const t = useStudentText();
   const active = activity.open && activity.active === "gallery";
   const pageVisible = usePageVisible();
   const [preview, setPreview] = useState<ResponseGallery | null>(null),
@@ -179,7 +181,7 @@ export function ResponseGalleryPanel({
   const large = cards.find((c) => c.id === enlarged);
   return (
     <section className="response-gallery">
-      <h3>スライドで回答を共有</h3>
+      <h3>{t("gallery.panelTitle")}</h3>
       {ctx.host ? (
         <>
           <p>
@@ -317,8 +319,8 @@ export function ResponseGalleryPanel({
         <div>
           <p>
             {publishedList.length
-              ? `${publishedList.length}枚の回答スライドが共有されています。`
-              : "ホストが共有すると、ここから回答スライドを閲覧できます。"}
+              ? t("gallery.sharedCount", { n: publishedList.length })
+              : t("gallery.waitHost")}
           </p>
           <button
             className="button primary"
@@ -328,7 +330,7 @@ export function ResponseGalleryPanel({
               onOpenGallery();
             }}
           >
-            共有された回答を開く
+            {t("gallery.openShared")}
           </button>
         </div>
       )}

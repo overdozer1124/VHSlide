@@ -1,7 +1,8 @@
 import type { DisplayMode } from "./displayMode.ts";
 
 /**
- * Wording table of the students' screens (0.207.0, easy display mode).
+ * Wording table of the students' screens (0.207.0, easy display mode;
+ * 0.208.0 adds the keys found by scripts/scan-student-text.mjs).
  *
  * - Keys are named by meaning (`area.what`).
  * - `normal` is the wording used so far, character for character. Never
@@ -792,11 +793,183 @@ export const STUDENT_TEXT = {
     normal: "この言葉を消しますか（子は親につなぎ直されます）。",
     easy: "この ことばを けしますか（その 先の ことばは 1つ 前の ことばに つながります）。",
   },
+  // ── 0.208.0 で追加：第3段階の走査で見つかった生徒側の直書き文言 ──
+  // 作品一覧の操作（CloudPanel）
+  "cloud.signOut": { normal: "サインアウト" },
+  "cloud.moreMenu": {
+    normal: "作品一覧のその他",
+    easy: "さくひんの いちらんの そのほか",
+  },
+  "cloud.more": { normal: "その他", easy: "そのほか" },
+  "cloud.openTrash": { normal: "ごみ箱を開く", easy: "ごみばこを ひらく" },
+  "cloud.closeTrash": { normal: "ごみ箱を閉じる", easy: "ごみばこを とじる" },
+  "cloud.backup": {
+    normal: "バックアップと復元",
+    easy: "コピーを とる・もとに もどす",
+  },
+  // 画面上部の参加の表示（App の参加者向け部分）
+  "presence.viewOnly": { normal: "閲覧のみ", easy: "見るだけ" },
+  "presence.waiting": {
+    normal: "担当ページの準備待ち",
+    easy: "じぶんの ページの じゅんびを まっています",
+  },
+  "presence.scoped": {
+    normal: "指定範囲を編集",
+    easy: "きめられた ところを なおせます",
+  },
+  "presence.all": { normal: "スライドを編集", easy: "スライドを なおせます" },
+  "presence.members": {
+    normal: "{n}人が参加中",
+    easy: "{n}人が さんかしています",
+  },
+  // 保存の状態（saveState / SaveState）
+  "save.cloudSaved": {
+    normal: "クラウドに保存済み（自動保存）",
+    easy: "ほぞんしました（じどうで ほぞん）",
+  },
+  "save.cloudSaving": { normal: "クラウドに保存中", easy: "ほぞんしています" },
+  "save.reconnecting": {
+    normal: "再接続中・端末に一時保存",
+    easy: "つなぎなおしています・このタブレットに ひとまず ほぞん",
+  },
+  "save.stopped": {
+    normal: "共有停止・復旧を確認",
+    easy: "みんなで つかうのが とまりました・もとに もどせるか 見てください",
+  },
+  "save.recovery": {
+    normal: "一時保存の復旧を確認",
+    easy: "ひとまず ほぞんした ものを もどせるか 見てください",
+  },
+  "save.notesRetry": {
+    normal: "付箋{n}件を再試行",
+    easy: "ふせん {n}まいを もう一回 ほぞんします",
+  },
+  "save.notesSaving": { normal: "付箋を保存中", easy: "ふせんを ほぞん中" },
+  "save.bodySaved": {
+    normal: "本文は保存済み（自動保存）・{notes}",
+    easy: "なかみは ほぞんしました（じどうで ほぞん）・{notes}",
+  },
+  "save.detail": {
+    normal:
+      "本文と付箋の保存状態です。端末へ書き出すJSONには付箋・共有設定・過去の版は含みません。",
+    easy: "なかみと ふせんが ほぞんされたかを 出しています。このタブレットに ファイル（JSON）で ほぞんする ときは、ふせん・みんなで つかう せってい・前の ばんは 入りません。",
+  },
+  // アンケート結果の見出し文（surveyResults / SurveyResultCaption）
+  "surveyResult.count": { normal: "{n}人が回答", easy: "{n}人が こたえました" },
+  "surveyResult.multiple": {
+    normal: "・複数選択（各項目の件数）",
+    easy: "・いくつでも えらぶ（それぞれの 数）",
+  },
+  "surveyResult.linked": {
+    normal: " ／ アンケートと自動連動",
+    easy: " ／ アンケートと いっしょに かわります",
+  },
+  // アンケートの生徒側タブ（SurveyPanel の生徒向け分岐）
+  "survey.privacyNote": {
+    normal:
+      "回答者名・メールアドレスと回答内容はホストが確認します。ホストが共有した回答・氏名は他の参加者にも表示されます。メールアドレスは共有されません。",
+    easy: "名前・メールアドレスと こたえは 先生が 見ます。先生が みんなに 見せた こたえと 名前は、ほかの 人にも 見えます。メールアドレスは 見せません。",
+  },
+  "survey.needWork": {
+    normal:
+      "アンケートはクラウドの作品で使えます。「クラウド」から作品を作成または開いて、参加者を招待してください。",
+    easy: "アンケートは ほぞんした さくひんで つかえます。「クラウド」から さくひんを つくるか ひらいて、さんかする 人を よんで ください。",
+  },
+  "survey.noneOpen": {
+    normal: "現在、公開されているアンケートはありません。",
+    easy: "いま 出ている アンケートは ありません。",
+  },
+  "survey.kindSingleList": { normal: "単一選択", easy: "1つ えらぶ" },
+  "survey.answered": { normal: " · 回答済み", easy: " · こたえました" },
+  "survey.answerSaved": {
+    normal: "回答を保存しました。受付中は変更できます。",
+    easy: "こたえを ほぞんしました。うけつけ中は かえられます。",
+  },
+  "survey.pick": {
+    normal: "一覧からアンケートを選んでください。",
+    easy: "いちらんから アンケートを えらんで ください。",
+  },
+  "survey.storageNote": {
+    normal:
+      "質問と回答はクラウドに保存されます。JSONや完全バックアップには含まれません。回答結果はCSVで保存でき、集計結果はスライドへ挿入して残せます。",
+    easy: "しつもんと こたえは インターネットに ほぞんされます。ファイル（JSON）や ぜんぶの バックアップには 入りません。こたえは CSVで ほぞんでき、みんなの こたえは スライドに 入れて のこせます。",
+  },
+  // ワークシートの生徒側タブ（WorksheetPanel の生徒向け分岐）
+  "ws.needWork": {
+    normal:
+      "クラウドの共有作品で利用できます。作品を共有して開くと、ホストがワークシートを作成し、参加者が自分のアカウントで入力できます。",
+    easy: "みんなで つかう さくひんで つかえます。さくひんを みんなで つかう ように して ひらくと、先生が ワークシートを つくり、さんかする 人が じぶんの アカウントで 書けます。",
+  },
+  "ws.privacyNote": {
+    normal:
+      "ホストは名前・メールアドレスと最新の保存内容を確認できます。ホストが共有した回答・氏名は他の参加者にも表示されます。メールアドレスは共有されません。",
+    easy: "先生は 名前・メールアドレスと さいごに ほぞんした ことを 見られます。先生が みんなに 見せた こたえと 名前は、ほかの 人にも 見えます。メールアドレスは 見せません。",
+  },
+  "ws.none": {
+    normal: "まだワークシートがありません。",
+    easy: "まだ ワークシートが ありません。",
+  },
+  "ws.pick": {
+    normal: "ワークシートを選択してください。",
+    easy: "ワークシートを えらんで ください。",
+  },
+  // みんなの回答の生徒側タブ（ResponseGalleryPanel の生徒向け分岐）
+  "gallery.panelTitle": {
+    normal: "スライドで回答を共有",
+    easy: "こたえを スライドで みんなに 見せる",
+  },
+  "gallery.sharedCount": {
+    normal: "{n}枚の回答スライドが共有されています。",
+    easy: "こたえの スライドを {n}まい みんなに 見せています。",
+  },
+  "gallery.waitHost": {
+    normal: "ホストが共有すると、ここから回答スライドを閲覧できます。",
+    easy: "先生が みんなに 見せると、ここから こたえの スライドを 見られます。",
+  },
+  "gallery.openShared": {
+    normal: "共有された回答を開く",
+    easy: "みんなの こたえを ひらく",
+  },
+  // みんなの回答ギャラリーの作成者見出し（ResponseGalleryView）
+  "gallery.authorName": { normal: "{name}さん" },
   // @@SECTIONS
 } as const satisfies Record<string, StudentTextEntry>;
 
 export type StudentTextKey = keyof typeof STUDENT_TEXT;
 export type TextVars = Record<string, string | number>;
+
+/**
+ * Keys that deliberately have no `easy` wording (0.208.0): the normal
+ * wording is already plain enough for the easy mode and is shown as it is.
+ * Every other key must have `easy` — src/studentText.test.ts fails when a
+ * key lacks it and is not listed here, and when a listed key gains `easy`.
+ * Add a key here only with the reason it needs no rewording.
+ */
+export const EASY_NOT_NEEDED: Partial<Record<StudentTextKey, string>> = {
+  // 学校で日常的に使うカタカナ語。言いかえるとかえって通じにくい。
+  "forms.survey": "「アンケート」は授業で日常的に使う平易なカタカナ語",
+  // 同上。先生が配るプリントと同じ呼び名にそろえる。
+  "forms.worksheet": "「ワークシート」は授業で日常的に使う平易なカタカナ語",
+  // 見出しの頭に付く語だけで、漢字を含まない。
+  "survey.heading": "「アンケート ·」は平易なカタカナ語の見出し",
+  // 漢字は「見」（1年）だけで、すでにやさしい言い方。
+  "follow.notesOpen": "「ノートを見る」は1年の漢字だけの平易な言い方",
+  // 平易なカタカナ語。生徒もスライドと呼んでいる。
+  "gallery.wordSlide": "「スライド」は平易なカタカナ語",
+  // 同上（並べ方の切り替えボタン）。
+  "gallery.bySlide": "「スライドごと」は平易なカタカナ語",
+  // 道具の名前。平易なカタカナ語。
+  "draw.pen": "「ペン」は平易なカタカナ語の道具名",
+  // 漢字は「色」（2年）で目安の3年以内。
+  "thinking.noColor": "「色なし」は2年の漢字で目安の範囲内",
+  // ひらがなだけの言い方。
+  "thinking.cancel": "「やめる」はひらがなだけの言い方",
+  // Google の画面に出る操作名と同じにする（言いかえると対応がとれない）。
+  "cloud.signOut":
+    "「サインアウト」は Google の画面と同じ操作名。言いかえると対応がとれない",
+  // 名前に「さん」を付けるだけで、言いかえる語がない。
+  "gallery.authorName": "「{name}さん」は名前に敬称を付けるだけ",
+};
 
 /** Fill `{name}` slots; unknown names are left as written. */
 export function fillText(text: string, vars?: TextVars): string {

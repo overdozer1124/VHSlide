@@ -1,26 +1,40 @@
+import type { DisplayMode } from "./displayMode.ts";
+import { studentText } from "./studentText.ts";
+import type { StudentTextKey, TextVars } from "./studentText.ts";
 export type CloudSaveSnapshot = {
   document: "saved" | "saving" | "reconnecting" | "stopped" | "recovery";
   notesSaving: number;
   notesFailed: number;
   notesDirty: number;
 };
-export function describeSaveState(s: CloudSaveSnapshot) {
+/** Header save state. `mode` words it for the viewer (0.208.0, the
+ * students' easy display mode); the normal wording is unchanged. */
+export function describeSaveState(
+  s: CloudSaveSnapshot,
+  mode: DisplayMode = "normal",
+) {
+  const t = (key: StudentTextKey, vars?: TextVars) =>
+    studentText(mode, key, vars);
   const notes = s.notesFailed
-    ? `付箋${s.notesFailed}件を再試行`
+    ? t("save.notesRetry", { n: s.notesFailed })
     : s.notesSaving || s.notesDirty
-      ? "付箋を保存中"
+      ? t("save.notesSaving")
       : "";
-  const base = {
-    saved: "クラウドに保存済み（自動保存）",
-    saving: "クラウドに保存中",
-    reconnecting: "再接続中・端末に一時保存",
-    stopped: "共有停止・復旧を確認",
-    recovery: "一時保存の復旧を確認",
-  }[s.document];
+  const base = t(
+    (
+      {
+        saved: "save.cloudSaved",
+        saving: "save.cloudSaving",
+        reconnecting: "save.reconnecting",
+        stopped: "save.stopped",
+        recovery: "save.recovery",
+      } as const
+    )[s.document],
+  );
   return {
     label:
       s.document === "saved" && notes
-        ? `本文は保存済み（自動保存）・${notes}`
+        ? t("save.bodySaved", { notes })
         : notes
           ? `${base}・${notes}`
           : base,
@@ -30,7 +44,6 @@ export function describeSaveState(s: CloudSaveSnapshot) {
         : s.document !== "saved" || s.notesSaving || s.notesDirty
           ? "pending"
           : "saved",
-    detail:
-      "本文と付箋の保存状態です。端末へ書き出すJSONには付箋・共有設定・過去の版は含みません。",
+    detail: t("save.detail"),
   };
 }
