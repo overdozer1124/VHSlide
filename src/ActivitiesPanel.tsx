@@ -277,7 +277,7 @@ export function ActivitiesPanel({
           </span>
           <header>
             <h2 title={guide}>
-              {student ? t("forms.title") : "ユーザーフォーム"}
+              {student ? t("forms.title") : "フォーム管理"}
             </h2>
             <div
             className="activity-tabs"

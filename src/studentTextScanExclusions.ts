@@ -73,7 +73,7 @@ export const SCAN_EXCLUSIONS: readonly (readonly [
   ["src/ActivitiesPanel.tsx", "設問を作る", "host"],
   ["src/ActivitiesPanel.tsx", "集計・一人ずつ", "host"],
   ["src/ActivitiesPanel.tsx", "作って置く・集まった回答を見る・生徒に出す、の3つの入口です。", "host"],
-  ["src/ActivitiesPanel.tsx", "ユーザーフォーム", "host"],
+  ["src/ActivitiesPanel.tsx", "フォーム管理", "host"],
   ["src/ActivitiesPanel.tsx", "授業コンソールを開く", "host"],
   ["src/ActivitiesPanel.tsx", "回答欄を追加", "host"],
   // ── src/SlideWorksheet.tsx ──

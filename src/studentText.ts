@@ -226,7 +226,7 @@ export const STUDENT_TEXT = {
     easy: "ファイルにして このタブレットにも ほぞんできます",
   },
   // ── フォーム入口（ActivitiesPanel の生徒側） ──
-  "forms.title": { normal: "ユーザーフォーム", easy: "とりくむ もの" },
+  "forms.title": { normal: "フォーム管理", easy: "とりくむ もの" },
   "forms.studentGuide": {
     normal: "今のスライドで取り組むものと、みんなの回答を見る入口です。",
     easy: "いまの スライドで とりくむ ものと、みんなの こたえを 見る ところです。",
