@@ -381,13 +381,10 @@ export function editorNeighbor(
   dx: number,
   dy: number,
 ): Slide | undefined {
-  if (dx)
-    return deck.slides
-      .filter(
-        (s) =>
-          s.y === current.y && (dx > 0 ? s.x > current.x : s.x < current.x),
-      )
-      .sort((a, b) => (dx > 0 ? a.x - b.x : b.x - a.x))[0];
+  // Left/right follows the same reading order as presentation
+  // (0.212.0): wrap to the next row's head / the row above's tail and
+  // loop at the very ends, via neighbor.
+  if (dx) return neighbor(deck, current, dx, 0);
   if (!dy) return undefined;
   if (deck.linkedRows) return neighbor(deck, current, 0, dy);
   const ys = [...new Set(deck.slides.map((s) => s.y))]
@@ -1257,10 +1254,11 @@ export function neighbor(
 ): Slide | undefined {
   if (dx) {
     // Stay in the row first: skip empty cells and land on the nearest
-    // page of the same row, however far it is. Only when the row has no
-    // page left in that direction wrap to the nearest row that has
-    // pages, in reading order: forward lands on that row's first page,
-    // back lands on its last page (0.211.0).
+    // page of the same row, however far it is. When the row has no page
+    // left in that direction, continue in reading order (0.211.0): the
+    // head of the next row that has pages, or back to the tail of the
+    // row above. At the very end, loop around to the first page (back:
+    // to the last page) (0.212.0).
     const inRow = deck.slides
       .filter(
         (s) =>
@@ -1268,15 +1266,20 @@ export function neighbor(
       )
       .sort((a, b) => (dx > 0 ? a.x - b.x : b.x - a.x))[0];
     if (inRow) return inRow;
-    const ys = [...new Set(deck.slides.map((s) => s.y))]
-      .filter((y) => (dx > 0 ? y > current.y : y < current.y))
-      .sort((a, b) => (dx > 0 ? a - b : b - a));
-    const y = ys[0];
+    const rows = [...new Set(deck.slides.map((s) => s.y))].sort(
+      (a, b) => a - b,
+    );
+    const y =
+      dx > 0
+        ? (rows.find((r) => r > current.y) ?? rows[0])
+        : ([...rows].reverse().find((r) => r < current.y) ??
+          rows[rows.length - 1]);
     if (y === undefined) return undefined;
     const row = deck.slides
       .filter((s) => s.y === y)
       .sort((a, b) => a.x - b.x);
-    return dx > 0 ? row[0] : row[row.length - 1];
+    const target = dx > 0 ? row[0] : row[row.length - 1];
+    return target && target.id !== current.id ? target : undefined;
   }
   return deck.slides
     .filter(

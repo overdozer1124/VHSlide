@@ -3,8 +3,10 @@ import { scopeFixture } from "../support/scopeCloud";
 
 // 0.211.0: stepping forward at the end of a row wraps to the head of
 // the next row, and stepping back at a row's head returns to the tail
-// of the row above (reading order). The scope fixture is a full 3x3
-// grid: ページ1.1 1.2 1.3 / 2.1 2.2 2.3 / 3.1 3.2 3.3.
+// of the row above (reading order). 0.212.0: the ends loop (last ->
+// first, first -> last), and the editor's arrow keys move the same
+// way. The scope fixture is a full 3x3 grid:
+// ページ1.1 1.2 1.3 / 2.1 2.2 2.3 / 3.1 3.2 3.3.
 async function caption(page: Page) {
   return (await page.locator(".present-caption").textContent()) ?? "";
 }
@@ -31,9 +33,12 @@ test("presentation steps through the grid in reading order", async ({
     await page.keyboard.press("ArrowRight");
     await expect(page.locator(".present-caption")).toContainText(title);
   }
-  // The last page of the last row has no next page.
+  // The last page loops back to the first page (0.212.0).
   await page.keyboard.press("ArrowRight");
-  expect(await caption(page)).toContain("ページ3.3");
+  await expect(page.locator(".present-caption")).toContainText("ページ1.1");
+  // And the first page's previous is the last page.
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator(".present-caption")).toContainText("ページ3.3");
 
   const back = [
     "ページ3.2",
@@ -49,7 +54,36 @@ test("presentation steps through the grid in reading order", async ({
     await page.keyboard.press("ArrowLeft");
     await expect(page.locator(".present-caption")).toContainText(title);
   }
-  // The first page of the first row has no previous page.
-  await page.keyboard.press("ArrowLeft");
-  expect(await caption(page)).toContain("ページ1.1");
+});
+
+test("the editor pages through slides in the same reading order", async ({
+  page,
+}, info) => {
+  await scopeFixture(page, `${info.project.name}-reading-order-editor`);
+  await page
+    .getByRole("button", { name: "ページを編集", exact: true })
+    .click();
+  await expect(page.locator(".editor-workspace")).toBeVisible();
+  // The header's page position names the one current slide (the pager
+  // keeps neighbours mounted, so slide texts alone cannot prove the
+  // move). Nothing selected: the arrow keys page through the slides.
+  const position = page.locator(".canvas-page-position");
+  await expect(position).toHaveText("1.1 / 16:9");
+  const steps: [string, string][] = [
+    ["ArrowRight", "1.2 / 16:9"],
+    ["ArrowRight", "1.3 / 16:9"],
+    ["ArrowRight", "2.1 / 16:9"],
+    ["ArrowRight", "2.2 / 16:9"],
+    ["ArrowRight", "2.3 / 16:9"],
+    ["ArrowRight", "3.1 / 16:9"],
+    ["ArrowRight", "3.2 / 16:9"],
+    ["ArrowRight", "3.3 / 16:9"],
+    ["ArrowRight", "1.1 / 16:9"],
+    ["ArrowLeft", "3.3 / 16:9"],
+    ["ArrowLeft", "3.2 / 16:9"],
+  ];
+  for (const [key, text] of steps) {
+    await page.keyboard.press(key);
+    await expect(position).toHaveText(text);
+  }
 });
