@@ -1,4 +1,4 @@
-// Bundled from VHSlide 0.206.0 (a9a2691): parseDeck and worksheet adoption.
+// Bundled from VHSlide 0.212.0 (1e5a81a): parseDeck and worksheet adoption.
 // Regenerate with: node scripts/update-vendor.mjs <vhslide checkout>
 // src/featureVersions.ts
 var featureVersionSchema = `
@@ -961,6 +961,11 @@ function webLink(value) {
   return url.href;
 }
 
+// src/displayMode.ts
+function parseDisplayMode(value) {
+  return value === "normal" || value === "easy" ? value : void 0;
+}
+
 // src/structureData.ts
 function parseAnchor(value) {
   const a = value;
@@ -1685,6 +1690,10 @@ function parseDeck(input) {
     ) ? d.guestPageCreation : fail();
   if (d.restrictGuests !== void 0)
     result.restrictGuests = bool(d.restrictGuests);
+  if (d.displayMode !== void 0)
+    result.displayMode = parseDisplayMode(d.displayMode) ?? fail();
+  if (d.teacherFollowsEasy !== void 0)
+    result.teacherFollowsEasy = bool(d.teacherFollowsEasy);
   if (d.routes !== void 0) {
     if (!Array.isArray(d.routes) || d.routes.length > 30) fail();
     const ids2 = /* @__PURE__ */ new Set();
