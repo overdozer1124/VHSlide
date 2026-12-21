@@ -1,6 +1,8 @@
 # VHSlide でできること（校内の先生向け紹介スライド）
 
-`VHSlideでできること.vhslide.json`（21ページ、約1.4MB）。新しいコンセプト（[docs/concept.md](../../docs/concept.md)）にもとづき、実際の VHSlide 0.205 の画面キャプチャを引用して各機能を見せる。
+`VHSlideでできること.vhslide.json`（26ページ、約1.5MB）。新しいコンセプト（[docs/concept.md](../../docs/concept.md)）にもとづき、実際の VHSlide の画面キャプチャを引用して各機能を見せる。
+
+デザインは Claude Design で作り直した版（明朝の見出し、紙色の地、話題ごとの濃い緑の扉ページ）を `make-deck.py` に移したもの。各行の1枚目が扉ページで、右へ進むと機能の紹介になる。
 
 ## 構成（1行＝1つの話題。右へ進むと「くわしく」、下へ進むと「次の話題」）
 
