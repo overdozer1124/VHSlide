@@ -101,6 +101,12 @@ VHSlide の画面を作るすべての担当（Claude / Codex / Cursor / 人）�
 - 背景 `--color-primary`、文字 白、角丸 8px、影 `--shadow-button`
 - `.button` 共通： padding `10px 17px`、文字 14px / 600、gap 8px、角丸 8px
 
+### 副ボタン `.quiet`
+- 背景 `--color-surface`、枠線 1px `--color-border-strong`、角丸 8px、padding `8px 12px`、文字 14px、色 `#6f7d76`
+- ホバーで文字 `--color-primary`、背景 `#f0f4f1`
+- 文字だけの見た目にしない（押せることが見て分かるように、必ず枠線つきにする）
+- 発表バー（`.present-top`、暗い背景）の上では背景は透明にし、枠線は同バーの補助色 `#839487` を使う
+
 ### 危険操作ボタン `.danger-button`
 - 背景 `--color-danger-bg`、文字 `--color-danger`、文字 13px、padding 9px、角丸 5px、幅いっぱい
 
