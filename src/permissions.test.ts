@@ -12,6 +12,7 @@ import {
   parseAccess,
   canEdit,
   assertDeckAccess,
+  AccessError,
 } from "./permissions";
 const all = { ...defaultAccess(), mode: "all" as const };
 function change(doc: Y.Doc, operation: (doc: Y.Doc) => void) {
@@ -293,6 +294,52 @@ describe("guest page creation policy", () => {
     expect(readSharedDeck(server).slides.some((s) => s.id === "inserted")).toBe(
       true,
     );
+  });
+  it("persists teacherFollowsEasy through JSON/Yjs and keeps it host-only (0.210.0)", () => {
+    const b = {
+      ...book(),
+      displayMode: "easy" as const,
+      teacherFollowsEasy: true,
+    };
+    expect(parseDeck(JSON.stringify(b)).teacherFollowsEasy).toBe(true);
+    expect(
+      parseDeck(JSON.stringify(book())).teacherFollowsEasy,
+    ).toBeUndefined();
+    expect(() =>
+      parseDeck(JSON.stringify({ ...book(), teacherFollowsEasy: "yes" })),
+    ).toThrow();
+    const server = createSharedDeck(b);
+    expect(readSharedDeck(server).teacherFollowsEasy).toBe(true);
+    const before = readSharedDeck(server);
+    applyDeckChange(server, before, { ...before, teacherFollowsEasy: false });
+    expect(readSharedDeck(server).teacherFollowsEasy).toBe(false);
+    const now = readSharedDeck(server);
+    applyDeckChange(server, now, { ...now, teacherFollowsEasy: undefined });
+    expect(readSharedDeck(server).teacherFollowsEasy).toBeUndefined();
+    expect(server.getMap("settings").has("teacherFollowsEasy")).toBe(false);
+
+    const deck = book();
+    expect(() =>
+      assertDeckAccess(deck, { ...deck, teacherFollowsEasy: true }, all, false),
+    ).toThrow(AccessError);
+    expect(() =>
+      assertDeckAccess(deck, { ...deck, teacherFollowsEasy: true }, all, true),
+    ).not.toThrow();
+    const forged = change(server, (client) =>
+      client.getMap("settings").set("teacherFollowsEasy", true),
+    );
+    expect(() =>
+      applyAuthorizedUpdate(
+        server,
+        forged.candidate,
+        forged.update,
+        all,
+        false,
+      ),
+    ).toThrow(AccessError);
+    applyAuthorizedUpdate(server, forged.candidate, forged.update, all, true);
+    Y.applyUpdate(server, forged.update);
+    expect(readSharedDeck(server).teacherFollowsEasy).toBe(true);
   });
 });
 

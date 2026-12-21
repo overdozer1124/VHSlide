@@ -182,6 +182,48 @@ describe("display mode setting", () => {
     expect(
       effectiveDisplayMode({ inWork: false, host: true, environment: "easy" }),
     ).toBe("easy");
+  });
+
+  it("lets the host follow the students' mode only when teacherFollowsEasy is on (0.210.0)", () => {
+    const host = { inWork: true, host: true, environment: "normal" as const };
+    expect(
+      effectiveDisplayMode({
+        ...host,
+        workMode: "easy",
+        teacherFollowsEasy: true,
+      }),
+    ).toBe("easy");
+    expect(
+      effectiveDisplayMode({
+        ...host,
+        workMode: "easy",
+        teacherFollowsEasy: false,
+      }),
+    ).toBe("normal");
+    expect(
+      effectiveDisplayMode({
+        ...host,
+        workMode: "normal",
+        teacherFollowsEasy: true,
+      }),
+    ).toBe("normal");
+    expect(
+      effectiveDisplayMode({
+        ...host,
+        environment: "easy",
+        teacherFollowsEasy: true,
+      }),
+    ).toBe("easy");
+    // Guests are unaffected by the flag.
+    expect(
+      effectiveDisplayMode({
+        inWork: true,
+        host: false,
+        environment: "normal",
+        workMode: "normal",
+        teacherFollowsEasy: true,
+      }),
+    ).toBe("normal");
     expect(
       effectiveDisplayMode({
         inWork: false,

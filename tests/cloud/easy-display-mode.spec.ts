@@ -158,3 +158,98 @@ test("the host switches the students' wording between normal and easy", async ({
     await guestContext.close();
   }
 });
+
+// 0.210.0: with "easy" chosen, the host can opt in to the students'
+// wording on their own screen ("先生の画面も生徒に合わせる"). Off (the
+// default) keeps the host on the normal wording.
+async function setTeacherFollows(host: Page, on: boolean) {
+  await host
+    .getByRole("button", { name: "授業コンソール", exact: true })
+    .click();
+  const box = host.getByLabel("先生の画面も生徒に合わせる", { exact: true });
+  await expect(box).toBeVisible();
+  if (on) await box.check();
+  else await box.uncheck();
+  await host.getByRole("button", { name: "閉じる", exact: true }).click();
+}
+
+async function checkHostFormPanel(
+  host: Page,
+  words: { button: string; galleryTitle: string },
+) {
+  await host
+    .getByRole("button", { name: words.button, exact: true })
+    .click();
+  const panel = host.locator(".activity-panel");
+  await expect(panel).toBeVisible({ timeout: 20_000 });
+  // The host's own panel title and group names stay teacher wording.
+  await expect(
+    panel.getByRole("heading", { name: "フォーム管理", exact: true }),
+  ).toBeVisible();
+  // The panel remembers the last tab: pick the share group and the
+  // answer-slide entry explicitly every time.
+  await panel.getByRole("tab", { name: "共有・提示", exact: true }).click();
+  await panel.getByRole("tab", { name: "回答スライド", exact: true }).click();
+  await expect(
+    panel.getByRole("heading", { name: words.galleryTitle, exact: true }),
+  ).toBeVisible({ timeout: 20_000 });
+  await host.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+}
+
+test("the host can make their own screen follow the easy wording", async ({
+  page,
+}, info) => {
+  await scopeFixture(page, `${info.project.name}-easy-follow`);
+  const normalHost = {
+      button: "フォーム",
+      galleryTitle: "スライドで回答を共有",
+    },
+    easyHost = {
+      button: "とりくむ もの",
+      galleryTitle: "こたえを スライドで みんなに 見せる",
+    };
+  // In "normal" the option is not offered at all.
+  await page
+    .getByRole("button", { name: "授業コンソール", exact: true })
+    .click();
+  await expect(
+    page.getByLabel("先生の画面も生徒に合わせる", { exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "閉じる", exact: true }).click();
+
+  await setMode(page, "easy");
+  // Default off: the host keeps the normal wording.
+  await page
+    .getByRole("button", { name: "授業コンソール", exact: true })
+    .click();
+  await expect(
+    page.getByLabel("先生の画面も生徒に合わせる", { exact: true }),
+  ).not.toBeChecked();
+  await page.getByRole("button", { name: "閉じる", exact: true }).click();
+  await checkHostFormPanel(page, normalHost);
+
+  await setTeacherFollows(page, true);
+  await expect(
+    page.getByRole("button", { name: easyHost.button, exact: true }),
+  ).toBeVisible({ timeout: 20_000 });
+  await checkHostFormPanel(page, easyHost);
+  // Saved with the work: a reload keeps it.
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: easyHost.button, exact: true }),
+  ).toBeVisible({ timeout: 20_000 });
+
+  await setTeacherFollows(page, false);
+  await expect(
+    page.getByRole("button", { name: normalHost.button, exact: true }),
+  ).toBeVisible({ timeout: 20_000 });
+  await checkHostFormPanel(page, normalHost);
+
+  // Back to "normal" with the option on: the host stays normal too.
+  await setTeacherFollows(page, true);
+  await setMode(page, "normal");
+  await expect(
+    page.getByRole("button", { name: normalHost.button, exact: true }),
+  ).toBeVisible({ timeout: 20_000 });
+});

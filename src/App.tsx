@@ -274,6 +274,7 @@ export default function App() {
     host: cloud.isHost,
     workMode: workbook.displayMode,
     environment: cloud.defaultDisplayMode,
+    teacherFollowsEasy: workbook.teacherFollowsEasy,
   });
   const followLocked = !!cloud.active && !cloud.isHost && cloud.follow.active;
   const amFollowPresenter =
