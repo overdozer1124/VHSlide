@@ -14,16 +14,20 @@ export function environmentDisplayMode(value: unknown): DisplayMode {
     "normal"
   );
 }
-/** The mode a viewer's student-facing wording follows. Hosts keep the
- * normal wording on their own work (teacher screens are out of scope);
- * outside a work (work list, join flow) the environment default applies. */
+/** The mode a viewer's student-facing wording follows. Inside a work,
+ * guests follow the work's mode (else the environment default); hosts keep
+ * the normal wording unless the work opts in with teacherFollowsEasy
+ * (0.210.0), in which case they see the students' mode. Outside a work
+ * (work list, join flow) the environment default applies. */
 export function effectiveDisplayMode(options: {
   inWork: boolean;
   host: boolean;
   workMode?: DisplayMode;
   environment: DisplayMode;
+  teacherFollowsEasy?: boolean;
 }): DisplayMode {
   if (!options.inWork) return options.environment;
-  if (options.host) return "normal";
-  return options.workMode ?? options.environment;
+  const studentMode = options.workMode ?? options.environment;
+  if (options.host) return options.teacherFollowsEasy ? studentMode : "normal";
+  return studentMode;
 }

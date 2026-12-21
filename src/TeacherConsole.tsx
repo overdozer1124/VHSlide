@@ -87,6 +87,7 @@ export function TeacherConsole({
     restrictGuests?: boolean;
     guestPageCreation?: "none" | "append" | "insert";
     displayMode?: DisplayMode;
+    teacherFollowsEasy?: boolean;
   }) => void;
   /** The slide the editor had open when the console was opened: the
    * console starts there (unless a follow is live). */
@@ -493,6 +494,7 @@ function ConsoleMain({
     restrictGuests?: boolean;
     guestPageCreation?: "none" | "append" | "insert";
     displayMode?: DisplayMode;
+    teacherFollowsEasy?: boolean;
   }) => void;
   onOpenGallery?: () => void;
   groupShow?: FollowTarget;
@@ -735,7 +737,7 @@ function ConsoleMain({
             )}
             <label
               className="guest-display-policy"
-              title="生徒の画面の言葉を選びます。「やさしい」は小学生向けの言葉で表示します。先生の画面は変わりません。"
+              title="生徒の画面の言葉を選びます。「やさしい」は小学生向けの言葉で表示します。"
             >
               表示モード
               <select
@@ -752,6 +754,21 @@ function ConsoleMain({
                 <option value="easy">やさしい</option>
               </select>
             </label>
+            {(workbook.displayMode ?? cloud.defaultDisplayMode) === "easy" && (
+              <label
+                className="guest-display-policy"
+                title="先生の画面の、生徒向けの言葉を使う部分も「やさしい」で表示します。生徒に見えている言葉のまま指示できます。"
+              >
+                <input
+                  type="checkbox"
+                  checked={workbook.teacherFollowsEasy ?? false}
+                  onChange={(event) =>
+                    onGuestPolicy({ teacherFollowsEasy: event.target.checked })
+                  }
+                />
+                先生の画面も生徒に合わせる
+              </label>
+            )}
           </div>
         )}
         {showHead && (

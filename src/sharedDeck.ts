@@ -55,6 +55,12 @@ export function applyDeckChange(doc: Y.Doc, before: Deck, after: Deck) {
       if (after.displayMode === undefined) settings.delete("displayMode");
       else settings.set("displayMode", after.displayMode);
     }
+    if (before.teacherFollowsEasy !== after.teacherFollowsEasy) {
+      const settings = doc.getMap("settings");
+      if (after.teacherFollowsEasy === undefined)
+        settings.delete("teacherFollowsEasy");
+      else settings.set("teacherFollowsEasy", after.teacherFollowsEasy);
+    }
     if (before.guestPageCreation !== after.guestPageCreation) {
       const settings = doc.getMap("settings");
       if (after.guestPageCreation === undefined)
@@ -492,6 +498,13 @@ export function readSharedDeck(doc: Y.Doc): Deck {
           displayMode: parseDisplayMode(
             doc.getMap("settings").get("displayMode"),
           ),
+        }
+      : {}),
+    ...(doc.getMap("settings").has("teacherFollowsEasy")
+      ? {
+          teacherFollowsEasy: !!doc
+            .getMap("settings")
+            .get("teacherFollowsEasy"),
         }
       : {}),
     ...(doc.getMap("settings").has("guestPageCreation")

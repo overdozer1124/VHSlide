@@ -138,6 +138,10 @@ export interface Deck {
   /** Wording used on the students' screens ("easy" = for younger
    * pupils). Unset = the environment's default. Host-only setting. */
   displayMode?: DisplayMode;
+  /** When the work is in "easy" mode, whether the host's own screens also
+   * use the easy wording for the student-facing parts (0.210.0). Unset =
+   * off (the host keeps the normal wording). Host-only setting. */
+  teacherFollowsEasy?: boolean;
   guestPageCreation?: "none" | "append" | "insert";
   routes?: PresentationRoute[];
   version: 1;
@@ -1197,6 +1201,8 @@ export function parseDeck(input: string): Deck {
     result.restrictGuests = bool(d.restrictGuests);
   if (d.displayMode !== undefined)
     result.displayMode = parseDisplayMode(d.displayMode) ?? fail();
+  if (d.teacherFollowsEasy !== undefined)
+    result.teacherFollowsEasy = bool(d.teacherFollowsEasy);
   if (d.routes !== undefined) {
     if (!Array.isArray(d.routes) || d.routes.length > 30) fail();
     const ids = new Set<string>();

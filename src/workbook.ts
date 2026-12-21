@@ -42,6 +42,7 @@ export function mergeSheet(book: Deck, next: Deck): Deck {
     linkedRows: next.linkedRows,
     restrictGuests: next.restrictGuests,
     displayMode: next.displayMode,
+    teacherFollowsEasy: next.teacherFollowsEasy,
     guestPageCreation: next.guestPageCreation,
     slides: [...others, ...slides],
     ...(book.rowSelections === undefined && next.rowSelections === undefined
