@@ -1258,8 +1258,9 @@ export function neighbor(
   if (dx) {
     // Stay in the row first: skip empty cells and land on the nearest
     // page of the same row, however far it is. Only when the row has no
-    // page left in that direction fall through to the next column that
-    // has pages, starting from its top.
+    // page left in that direction wrap to the nearest row that has
+    // pages, in reading order: forward lands on that row's first page,
+    // back lands on its last page (0.211.0).
     const inRow = deck.slides
       .filter(
         (s) =>
@@ -1267,11 +1268,15 @@ export function neighbor(
       )
       .sort((a, b) => (dx > 0 ? a.x - b.x : b.x - a.x))[0];
     if (inRow) return inRow;
-    const xs = [...new Set(deck.slides.map((s) => s.x))]
-      .filter((x) => (dx > 0 ? x > current.x : x < current.x))
+    const ys = [...new Set(deck.slides.map((s) => s.y))]
+      .filter((y) => (dx > 0 ? y > current.y : y < current.y))
       .sort((a, b) => (dx > 0 ? a - b : b - a));
-    const x = xs[0];
-    return deck.slides.filter((s) => s.x === x).sort((a, b) => a.y - b.y)[0];
+    const y = ys[0];
+    if (y === undefined) return undefined;
+    const row = deck.slides
+      .filter((s) => s.y === y)
+      .sort((a, b) => a.x - b.x);
+    return dx > 0 ? row[0] : row[row.length - 1];
   }
   return deck.slides
     .filter(

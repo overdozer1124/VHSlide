@@ -128,7 +128,10 @@ it("keeps spatial navigation and original coordinates within a frozen membership
     s = session(["p1", "p4", "p7"]),
     state = presentationState(b, s, "p1");
   expect(presentationNeighbor(state, s.mode, 0, 1)?.id).toBe("p4");
-  expect(presentationNeighbor(state, s.mode, 1, 0)).toBeUndefined();
+  // Reading-order wrap (0.211.0): this scope is a single column, so
+  // stepping forward from p1 wraps to the head of the next in-scope
+  // row, which is p4 below it.
+  expect(presentationNeighbor(state, s.mode, 1, 0)?.id).toBe("p4");
   expect(state.slide?.x).toBe(1);
   expect(state.deck.slides).toHaveLength(3);
   expect(balancedGrid(4)).toEqual({ cols: 2, rows: 2 });
