@@ -218,14 +218,18 @@ p {
   gap: 7px;
   align-items: center;
   justify-content: center;
-  padding: 8px;
+  padding: 8px 12px;
   color: #6f7d76;
   font-size: 14px;
+  /* Text-only buttons were indistinguishable from plain text; give them
+     a frame (--color-border-strong) so they read as buttons. */
+  background: #fff;
+  border: 1px solid #b9cdbd;
+  border-radius: 8px;
 }
 .quiet:hover {
   color: #315d4e;
   background: #f0f4f1;
-  border-radius: 6px;
 }
 .view-bar {
   height: 59px;
@@ -1625,6 +1629,10 @@ h1 span {
 }
 .present-top .quiet {
   color: #c1cec1;
+  /* On the dark presentation bar a white face would glare; keep the
+     frame but let the bar's darkness show through. */
+  background: transparent;
+  border-color: #839487;
 }
 .present-top .quiet:hover {
   background: #35483c;
