@@ -1,6 +1,9 @@
 import { exerciseEmbedStates } from "../support/embedStates.ts";
 import { exerciseEmbedAnswers } from "../support/embedAnswers.ts";
-import { exerciseWorksheets } from "../support/worksheets.ts";
+import {
+  exerciseWorksheets,
+  exerciseWorksheetBigAnswer,
+} from "../support/worksheets.ts";
 import { exerciseUserApps } from "../support/userApps.ts";
 import { exerciseWorksheetMerge } from "../support/worksheetMerge.ts";
 import { exercisePermissionOrder } from "../support/permission-order.ts";
@@ -1742,6 +1745,17 @@ test("worksheets isolate accounts, enforce membership, validate fields and persi
       mf = fixture.start();
     },
   );
+});
+
+test("worksheet drawing answers near the per-answer maximum still save", async () => {
+  // Fresh identity: the shared worksheet rate budget is consumed by the
+  // worksheet exercises before this one.
+  const bigOwner = await login("big-answer-owner");
+  const id = await create(sample(), bigOwner);
+  await exerciseWorksheetBigAnswer(request, id, bigOwner, async () => {
+    await mf.dispose();
+    mf = fixture.start();
+  });
 });
 
 test("user apps register, upload, serve isolated and stay per-account", async () => {
