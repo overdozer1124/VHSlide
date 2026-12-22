@@ -8,6 +8,16 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "1.0.0",
+    date: "2026-12-23",
+    title: "VHSlide 1.0.0 を公開しました",
+    changes: [
+      "一般公開用のアドレスが https://vhslide.com になりました。これまでの azure.vhslide.com と www.vhslide.com からも、自動で vhslide.com へ移ります",
+      "学校でお使いのアドレスは今までどおりです。機能や使い方に変更はありません",
+    ],
+    retrospective: false,
+  },
+  {
     version: "0.212.1",
     date: "2026-12-22",
     title: "大きな描画・自由入力の回答が保存できない問題を直しました",
