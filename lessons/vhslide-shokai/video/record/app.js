@@ -1,0 +1,31 @@
+const { chromium, H, ctx, present, room } = require('./lib');
+const { saveDeck, invite } = require('./setup');
+const fs = require('fs');
+const step = async (n, f) => { try { await f(); console.log('ok', n); } catch (e) { console.log('FAIL', n, e.message.split('\n')[0]); } };
+(async () => {
+  const b = await chromium.launch();
+  const VP = { width: 1440, height: 900 };
+  const t = await ctx(b, 'sensei', VP);
+  let id;
+  id = fs.readFileSync('buton-id.txt','utf8').trim(); await invite(b, t, id, ['ito']);
+  await step('goto', async () => { await room(t, id); const box = t.getByPlaceholder('3.2').first(); await box.fill('4.2'); await box.press('Enter'); await t.waitForTimeout(1200);
+    await t.getByRole('button', { name: '顔デザインシミュレーターを編集' }).click(); await t.waitForTimeout(1500); });
+  await step('app', async () => {
+    await t.getByRole('button', { name: 'フォーム', exact: true }).click(); await t.waitForTimeout(800);
+    const dialog = t.getByRole('dialog', { name: 'ワークシート', exact: true });
+    await dialog.getByRole('tab', { name: 'アプリ' }).click(); await t.waitForTimeout(800);
+    const ad = t.getByRole('dialog', { name: 'アプリ', exact: true });
+    await ad.getByRole('button', { name: 'アプリを追加', exact: true }).click();
+    await ad.locator('.embed-mode', { hasText: 'HTMLファイルを取り込む' }).click();
+    await ad.locator('input[type="file"]').setInputFiles({ name: 'kao.html', mimeType: 'text/html', buffer: fs.readFileSync('/home/user/VHSlide/lessons/katei-buton/app/kao-design.html') });
+    await ad.getByLabel('名前（一覧に表示されます）', { exact: true }).fill('顔デザインシミュレーター');
+    await ad.getByRole('button', { name: '追加する' }).click(); await t.waitForTimeout(1500);
+    await t.screenshot({ path: 'c-app-list.png' });
+    await ad.locator('.embed-card', { hasText: '顔デザインシミュレーター' }).getByRole('button', { name: '配置' }).click(); await t.waitForTimeout(2500);
+    await t.screenshot({ path: 'c-app-edit.png' });
+  });
+  await b.close(); return;
+  const s = await ctx(b, 'ito', VP);
+  await step('stu', async () => { await room(s, id); await present(s, '4.2'); await s.waitForTimeout(3000); await s.screenshot({ path: 'c-app-stu.png' }); });
+  await b.close();
+})();

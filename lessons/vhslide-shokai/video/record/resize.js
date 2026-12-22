@@ -1,0 +1,22 @@
+const { chromium, H, ctx, present, room } = require('./lib');
+const fs = require('fs');
+(async () => {
+  const b = await chromium.launch();
+  const VP = { width: 1440, height: 900 };
+  const id = fs.readFileSync('buton-id.txt','utf8').trim();
+  const t = await ctx(b, 'sensei', VP);
+  await room(t, id); const box = t.getByPlaceholder('3.2').first(); await box.fill('4.2'); await box.press('Enter'); await t.waitForTimeout(1200);
+  await t.getByRole('button', { name: '顔デザインシミュレーターを編集' }).click(); await t.waitForTimeout(1800);
+  const canvas = await t.locator('.editor-workspace .editor-slide-layer.is-current .slide-canvas').first().boundingBox();
+  console.log('canvas', canvas);
+  const k = canvas.width / 960, X = v => canvas.x + v * k, Y = v => canvas.y + v * k;
+  const fr = await t.locator('.slide-embed').first().boundingBox(); console.log('frame', fr);
+  await t.mouse.click(fr.x + 4, fr.y + 4); await t.waitForTimeout(500);
+  const drag = async (x0, y0, x1, y1) => { await t.mouse.move(x0, y0); await t.mouse.down(); await t.mouse.move(x1, y1, { steps: 12 }); await t.mouse.up(); await t.waitForTimeout(600); };
+  await drag(fr.x + fr.width, fr.y + fr.height, X(924), Y(526));
+  const fr2 = await t.locator('.slide-embed').first().boundingBox(); console.log('after br', fr2);
+  await drag(fr2.x, fr2.y, X(36), Y(84));
+  console.log('after tl', await t.locator('.slide-embed').first().boundingBox());
+  await t.waitForTimeout(1500); await t.screenshot({ path: 's4c.png' });
+  await b.close();
+})();

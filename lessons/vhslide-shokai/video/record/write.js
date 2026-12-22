@@ -1,0 +1,21 @@
+const { chromium, rec, glide, done, mark, calm } = require('./vlib');
+const { present, room } = require('./lib');
+const fs = require('fs'); const T = JSON.parse(fs.readFileSync('marks.json'));
+(async () => {
+  const b = await chromium.launch(); const id = fs.readFileSync('ifuku-id.txt','utf8').trim();
+  const p = await rec(b, 'aoki', 'raw');
+  await room(p, id); await calm(p); await present(p, '1.2'); await p.waitForTimeout(1500);
+  const s = mark(p);
+  const cb = p.getByRole('checkbox'); console.log('cb', await cb.count(), (await cb.evaluateAll(es => es.map(e => e.getAttribute('aria-label') || e.parentElement.innerText))).join('|'));
+  for (const i of [1, 2, 5]) await glide(p, cb.nth(i), { steps: 22, pause: 450 });
+  const tb = p.getByRole('textbox').first();
+  await glide(p, tb, { steps: 25, pause: 400 });
+  await p.keyboard.type('お小遣いで買うので、まず値段を見る', { delay: 120 });
+  await p.waitForTimeout(800);
+  console.log('btns', (await p.getByRole('button').allInnerTexts()).filter(x => x.trim()).join('|').slice(0, 300));
+  const sv = p.getByRole('button', { name: /保存|送信|提出/ });
+  if (await sv.count()) await glide(p, sv.first(), { steps: 25, pause: 1500 });
+  await p.waitForTimeout(1500);
+  T.write = [s, mark(p)]; await done(p, 'clip-write.webm');
+  fs.writeFileSync('marks.json', JSON.stringify(T, null, 1)); await b.close();
+})();

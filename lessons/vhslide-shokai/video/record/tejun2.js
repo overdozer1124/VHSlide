@@ -1,0 +1,22 @@
+const { chromium, rec, glide, done, mark, calm } = require('./vlib');
+const { ctx, present, room } = require('./lib');
+const { saveDeck, invite } = require('./setup');
+const fs = require('fs'); const T = JSON.parse(fs.readFileSync('marks.json'));
+(async () => {
+  const b = await chromium.launch();
+  const t = await ctx(b, 'sensei');
+  const id = await saveDeck(t, '/home/user/VHSlide/lessons/katei-buton/ほっこりTheぶ〜トン.vhslide.json', 'buton');
+  await invite(b, t, id, ['aoki']); fs.writeFileSync('buton-id.txt', id);
+  const p = await rec(b, 'aoki', 'raw');
+  await room(p, id); await calm(p);
+  await present(p, '2.1'); const s = mark(p); await p.waitForTimeout(1000);
+  const boxes = p.getByRole('checkbox');
+  await glide(p, boxes.nth(0), { steps: 30, pause: 700 });
+  await glide(p, boxes.nth(2), { steps: 25, pause: 700 });
+  console.log('checked', await boxes.nth(0).isChecked());
+  await glide(p, p.locator('text=③ 耳を作る >> visible=true').first(), { steps: 30, pause: 500 }); await p.waitForTimeout(2200);
+  await p.mouse.move(700, 400, { steps: 15 }); await p.waitForTimeout(600);
+  await glide(p, p.locator('text=手順マップへ >> visible=true').last(), { steps: 30, pause: 500 }); await p.waitForTimeout(1800);
+  T.tejun = [s, mark(p)]; await done(p, 'clip-tejun.webm');
+  fs.writeFileSync('marks.json', JSON.stringify(T, null, 1)); await b.close();
+})();
