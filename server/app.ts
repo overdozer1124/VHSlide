@@ -2313,9 +2313,12 @@ export function createApplication(options: Options) {
             404,
             "ワークシートの操作が見つかりません。",
           );
+          // 回答1件の上限（描画シーン全体で480,000文字）より送受信の上限が
+          // 小さいと、正しい回答が413で永久に保存できなくなる。JSON化の
+          // 膨らみを見込んで1,000,000バイトまで受ける（Cloudflare版と同値）。
           const value =
             method === "POST"
-              ? JSON.parse((await body(req, 300000)).toString())
+              ? JSON.parse((await body(req, 1000000)).toString())
               : {};
           db.exec("BEGIN IMMEDIATE");
           try {

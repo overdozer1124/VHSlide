@@ -578,3 +578,63 @@ export async function exerciseWorksheets(
     400,
   );
 }
+
+// A drawing answer may validly reach 480,000 characters (flat image plus
+// placed objects). The request limit must stay above that, or such an
+// answer is rejected with 413 and can never be saved. This runs as its own
+// exercise because the shared worksheet rate budget is nearly exhausted
+// by exerciseWorksheets.
+export async function exerciseWorksheetBigAnswer(
+  call: Call,
+  id: string,
+  owner: string,
+  restart: () => Promise<void>,
+) {
+  const base = `/api/decks/${id}/worksheets`;
+  const post = async (path: string, value: unknown, status = 200) => {
+    const r = await call(base + path, "POST", value, owner);
+    assert.equal(r.status, status, await r.clone().text());
+    return r;
+  };
+  const list = async (): Promise<WorksheetView[]> => {
+    const r = await call(base, "GET", undefined, owner);
+    assert.equal(r.status, 200, await r.clone().text());
+    return (await r.json()).worksheets;
+  };
+  const drawing: WorksheetDefinition = {
+    title: "大きな描画",
+    description: "",
+    fields: [
+      {
+        id: "draw",
+        label: "描画",
+        kind: "drawing",
+        options: [],
+        placeholder: "",
+        section: "",
+        wide: true,
+      },
+    ],
+  };
+  await post("", drawing);
+  const sheet = (await list())[0];
+  await post(`/${sheet.id}/status`, { status: "open" });
+  const bigJpeg = `data:image/jpeg;base64,/9j/${"A".repeat(110_000)}`;
+  const bigScene = JSON.stringify({
+    v: 2,
+    flat: bigJpeg,
+    objects: [0, 1, 2].map((i) => ({
+      id: `obj${i}`,
+      src: bigJpeg,
+      x: 0,
+      y: 0,
+      w: 0.5,
+      h: 0.5,
+    })),
+    strokes: "",
+  });
+  assert.ok(bigScene.length > 300_000 && bigScene.length <= 480_000);
+  await post(`/${sheet.id}/answer`, { values: { draw: bigScene } });
+  await restart();
+  assert.equal((await list())[0].own?.values.draw, bigScene);
+}

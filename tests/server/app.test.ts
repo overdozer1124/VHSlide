@@ -1,6 +1,9 @@
 import { exerciseEmbedStates } from "../support/embedStates.ts";
 import { exerciseEmbedAnswers } from "../support/embedAnswers.ts";
-import { exerciseWorksheets } from "../support/worksheets.ts";
+import {
+  exerciseWorksheets,
+  exerciseWorksheetBigAnswer,
+} from "../support/worksheets.ts";
 import { exerciseUserApps } from "../support/userApps.ts";
 import { exerciseWorksheetMerge } from "../support/worksheetMerge.ts";
 import { exercisePermissionOrder } from "../support/permission-order.ts";
@@ -1716,6 +1719,14 @@ test("worksheets isolate accounts, enforce membership, validate fields and persi
   await invite(id, bob);
   const other = await create();
   await exerciseWorksheets(request, id, other, alice, bob, eve, async () => {
+    await app.close();
+    await start();
+  });
+});
+
+test("worksheet drawing answers near the per-answer maximum still save", async () => {
+  const id = await create();
+  await exerciseWorksheetBigAnswer(request, id, alice, async () => {
     await app.close();
     await start();
   });

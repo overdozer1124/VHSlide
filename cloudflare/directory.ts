@@ -2351,7 +2351,10 @@ export class Directory extends DurableObject<Env> {
         404,
         "ワークシートの操作が見つかりません。",
       );
-      const value = method === "POST" ? await input(request, 300000) : {};
+      // 回答1件の上限（描画シーン全体で480,000文字）より送受信の上限が
+      // 小さいと、正しい回答が413で永久に保存できなくなる。JSON化の
+      // 膨らみを見込んで1,000,000バイトまで受ける（Node版と同値）。
+      const value = method === "POST" ? await input(request, 1000000) : {};
       return this.ctx.storage.transactionSync(() => {
         const current = this.access(id, user);
         const host = current.owner === user.id;
