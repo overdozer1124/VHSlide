@@ -86,6 +86,7 @@ import type { RailPageAddition } from "./SlideRail";
 import { SlideRail } from "./SlideRail";
 import type { RailDragSource } from "./RailDrag";
 import type { OpenThumbnailMenu } from "./ThumbnailMenu";
+import { BackgroundImageControls } from "./BackgroundImageControls";
 const ZOOM_RUNGS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5, 3];
 const colors = [
   "#ffffff",
@@ -110,6 +111,8 @@ interface EditorProps {
   onUndo: () => void;
   onRedo: () => void;
   onReplaceImage: (file: File, id: string) => void;
+  /** Choose a background image for the current slide (App's image path). */
+  onBackgroundImage?: (file: File) => void;
   onFooterChange: (id: string, text: string) => void;
   cloud?: CloudWorkspace;
   deck: Deck;
@@ -195,6 +198,7 @@ export function Editor({
   onUndo,
   onRedo,
   onReplaceImage,
+  onBackgroundImage,
   onFooterChange,
   cloud,
   deck,
@@ -1438,6 +1442,14 @@ export function Editor({
                         />
                       ))}
                     </div>
+                    <BackgroundImageControls
+                      image={slide.backgroundImage}
+                      disabled={!editable || !onBackgroundImage}
+                      onChoose={(file) => onBackgroundImage?.(file)}
+                      onChange={(backgroundImage) =>
+                        updateSlide({ backgroundImage })
+                      }
+                    />
                     <p className="inspector-note">
                       キャンバスの中の文字や図形をタップすると、色や大きさを変えられます。
                     </p>

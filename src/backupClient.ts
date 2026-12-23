@@ -210,6 +210,11 @@ export async function restoreFullBackup(
     for (const slide of snapshot.deck.slides)
       for (const e of slide.elements)
         if (e.type === "image") e.src = replacements.get(e.src!)!;
+    for (const slide of snapshot.deck.slides)
+      if (slide.backgroundImage)
+        slide.backgroundImage.src = replacements.get(
+          slide.backgroundImage.src,
+        )!;
     progress("スライド・付箋・共有設定を保存しています…");
     await request(`/api/decks/${id}/restore`, {
       method: "POST",

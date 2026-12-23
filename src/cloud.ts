@@ -21,7 +21,7 @@ import type { EditAccess, SlideComment } from "./permissions";
 import * as Y from "yjs";
 import { QuillBinding } from "y-quill";
 import type { Deck, Slide } from "./model";
-import { serializeDeck } from "./model";
+import { serializeDeck, slideImageSources } from "./model";
 import { environmentDisplayMode } from "./displayMode";
 import type { DisplayMode } from "./displayMode";
 import {
@@ -109,9 +109,8 @@ export async function portableDeck(
   const next = structuredClone(deck);
   const sources = new Set<string>();
   for (const slide of next.slides)
-    for (const e of slide.elements)
-      if (e.type === "image" && e.src?.startsWith("/api/decks/"))
-        sources.add(e.src);
+    for (const src of slideImageSources(slide))
+      if (src.startsWith("/api/decks/")) sources.add(src);
   const embedded = new Map<string, string>();
   await Promise.all(
     [...sources].map(async (src) => {
@@ -134,13 +133,20 @@ export async function portableDeck(
     }),
   );
   let missingPhotos = 0;
-  for (const slide of next.slides)
+  for (const slide of next.slides) {
     for (const e of slide.elements)
       if (e.type === "image" && e.src?.startsWith("/api/decks/")) {
         const data = embedded.get(e.src);
         if (data) e.src = data;
         else missingPhotos++;
       }
+    const bg = slide.backgroundImage;
+    if (bg?.src.startsWith("/api/decks/")) {
+      const data = embedded.get(bg.src);
+      if (data) bg.src = data;
+      else missingPhotos++;
+    }
+  }
   serializeDeck(next);
   return { deck: next, missingPhotos };
 }

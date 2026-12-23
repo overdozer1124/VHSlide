@@ -185,6 +185,8 @@ function parseOneSlide(raw: unknown): Slide {
             y: 0,
             sheetId: undefined,
             speakerNotes: undefined,
+            // Background images are not part of students' slides (1.1.0).
+            backgroundImage: undefined,
           },
         ],
       }),

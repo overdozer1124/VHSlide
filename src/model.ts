@@ -108,6 +108,82 @@ export interface Element {
   fill?: string;
   stroke?: string;
 }
+export type BackgroundLayout = "contain" | "cover" | "tile";
+/** An image drawn over the slide's background colour (1.1.0). */
+export interface BackgroundImage {
+  /** Same forms as an image element: a data URL or a deck asset path. */
+  src: string;
+  layout: BackgroundLayout;
+  /** 0–1 (1 = as is, 0 = invisible). */
+  opacity: number;
+  /** Tile width in canvas px (40–480), used when layout is "tile". */
+  tileSize?: number;
+}
+export const BACKGROUND_LAYOUTS: readonly BackgroundLayout[] = [
+  "contain",
+  "cover",
+  "tile",
+];
+export const TILE_SIZE_MIN = 40;
+export const TILE_SIZE_MAX = 480;
+export const defaultBackgroundImage = (src: string): BackgroundImage => ({
+  src,
+  layout: "cover",
+  opacity: 1,
+  tileSize: 160,
+});
+/** The one rule for image sources, shared by image elements and
+ * background images: an embedded data URL or this deck's asset path. */
+export function isImageSource(src: unknown): src is string {
+  return (
+    typeof src === "string" &&
+    (/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(src) ||
+      /^\/api\/decks\/[a-f0-9-]{36}\/assets\/[a-f0-9-]{36}$/.test(src))
+  );
+}
+/** Every image source a slide uses: image elements and the background. */
+export function slideImageSources(slide: Slide): string[] {
+  const sources = slide.elements
+    .filter((e) => e.type === "image")
+    .map((e) => e.src!);
+  if (slide.backgroundImage) sources.push(slide.backgroundImage.src);
+  return sources;
+}
+const clampNumber = (v: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, v));
+/** Normalise a stored background image. Returns undefined when the item
+ * is unusable (unknown layout, non-numeric values) so the slide falls
+ * back to its colour; a src outside the image rule is a hard failure. */
+export function parseBackgroundImage(
+  raw: unknown,
+  fail: () => never,
+): BackgroundImage | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const b = raw as Record<string, unknown>;
+  if (typeof b.src !== "string" || b.src.length > 12_000_000) fail();
+  if (!isImageSource(b.src)) fail();
+  if (!BACKGROUND_LAYOUTS.includes(b.layout as BackgroundLayout))
+    return undefined;
+  const opacity =
+    b.opacity === undefined
+      ? 1
+      : typeof b.opacity === "number" && Number.isFinite(b.opacity)
+        ? clampNumber(b.opacity, 0, 1)
+        : undefined;
+  if (opacity === undefined) return undefined;
+  let tileSize: number | undefined;
+  if (b.tileSize !== undefined) {
+    if (typeof b.tileSize !== "number" || !Number.isFinite(b.tileSize))
+      return undefined;
+    tileSize = clampNumber(b.tileSize, TILE_SIZE_MIN, TILE_SIZE_MAX);
+  }
+  return {
+    src: b.src as string,
+    layout: b.layout as BackgroundLayout,
+    opacity,
+    ...(tileSize === undefined ? {} : { tileSize }),
+  };
+}
 export interface Slide {
   speakerNotes?: string;
   footerLabel?: string;
@@ -119,6 +195,7 @@ export interface Slide {
   y: number;
   title: string;
   background: string;
+  backgroundImage?: BackgroundImage;
   elements: Element[];
 }
 export interface Sheet {
@@ -699,6 +776,13 @@ export function parseDeck(input: string): Deck {
         : { speakerNotes: str(s.speakerNotes, 10000) }),
       ...(s.hidden === undefined || !bool(s.hidden) ? {} : { hidden: true }),
       background: color(s.background),
+      ...(() => {
+        const backgroundImage =
+          s.backgroundImage === undefined
+            ? undefined
+            : parseBackgroundImage(s.backgroundImage, fail);
+        return backgroundImage ? { backgroundImage } : {};
+      })(),
       elements: s.elements.map((e: any): Element => {
         if (
           !e ||
@@ -929,13 +1013,7 @@ export function parseDeck(input: string): Deck {
           };
         if (e.type === "image") {
           const src = str(e.src, 12_000_000);
-          if (
-            !/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(
-              src,
-            ) &&
-            !/^\/api\/decks\/[a-f0-9-]{36}\/assets\/[a-f0-9-]{36}$/.test(src)
-          )
-            fail();
+          if (!isImageSource(src)) fail();
           return {
             ...base,
             src,

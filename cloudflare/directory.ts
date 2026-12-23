@@ -2098,6 +2098,20 @@ export class Directory extends DurableObject<Env> {
                 user,
               );
             }
+        for (const slide of deck.slides) {
+          const bg = slide.backgroundImage;
+          if (!bg) continue;
+          insist(
+            bg.src.startsWith("data:"),
+            400,
+            "写真を含むJSONを読み込んでから保存してください。",
+          );
+          bg.src = await this.saveAsset(
+            work,
+            fromBase64(bg.src.slice(bg.src.indexOf(",") + 1)),
+            user,
+          );
+        }
         await checked(
           await room(this.env, work.id).fetch(
             internal("/init", { id: work.id, deck }),

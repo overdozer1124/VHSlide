@@ -1,13 +1,9 @@
-import type { Deck } from "./model.ts";
+import { slideImageSources, type Deck } from "./model.ts";
 import type { SlideComment } from "./permissions.ts";
 import { AccessError } from "./permissions.ts";
 export const pendingAssetSchema = `CREATE TABLE IF NOT EXISTS pending_asset_access(asset TEXT PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE, user_id TEXT NOT NULL);`;
 export function imageSources(deck: Deck): Set<string> {
-  return new Set(
-    deck.slides.flatMap((s) =>
-      s.elements.filter((e) => e.type === "image").map((e) => e.src!),
-    ),
-  );
+  return new Set(deck.slides.flatMap(slideImageSources));
 }
 export function visibleComments(
   deck: Deck,

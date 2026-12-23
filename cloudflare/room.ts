@@ -34,7 +34,7 @@ import { AccessError, parseComment } from "../src/permissions.ts";
 import type { EditAccess, SlideComment } from "../src/permissions.ts";
 import { DurableObject } from "cloudflare:workers";
 import * as Y from "yjs";
-import { parseDeck } from "../src/model.ts";
+import { parseDeck, slideImageSources } from "../src/model.ts";
 import type { Deck } from "../src/model.ts";
 import {
   createSharedDeck,
@@ -153,18 +153,17 @@ export class SlideRoom extends DurableObject<Env> {
     const deck = parseDeck(raw),
       id = this.id();
     for (const slide of deck.slides)
-      for (const e of slide.elements)
-        if (e.type === "image") {
-          const asset = new RegExp(
-            `^/api/decks/${id}/assets/([a-f0-9-]{36})$`,
-          ).exec(e.src ?? "");
-          insist(
-            asset &&
-              one(this.sql, "SELECT id FROM assets WHERE id=?", asset[1]),
-            400,
-            "この作品の写真を使ってください。",
-          );
-        }
+      for (const src of slideImageSources(slide)) {
+        const asset = new RegExp(
+          `^/api/decks/${id}/assets/([a-f0-9-]{36})$`,
+        ).exec(src);
+        insist(
+          asset &&
+            one(this.sql, "SELECT id FROM assets WHERE id=?", asset[1]),
+          400,
+          "この作品の写真を使ってください。",
+        );
+      }
     return deck;
   }
   private currentMedia() {

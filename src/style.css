@@ -1292,6 +1292,12 @@ h1 span {
 .element {
   position: absolute;
 }
+/* The slide's background image (1.1.0): over the colour, under objects. */
+.slide-background-image {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
 .editor-pager {
   overflow: hidden;
   touch-action: none;
@@ -1501,6 +1507,71 @@ h1 span {
   height: 29px;
   border: 1px solid #e0e5dc;
   border-radius: 5px;
+}
+/* Slide background image settings (1.1.0). */
+.background-image-controls {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border-soft);
+}
+.background-image-controls h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.background-image-preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+.background-image-preview > div {
+  position: absolute;
+  inset: 0;
+}
+.background-layout-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.background-layout-buttons button {
+  padding: 7px 4px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 13px;
+}
+.background-layout-buttons button[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background: var(--color-surface-tint);
+  font-weight: 700;
+}
+#editor-inspector .background-range {
+  display: grid;
+  gap: 4px;
+}
+.background-range span {
+  display: flex;
+  justify-content: space-between;
+}
+.background-range output {
+  color: var(--color-text-sub);
+}
+.background-range input[type="range"] {
+  width: 100%;
+  accent-color: var(--color-primary);
+}
+.background-image-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .inspector-note {
   color: #9aa491;
