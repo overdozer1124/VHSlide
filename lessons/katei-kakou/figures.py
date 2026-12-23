@@ -70,3 +70,28 @@ for i, (k, v) in enumerate([('エネルギー', '389kcal'), ('たんぱく質', 
     yy = 64 + i * (y - 64) / 5; hh = (y - 64) / 5
     b += f'<path d="M584 {yy+hh} H918" stroke="#3b2f25" stroke-width="1.2"/>' + T(604, yy + hh / 2 + 7, k, 19, a='start') + T(898, yy + hh / 2 + 7, v, 20, b=1, a='end')
 svg('hyoji', 920, H, b)
+
+# 見比べる2つのロールパン（架空の商品）。24ページめで、入力欄の上に置く
+W, K, LN = 452, 82, 'stroke="#3b2f25" stroke-width="1.3"'
+def package(x, mark, name, col, raw, vol, date, nut):
+    b = f'<path d="M{x+2} 40 V14 q0 -12 12 -12 h{W-28} q12 0 12 12 V40 z" fill="{col}"/><circle cx="{x+26}" cy="21" r="15" fill="#fff"/>' + T(x + 26, 28, mark, 20, col, 1)
+    b += T(x + 52, 28, name, 20, '#fff', 1, 'start')
+    for i in range(3): b += f'<ellipse cx="{x+W-108+i*38}" cy="22" rx="17" ry="11" fill="#d9963f" stroke="#fff" stroke-width="2"/><path d="M{x+W-116+i*38} 18 q8 -5 16 0" fill="none" stroke="#f6d08c" stroke-width="2.5"/>'
+    y = 40
+    def cell(cx, w, h, k, ls, bold=0):
+        r = f'<rect x="{cx}" y="{y}" width="{K}" height="{h}" fill="#f6e9dc" {LN}/><rect x="{cx+K}" y="{y}" width="{w-K}" height="{h}" fill="#fff" {LN}/>' + T(cx + K / 2, y + h / 2 + 6, k, 15.5, b=1)
+        for i, l in enumerate(ls): r += T(cx + K + 8, y + (h - 21 * len(ls)) / 2 + 16 + 21 * i, l, 16, b=bold, a='start')
+        return r
+    w = W - 4; x0 = x + 2
+    b += cell(x0, 200, 27, '名称', ['パン']) + cell(x0 + 200, w - 200, 27, '内容量', [vol]); y += 27
+    b += cell(x0, w, 69, '原材料名', raw); y += 69
+    b += cell(x0, w, 27, '消費期限', [date], 1); y += 27
+    b += cell(x0, w, 27, '保存方法', ['直射日光、高温多湿を避けて保存']); y += 27
+    b += cell(x0, w, 27, '製造者', ['○○製パン株式会社　○○県○○市' if mark == 'A' else '△△食品株式会社　△△県△△市']); y += 27
+    b += f'<rect x="{x0}" y="{y}" width="{K}" height="46" fill="#f6e9dc" {LN}/><rect x="{x0+K}" y="{y}" width="{w-K}" height="46" fill="#fff" {LN}/>' + T(x0 + K / 2, y + 19, '栄養成分', 15.5, b=1) + T(x0 + K / 2, y + 38, '1個当たり', 14)
+    cw = (w - K) / 5
+    for i, (k, v) in enumerate(zip(('エネルギー', 'たんぱく質', '脂質', '炭水化物', '食塩相当量'), nut)):
+        b += T(x0 + K + cw * (i + .5), y + 18, k, 13.5) + T(x0 + K + cw * (i + .5), y + 38, v, 16.5, b=1)
+    return b
+svg('rollpan', 920, 266, package(0, 'A', 'バターロール', '#c2502a', ['小麦粉（国内製造）、砂糖、バター、卵、', '脱脂粉乳、パン酵母、食塩、', '（一部に小麦・卵・乳成分を含む）'], '6個', '4月12日', ('108kcal', '3.0g', '3.6g', '16.0g', '0.3g'))
+    + package(468, 'B', 'ソフトロール', '#2f7f8a', ['小麦粉（国内製造）、糖類、マーガリン、', '植物油脂、パン酵母、食塩／乳化剤、', '酢酸Na、香料、（一部に小麦・大豆を含む）'], '4個', '4月15日', ('96kcal', '2.9g', '1.9g', '16.9g', '0.4g')))
