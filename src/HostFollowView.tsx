@@ -311,7 +311,12 @@ function FollowPage({
 }) {
   const t = useStudentText();
   return page ? (
-    <FittedFollowPage page={page} presenting={presenting} />
+    <FittedFollowPage
+      page={page}
+      caption={
+        presenting ? undefined : `${page.y + 1}.${page.x + 1}　${page.title}`
+      }
+    />
   ) : (
     <div className="host-follow-page">
       <p role="status">{t("follow.loadingHostPage")}</p>
@@ -320,20 +325,17 @@ function FollowPage({
 }
 function FittedFollowPage({
   page,
-  presenting,
+  caption,
 }: {
   page: Slide;
-  presenting?: boolean;
+  /** The line above the page; omitted while presenting. */
+  caption?: string;
 }) {
   const frame = useRef<HTMLDivElement>(null),
     zoom = useFitCanvas(frame, 0, 0);
   return (
     <div className="host-follow-page" data-follow-page={page.id}>
-      {!presenting && (
-        <p>
-          {page.y + 1}.{page.x + 1}　{page.title}
-        </p>
-      )}
+      {caption && <p>{caption}</p>}
       <div ref={frame} className="host-follow-canvas">
         <Canvas surveyInteractive slide={page} zoom={zoom} />
       </div>
@@ -674,10 +676,14 @@ function FollowEditSlide({
           : t("follow.loadingSlide")}
       </div>
     );
+  // Do not wrap this in another .host-follow-page: the inner one would
+  // shrink to its content and freeze the canvas at the stand-in zoom.
   return (
-    <div className="host-follow-page">
-      {view.name && <p>{t("common.slideOf", { name: view.name })}</p>}
-      <FittedFollowPage page={view.slide} presenting />
-    </div>
+    <FittedFollowPage
+      page={view.slide}
+      caption={
+        view.name ? t("common.slideOf", { name: view.name }) : undefined
+      }
+    />
   );
 }

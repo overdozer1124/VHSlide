@@ -202,6 +202,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { resolve, join, extname } from "node:path";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { inlineScriptSources, resolveManual } from "./manual.ts";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { WebSocket, WebSocketServer } from "ws";
 import * as Y from "yjs";
@@ -3729,7 +3730,16 @@ export function createApplication(options: Options) {
         404,
         "見つかりません。",
       );
-      if (file === root || !extname(file)) file = join(root, "index.html");
+      const manual = resolveManual(root, decodeURIComponent(path));
+      if (manual && "redirect" in manual) {
+        res.writeHead(307, {
+          Location: encodeURI(manual.redirect) + url.search,
+          "Cache-Control": "no-store",
+        });
+        return res.end();
+      }
+      if (manual) file = manual.file;
+      else if (file === root || !extname(file)) file = join(root, "index.html");
       insist(
         statSync(file, { throwIfNoEntry: false })?.isFile(),
         404,
@@ -3742,15 +3752,30 @@ export function createApplication(options: Options) {
         ".svg": "image/svg+xml",
         ".png": "image/png",
         ".ico": "image/x-icon",
+        ".pdf": "application/pdf",
       };
+      const bytes = readFileSync(file);
+      // The manual's search page carries its index in an inline script; allow
+      // exactly that script instead of loosening the policy.
+      if (manual && extname(file) === ".html")
+        res.setHeader(
+          "Content-Security-Policy",
+          String(res.getHeader("Content-Security-Policy")).replace(
+            "script-src 'self'",
+            `script-src 'self'${inlineScriptSources(bytes.toString("utf8"))}`,
+          ),
+        );
       res.writeHead(200, {
         "Content-Type": mime[extname(file)] ?? "application/octet-stream",
         "Cache-Control":
           extname(file) === ".html"
             ? "no-store"
-            : "public, max-age=31536000, immutable",
+            : manual
+              ? // Manual file names carry no content hash, so always revalidate.
+                "public, max-age=0, must-revalidate"
+              : "public, max-age=31536000, immutable",
       });
-      res.end(method === "HEAD" ? undefined : readFileSync(file));
+      res.end(method === "HEAD" ? undefined : bytes);
     } catch (error) {
       if (res.headersSent) return res.end();
       const status =

@@ -405,7 +405,7 @@ export function TeacherConsole({
                         </span>
                         <span className="console-thumb-label">
                           <span>
-                            {s.x + 1}.{s.y + 1} {s.title}
+                            {s.y + 1}.{s.x + 1} {s.title}
                           </span>
                           {hasForm(s) && (
                             <span className="console-form-chip">回答欄</span>

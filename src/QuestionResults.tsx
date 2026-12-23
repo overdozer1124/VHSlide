@@ -95,7 +95,9 @@ function drawingValue(
   question: QuestionRef,
   response: WorksheetResponse | SurveyResponse,
 ): string | null {
-  if (question.source !== "field") return null;
+  // Only drawing questions hold an image; a text answer is a string too.
+  if (question.source !== "field" || question.category !== "drawing")
+    return null;
   const value = (response as WorksheetResponse).values[question.id];
   return typeof value === "string" && value ? value : null;
 }
