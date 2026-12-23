@@ -8,6 +8,25 @@ import {
   effectiveGroupId,
   GroupError,
 } from "./groups";
+import { parseGroupNames } from "./groupNames";
+
+describe("group names typed by the host", () => {
+  it("drops blank lines and normalises spaces", () => {
+    expect(parseGroupNames(" 1班 \r\n\n　\n赤　 組\n")).toEqual({
+      names: ["1班", "赤 組"],
+    });
+  });
+  it("explains problems before anything is sent", () => {
+    expect(parseGroupNames("\n \n").problem).toBeTruthy();
+    expect(parseGroupNames("1班\n2班\n 1班").problem).toContain("「1班」が重複");
+    expect(parseGroupNames("あ".repeat(21)).problem).toContain("20文字");
+    expect(parseGroupNames("あ".repeat(20)).problem).toBeUndefined();
+    const many = (n: number) =>
+      Array.from({ length: n }, (_, i) => `${i + 1}班`).join("\n");
+    expect(parseGroupNames(many(12)).problem).toBeUndefined();
+    expect(parseGroupNames(many(13)).problem).toContain("12件");
+  });
+});
 
 function fixture() {
   const db = new DatabaseSync(":memory:");
