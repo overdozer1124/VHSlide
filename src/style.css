@@ -8391,10 +8391,16 @@ html.embed-screen-capturing .selected-element {outline:none;}
 .group-chip-mine { font-size:10px;background:#f2b04a;color:#4a3200;border-radius:999px;padding:0 6px; }
 .group-bar-note { margin:0;font-size:11px;color:#5c7263;line-height:1.5; }
 .webbing-groups-summary { border:1px solid #d4dfd7;border-radius:10px;background:#f3f7f1;padding:10px 12px; }
+.webbing-groups-summary { display:flex;flex-direction:column;gap:10px; }
 .webbing-groups-summary p { margin:0;line-height:1.6; }
+.webbing-groups-summary h4 { margin:0;font-size:14px; }
+.webbing-group-list { margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px; }
+.webbing-group-row { display:flex;gap:8px;flex-wrap:wrap;align-items:center; }
+.webbing-group-row input { flex:1;min-width:140px;max-width:320px;padding:8px 10px;border:1px solid var(--color-border-strong,#b9cdbd);border-radius:var(--radius-control,8px);background:var(--color-surface,#ffffff);font:inherit; }
+.webbing-group-name { min-width:140px;font-weight:600;overflow-wrap:anywhere; }
 .webbing-grouped-toggle { flex-direction:row !important;align-items:center;gap:8px;font-weight:600; }
-.webbing-group-setup { display:flex;flex-direction:column;gap:8px;width:100%; }
-.webbing-group-setup label { display:flex;flex-direction:column;gap:5px;font-weight:600; }
+.webbing-group-setup { display:flex;flex-direction:column;align-items:flex-start;gap:8px;width:100%; }
+.webbing-group-setup label { display:flex;flex-direction:column;gap:5px;width:100%;font-weight:600; }
 .webbing-group-setup textarea { padding:8px 10px;border:1px solid #b9cdbd;border-radius:8px;font:inherit; }
 /* Webbing map zoom (per-viewer; the shared map data is unchanged) */
 .webbing-stage.is-zoomed { cursor:grab; }
