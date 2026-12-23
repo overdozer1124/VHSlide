@@ -517,9 +517,6 @@ export default function App() {
   const fileOpenEpoch = useRef(0);
   const [saveStatus, setSaveStatus] = useState("この端末に自動保存");
   const [protectSaved, setProtectSaved] = useState(!!boot.error);
-  const [help, setHelp] = useState(false);
-  const helpClose = useRef<HTMLButtonElement>(null);
-  const helpOpener = useRef<HTMLElement | null>(null);
   const updatesOpener = useRef<HTMLElement | null>(null);
   function restoreSecondaryFocus(source: HTMLElement | null) {
     requestAnimationFrame(() => {
@@ -531,24 +528,11 @@ export default function App() {
       target?.focus({ preventScroll: true });
     });
   }
-  function closeHelp() {
-    setHelp(false);
-    restoreSecondaryFocus(helpOpener.current);
+  /** The manual is a separate static site; it opens in its own tab so the
+   * work in this one (page, selection, undo history, input) stays as is. */
+  function openManual() {
+    window.open("./manual/", "_blank", "noopener");
   }
-  function toggleHelp() {
-    if (help) {
-      closeHelp();
-      return;
-    }
-    helpOpener.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    setHelp(true);
-  }
-  useEffect(() => {
-    if (help) helpClose.current?.focus({ preventScroll: true });
-  }, [help]);
   const [updatesOpen, setUpdatesOpen] = useState(
     () => location.hash === "#updates",
   );
@@ -1898,7 +1882,7 @@ export default function App() {
         return;
       if (
         (event.target as HTMLElement).closest(
-          "input,textarea,select,[contenteditable],[role=menu],[role=dialog],.help-panel",
+          "input,textarea,select,[contenteditable],[role=menu],[role=dialog]",
         )
       )
         return;
@@ -2016,7 +2000,7 @@ export default function App() {
         event.target instanceof globalThis.Element ? event.target : null;
       if (
         target?.closest(
-          "input,textarea,select,[role=menu],[role=dialog],.help-panel,.slide-table",
+          "input,textarea,select,[role=menu],[role=dialog],.slide-table",
         ) ||
         (target?.closest("[contenteditable]") &&
           !target.closest(".editor-page-current .element")) ||
@@ -2058,7 +2042,7 @@ export default function App() {
         event.target instanceof globalThis.Element ? event.target : null;
       if (
         target?.closest(
-          "input,textarea,select,[role=menu],[role=dialog],.help-panel,.slide-table",
+          "input,textarea,select,[role=menu],[role=dialog],.slide-table",
         ) ||
         (target?.closest("[contenteditable]") &&
           !target.closest(".editor-page-current .element")) ||
@@ -2093,7 +2077,7 @@ export default function App() {
       if (
         view !== "editor" ||
         target?.closest(
-          "input,textarea,select,[role=menu],[role=dialog],.help-panel,.slide-table",
+          "input,textarea,select,[role=menu],[role=dialog],.slide-table",
         )
       )
         return;
@@ -3878,7 +3862,7 @@ export default function App() {
         portal
         items={[
           { label: "更新履歴", action: openUpdates },
-          { label: "使い方", action: toggleHelp },
+          { label: "使い方", action: openManual },
           { label: "ファイルサイズ", action: () => setDeckSizeOpen(true) },
           ...(operatePage
             ? [
@@ -4501,43 +4485,6 @@ export default function App() {
               </ToolbarScroller>
             )}
           </>
-        )}
-        {help && view !== "present" && (
-          <aside
-            className="help-panel"
-            aria-label="使い方"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                closeHelp();
-              }
-            }}
-          >
-            <div>
-              <strong>よこに話題を、たてに発見を。</strong>
-              <p>
-                カードを押すと編集できます。右の＋で右に、下の＋で下にページを追加。
-                <br />
-                並べ替えはドラッグ、または「移動」→移動先をタップ。発表中は矢印キー・スワイプでも進めます。
-                <br />
-                マップはピンチで拡大すると編集画面へ、編集中はピンチインでマップへ戻ります。番号一覧や番号検索でも探せます。
-                <br />
-                編集中は文字・画像の上でも1本指でスワイプしてページを移動できます。タッチパッドは2本指で操作します。要素はタップして選び、選択枠の辺・四隅をドラッグしてサイズを変更します。Altキーを押しながら枠をドラッグすると移動できます。
-              </p>
-              <small>
-                データはこのブラウザに保存されます。授業の終わりにはJSONファイルも保存しましょう。
-              </small>
-            </div>
-            <button
-              className="icon-button"
-              ref={helpClose}
-              aria-label="使い方を閉じる"
-              onClick={closeHelp}
-            >
-              <X size={18} />
-            </button>
-          </aside>
         )}
         {importChoice && (
           <ImportRowChoiceDialog

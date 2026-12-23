@@ -762,24 +762,6 @@ h1 span {
   margin-left: auto;
   font-size: 12px;
 }
-.help-panel {
-  margin: 20px 38px 0;
-  padding: 20px 24px;
-  background: #edf3e7;
-  border: 1px solid #dce7d3;
-  border-radius: 9px;
-  display: flex;
-  justify-content: space-between;
-  font-size: 14px;
-}
-.help-panel p {
-  line-height: 1.9;
-  margin: 9px 0;
-  color: #6c7f65;
-}
-.help-panel small {
-  color: #74876d;
-}
 .toast {
   position: fixed;
   bottom: 25px;
@@ -2006,11 +1988,6 @@ h1 span {
   .page-footer > span:nth-child(2) {
     display: none;
   }
-  .help-panel {
-    margin: 15px;
-    padding: 16px;
-    font-size: 13px;
-  }
   .editor-main {
     height: auto;
     min-height: calc(100dvh - 143px);
@@ -2891,17 +2868,6 @@ h1 span {
   padding: 2px 12px;
   min-height: 28px;
   flex-shrink: 0;
-}
-.mapping .help-panel {
-  position: fixed;
-  top: 90px;
-  left: 12px;
-  right: 12px;
-  z-index: 100;
-  margin: 0;
-  max-height: calc(100dvh - 108px);
-  overflow: auto;
-  box-shadow: 0 8px 24px #173d3826;
 }
 @media (max-width: 760px) {
   .mapping .view-bar {
@@ -6135,6 +6101,9 @@ h1 span {
 .image-window {position:relative;width:100%;height:100%;overflow:hidden;}
 .image-controls,.cell-controls,.text-selection-controls {display:grid;gap:12px;border-top:1px solid #dce5dc;padding-top:16px;margin-top:16px;}
 .image-controls textarea {width:100%;resize:vertical;min-height:72px;}
+/* The shared base of every modal. Keep it above .crop-backdrop, which
+   overrides the same properties when both classes are used. */
+.modal-backdrop {position:fixed;inset:0;background:var(--color-overlay,rgba(23,61,56,.45));z-index:1100;display:grid;place-items:center;padding:16px;}
 .crop-backdrop {position:fixed;inset:0;background:#15382c66;z-index:1100;display:grid;place-items:center;padding:16px;}
 .crop-dialog {width:min(780px,100%);max-height:94dvh;overflow:auto;background:white;border-radius:16px;padding:22px;box-shadow:0 14px 80px #1235;}
 .crop-dialog header {display:flex;justify-content:space-between;gap:12px;align-items:start;}
@@ -7240,7 +7209,7 @@ h1 span {
 .thinking-created-box { margin:0 0 12px;border:1px solid #b7a8d9;background:#faf8ff;border-radius:10px;padding:10px 12px; }
 .thinking-created-box p { margin:0 0 8px;font-size:13px; }
 .thinking-created-actions { display:flex;gap:8px;flex-wrap:wrap; }
-.edit-slide-viewer { background:#fff;border-radius:14px;max-width:min(1060px,94vw);max-height:92vh;overflow:auto;padding:16px 18px;box-shadow:0 18px 50px rgba(23,61,56,.35); }
+.edit-slide-viewer { background:#fff;color:var(--color-primary-ink,#173d38);border-radius:14px;max-width:min(1060px,94vw);max-height:92vh;overflow:auto;padding:16px 18px;box-shadow:0 18px 50px rgba(23,61,56,.35); }
 .edit-slide-viewer header { display:flex;align-items:center;justify-content:space-between;gap:12px; }
 .edit-slide-viewer-note { margin:8px 0 10px;font-size:12.5px;color:#7a6f5f; }
 .edit-slide-viewer-canvas { display:flex;justify-content:center; }
@@ -8906,8 +8875,14 @@ html.embed-screen-capturing .selected-element {outline:none;}
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 10px;
+  padding: 10px 0;
+  overflow-y: auto;
+}
+/* Scroll on a short screen instead of squeezing the slide or the panels. */
+.console-edit-large > * {
+  flex-shrink: 0;
 }
 .console-edit-large header {
   display: flex;
@@ -8917,6 +8892,10 @@ html.embed-screen-capturing .selected-element {outline:none;}
 }
 .console-edit-large header h3 {
   margin: 0;
+}
+/* The header's white text must not reach its white button. */
+.console-edit-large header .button {
+  color: var(--color-primary-ink, #173d38);
 }
 
 /* Free-edit feedback (§4.3, stage 2a) */
@@ -8952,9 +8931,15 @@ html.embed-screen-capturing .selected-element {outline:none;}
   padding: 8px 14px;
   font-size: 14px;
 }
+/* White panels: dark text straight on the overlay was hard to read. */
+.console-edit-share,
 .console-edit-feedback {
-  border-top: 1px solid #e3ddd0;
-  padding: 10px 14px;
+  box-sizing: border-box;
+  width: min(816px, calc(100vw - 32px));
+  padding: 12px 16px;
+  border-radius: var(--radius-card, 12px);
+  background: var(--color-surface, #ffffff);
+  color: var(--color-text, #263d39);
   text-align: left;
 }
 .console-edit-feedback h4 {
@@ -8968,14 +8953,25 @@ html.embed-screen-capturing .selected-element {outline:none;}
   margin-top: 8px;
 }
 .console-edit-feedback-form input[type="text"] {
-  flex: 1 1 220px;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.console-edit-feedback-form input[type="text"],
+.console-edit-feedback-form select {
+  padding: 8px 10px;
+  border: 1px solid var(--color-input-border, #519679);
+  border-radius: var(--radius-small, 5px);
+  background: var(--color-surface, #ffffff);
+}
+.console-edit-feedback-form label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* Stage 2b: showing one student's slide (console share controls). */
-.console-edit-share {
-  margin-top: 12px;
-  border-top: 1px solid var(--hatch-widget-border, #ddd);
-  padding-top: 10px;
+.console-edit-share h4 {
+  margin: 0 0 6px;
 }
 .console-edit-share-names {
   display: inline-flex;

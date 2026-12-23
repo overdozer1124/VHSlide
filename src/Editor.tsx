@@ -586,7 +586,7 @@ export function Editor({
       !!document.querySelector('[aria-modal="true"], [role="menu"]') ||
       (target instanceof HTMLElement &&
         !!target.closest(
-          "input,textarea,select,[contenteditable],[role=dialog],.inspector,.help-panel",
+          "input,textarea,select,[contenteditable],[role=dialog],.inspector",
         ) &&
         !target.closest(".slide-table"));
     const clear = (event: KeyboardEvent) => {

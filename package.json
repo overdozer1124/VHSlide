@@ -1,7 +1,7 @@
 {
   "name": "vhslide",
   "private": true,
-"version": "1.1.1",
+"version": "1.2.0",
   "type": "module",
   "engines": {
     "node": "24.x"
@@ -22,6 +22,7 @@
     "cf:deploy": "node scripts/deploy.mjs",
     "test:cloudflare": "npm run cf:check && node --test tests/cloudflare/*.test.ts",
     "test:cloudflare:e2e": "playwright test --config playwright.cloudflare.config.ts",
+    "test:manual": "npm run build && playwright test --config playwright.manual.config.ts",
     "test:e2e:preview": "npm run build && playwright test --config playwright.preview.config.ts",
     "build:lessonspec": "node tools/lessonspec/build-distribution.mjs"
   },

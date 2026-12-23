@@ -84,11 +84,11 @@ test("guest secondary menu preserves restricted slides and exposes no host contr
       guest.getByRole("button", { name: "付箋を追加", exact: true }),
     ).toBeEnabled();
     await more.click();
+    const opened = context.waitForEvent("page");
     await guest.getByRole("menuitem", { name: "使い方", exact: true }).click();
-    await expect(
-      guest.getByRole("button", { name: "使い方を閉じる", exact: true }),
-    ).toBeFocused();
-    await guest.keyboard.press("Escape");
+    const manual = await opened;
+    await expect(manual).toHaveURL(/\/manual\/$/);
+    await manual.close();
     await expect(more).toBeFocused();
   } finally {
     await context.close();
