@@ -5,8 +5,10 @@
 //   io.mascotFallback?(themeName, kind, pose) → data URL   (optional, when SVG cannot be drawn)
 // A spec image may also be inline SVG markup ("<svg …>…</svg>"): it is drawn through io.svgToDataUrl.
 import { resolveTheme } from "./themes.mjs";
+import { chooseScene, scenes } from "./scenes.mjs";
+import { chooseMascot } from "./subjects.mjs";
 import { mascotSvg } from "./mascot.mjs";
-import { decorSvg, mix } from "./decor.mjs";
+import { decorSvg, printBackdrop, mix } from "./decor.mjs";
 import { iconSvg } from "./icons.mjs";
 
 const W = 960, H = 540, X0 = 36, X1 = 924, BOTTOM = 516;
@@ -17,8 +19,26 @@ const warn = o.warn ?? ((...a) => console.warn(...a));
 const layout = o.layout ?? spec.layout ?? "lesson-rows";
 if (!["lesson-rows", "phase-grid"].includes(layout)) throw Error(`layout は lesson-rows か phase-grid です: ${layout}`);
 const T = resolveTheme(o.theme ?? spec.theme ?? "natural");
-const mascotArg = o.mascot ?? (typeof spec.mascot === "string" ? spec.mascot : spec.mascot?.kind) ?? "onigiri";
-const useMascot = mascotArg !== "none";
+const modern = spec.visualStyle !== "classic";
+if (modern) {
+  T.shadow = false;
+  if (!T.custom && ["waves","cloth","blobs"].includes(T.decor?.style)) {
+    T.paper = true;
+    T.decor = {...T.decor, titleDark:false, titleInk:T.ink, sectionInk:T.ink, sectionNum:T.primary};
+    if (T.name === "shokutaku") Object.assign(T, {
+      bg:"#fffcf6", ink:"#203d35", primary:"#aa4027", accent:"#276248",
+      primarySoft:"#fbe9dd", accentSoft:"#e5f2e7", line:"#cadbd0", sub:"#52645b"
+    });
+  }
+}
+let mascotArg, mascotSpec, useMascot;
+function selectCharacter(L) {
+  mascotSpec = o.mascot ?? L.mascot ?? spec.mascot;
+  const requested = typeof mascotSpec === "string" ? mascotSpec : mascotSpec?.kind;
+  mascotArg = requested && requested !== "auto" ? requested : modern ? chooseMascot(spec,L) : "onigiri";
+  useMascot = mascotArg !== "none";
+  for (const key of Object.keys(images)) delete images[key];
+}
 if (!spec || typeof spec !== "object") throw Error("レッスン仕様がJSONのオブジェクトではありません。");
 if (!spec.title) throw Error("title（作品名）がありません。");
 /** Images: inline SVG markup is drawn here; everything else is resolved by the host. */
@@ -127,6 +147,10 @@ const images = {};
 async function mascot(pose) {
   if (!useMascot) return undefined;
   if (!images[pose]) {
+    const ref = mascotSpec?.poses?.[pose] ?? mascotSpec?.image;
+    if (ref) return images[pose] = (await loadImg(ref)).src;
+    const painted = (modern || !["onigiri","book","ninjin","hiyoko","kokeshi","sprout","drop","blob","heian","bunjin"].includes(mascotArg)) && io.paintedMascot?.(mascotArg, pose);
+    if (painted) return images[pose] = painted;
     try { images[pose] = await io.svgToDataUrl(mascotSvg(mascotArg, pose, T.mascot), { scale: 1.2, transparent: true, type: "webp", quality: 82 }); }
     catch (e) { // no SVG renderer: use a pre-rendered character of the base theme, if the host has one
       const fb = io.mascotFallback ? await io.mascotFallback(T.name, mascotArg, pose) : undefined;
@@ -140,12 +164,32 @@ async function mascot(pose) {
 // ---------- decor (textured backdrops) and icons ----------
 const decorOn = !!T.decor && !o.flat && (spec.decor ?? true);
 const backdrops = {};
+const baseTheme = structuredClone(T);
+let scene;
+function selectScene(L) {
+  Object.assign(T, structuredClone(baseTheme));
+  for (const key of Object.keys(backdrops)) delete backdrops[key];
+  decorFailed = false;
+  const pref = L.backgroundSet ?? spec.backgroundSet ?? "auto";
+  const preserve = pref === "auto" && (T.custom || ["chalk","emaki","kanseki","wa","greek","board","notebook"].includes(T.name));
+  scene = modern && decorOn && io.sceneImage && !preserve ? chooseScene(spec,L,mascotArg) : null;
+  if (!scene) return;
+  const [ink] = scenes[scene];
+  Object.assign(T, {bg:"#ffffff", surface:"#ffffff", ink:"#233339", sub:"#485759",
+    primary:ink, onPrimary:"#ffffff", primarySoft:mix(ink,"#ffffff",0.91),
+    accent:ink, onAccent:"#ffffff", accentSoft:mix(ink,"#ffffff",0.90),
+    line:mix(ink,"#ffffff",0.72), header:"underline", card:"fill"});
+}
 let decorFailed = false;
 async function backdrop(kind) {
   if (!decorOn || decorFailed) return undefined;
   if (!(kind in backdrops)) {
+    if (scene) {
+      if (kind === "plain") return undefined;
+      return backdrops[kind] = io.sceneImage(scene,kind);
+    }
     try {
-      const svgText = decorSvg(T, kind);
+      const svgText = (modern ? printBackdrop : decorSvg)(T, kind);
       // WebP: the same backdrop is stored on every page, and VHSlide auto-saves the whole deck to ~5MB of browser storage.
       backdrops[kind] = await io.svgToDataUrl(svgText, { scale: 0.8, type: "webp", quality: 62 });
     } catch (e) { decorFailed = true; warn("※ 装飾の背景を描画できないため、背景なしで作ります:", e.message); return undefined; }
@@ -168,7 +212,7 @@ async function iconEl(name, x, y, s, bg = T.accent) {
 }
 const mascotEl = async (pose, x, y, s) => {
   const src = await mascot(pose);
-  return src ? [{ id: nid("m"), type: "image", x, y, w: s, h: s, src, altText: pose === "think" ? "考えるキャラクター" : "キャラクター", aspectLocked: true }] : [];
+  return src ? [{ id: nid("m"), type: "image", x, y, w: s, h: s, src, altText: "マスコット", aspectLocked: true }] : [];
 };
 async function figure(file, x, y, w, h, alt) {
   const img = await loadImg(file);
@@ -224,6 +268,19 @@ function field(f, x, y, w, h, fs = 18, opts = {}) {
 function header(tag, title, meta) {
   const els = [];
   let top;
+  if (scene) {
+    const extra = meta && meta !== tag;
+    els.push(text(tag,36,extra?6:14,136,extra?30:44,18,{bold:true,color:T.primary,valign:"middle",min:12}),
+      text(title,180,6,514,62,29,{bold:true,heading:true,color:T.ink,valign:"middle",min:16}));
+    if (extra) els.push(text(meta,36,37,136,28,14,{color:T.sub,valign:"middle",min:11}));
+    return {els,top:94};
+  }
+  if (T.paper && decorReady()) {
+    els.push(text(tag,36,14,142,44,18,{bold:true,color:T.ink,valign:"middle"}),
+      text(title,184,6,meta ? 582 : 556,60,30,{bold:true,heading:true,color:T.ink,valign:"middle",min:17}));
+    if (meta && meta !== tag) els.push(text(meta,772,16,152,40,16,{color:T.sub,align:"right",valign:"middle",min:12}));
+    return {els, top:94};
+  }
   if (decorReady() && T.decor.headerBand) { // the backdrop draws the band; only the chip and the title go on top
     els.push({ ...rect(22, 14, 152, 42, "#ffffff", { shape: "rounded" }) });
     els.push(text(tag, 22, 16, 152, 38, 16, { color: T.primary, bold: true, align: "center", valign: "middle", min: 12 }));
@@ -294,7 +351,7 @@ function header(tag, title, meta) {
 /** Question band: prompt on the left, thinking mascot on the right. */
 async function ask(prompt, y, h = 72) {
   const mw = useMascot ? h + 18 : 0;
-  if (T.icons === false) return [...cardText(X0, y, X1 - X0 - mw, h, prompt, { tone: "accent", fs: 21, bold: true, align: "center" }), ...(await mascotEl("think", X1 - h - 4, y - 4, h + 8))];
+  if (T.icons === false || (modern && useMascot)) return [...cardText(X0, y, X1 - X0 - mw, h, prompt, { tone: "accent", fs: 21, bold: true, align: "center" }), ...(await mascotEl("think", X1 - h - 4, y - 4, h + 8))];
   const s = Math.min(58, h - 6), bx = X0 + s / 2;
   const c = card(bx, y, X1 - X0 - mw - s / 2, h, "accent");
   return [...c.els, ...(await iconEl("question", X0, y + (h - s) / 2, s, T.accent)),
@@ -372,6 +429,36 @@ const kinds = {
     const dark = deco ? T.decor.titleDark : T.header === "band" || T.header === "chalk";
     const els = deco ? [] : [rect(0, 0, W, H, dark ? (T.header === "chalk" ? T.bg : T.primary) : T.bg)];
     const fg = deco ? T.decor.titleInk ?? T.ink : dark ? (T.header === "chalk" ? T.ink : T.onPrimary) : T.ink;
+    if (scene) {
+      const width = s.image ? 516 : useMascot ? 570 : 842;
+      const sub = s.subtitle ?? L.course ?? spec.course ?? "";
+      const goal = s.goal ?? L.goal;
+      const note = s.note ?? L.hour;
+      if (sub) els.push(text(sub,54,58,width,40,18,{color:T.primary,bold:true,min:12}));
+      els.push(text(s.title ?? L.title,54,goal?97:112,width,128,47,{color:T.ink,bold:true,valign:"middle",heading:true,min:22}));
+      if (goal) els.push(...cardText(54,232,width,112,goal,{tone:"accent",fs:20,title:"学習の目標",valign:"top"}));
+      if (note) els.push(text(note,54,352,width,46,16,{color:T.sub,min:12}));
+      if (s.image) {
+        const art=(await figure(s.image,589,44,327,327,s.alt)).el;
+        art.y = r(44+(327-art.h)/2);
+        els.push(art);
+      } else els.push(...await mascotEl("happy",646,74,248));
+      return els;
+    }
+    if (modern && (s.image || (T.paper && deco))) {
+      const img = s.image;
+      const width = img ? 458 : 566;
+      if (img) {
+        const art = (await figure(img,538,56,394,428,s.alt)).el;
+        art.y = r((H-art.h)/2);
+        els.push(art);
+      } else els.push(...await mascotEl("happy",636,120,282));
+      els.push(text(s.subtitle ?? spec.course ?? "",54,72,width,50,18,{color:fg,min:13}),
+        text(s.title ?? L.title,54,127,width,140,48,{color:fg,bold:true,valign:"middle",heading:true,min:24}));
+      if (s.goal ?? L.goal) els.push(...cardText(54,290,width,126,s.goal ?? L.goal,{tone:"accent",fs:21,title:"学習の目標",valign:"top"}));
+      if (s.note ?? L.hour) els.push(text(s.note ?? L.hour,54,442,width,64,17,{color:fg,min:13}));
+      return els;
+    }
     if (!dark && !deco) els.push(rect(0, 0, 22, H, T.accent), { ...rect(700, 0, 260, 260, T.accentSoft, { shape: "circle" }) }, { ...rect(820, 400, 140, 140, T.primarySoft, { shape: "circle" }) });
     els.push(text(s.subtitle ?? spec.course ?? "", 64, 60, 720, 34, 20, { color: deco ? fg : dark ? T.line : T.sub }));
     els.push(text(s.title ?? L.title, 64, 104, 640, 120, 50, { color: fg, bold: true, valign: "middle", min: 30, heading: true }));
@@ -613,7 +700,7 @@ const kinds = {
           els.push(text(it.text, it.x + it.w * p[0], it.y + it.h * p[1], it.w * (1 - p[0] - p[2]), it.h * (1 - p[1] - p[3]), it.fontSize ?? 20, { bold: it.bold ?? true, align: it.align ?? "center", valign: it.valign ?? "middle", color: col(it.color) ?? T.ink, heading: it.heading, font: it.font, vertical: it.vertical, noFit: it.vertical })); }
       }
       else els.push(text(it.text, it.x, it.y, it.w, it.h, it.fontSize ?? 18, { bold: it.bold, align: it.align, valign: it.valign ?? "middle", color: col(it.color) ?? T.ink, heading: it.heading, font: it.font, vertical: it.vertical, noFit: it.vertical }));
-      if (it.link) for (const e of els.slice(before)) if (e.type !== "line") e.link = /^https?:\/\//.test(it.link) ? { url: it.link } : { slideId: it.link }; // jump to another page (same deck)
+      if (it.link) for (const e of els.slice(before)) if (e.type !== "line") e.link = /^https?:\/\//.test(it.link) ? { url: it.link } : { slideId: it.link }; // web page, or another page (same deck)
     }
     return els;
   },
@@ -622,11 +709,19 @@ const kinds = {
     const deco = !!(await backdrop("section"));
     const els = deco ? [] : [rect(0, 0, W, H, T.sectionBg ?? T.primary)];
     const fg = deco ? T.decor.sectionInk ?? T.sectionInk ?? T.onPrimary : T.sectionInk ?? T.onPrimary;
+    if (scene) {
+      els.push(text(String(s.number ?? ""),60,88,164,156,100,{bold:true,color:T.primary,valign:"middle"}),
+        text(s.name ?? "",234,100,470,88,48,{color:T.ink,bold:true,heading:true,min:20,valign:"middle"}));
+      if (s.minutes) els.push(text(s.minutes+"分",238,196,300,40,23,{color:T.primary}));
+      if (s.lead) els.push(text(s.lead,70,254,820,82,22,{color:T.ink}));
+      els.push(...await mascotEl("happy",726,74,172));
+      return els;
+    }
     if (T.card === "brutal" && !deco) els.push(rect(40, 40, W - 80, H - 80, T.ink), rect(46, 46, W - 92, H - 92, T.sectionBg ?? T.primary));
     els.push(text(String(s.number ?? ""), 80, 120, 220, 220, 120, { bold: true, color: deco ? T.decor.sectionNum ?? fg : T.sectionNum ?? fg, valign: "middle", noFit: true, heading: true }));
     els.push(text(s.name ?? "", 300, 150, 560, 80, 52, { bold: true, color: fg, valign: "middle", min: 28, heading: true }));
     if (s.minutes) els.push(text(`${s.minutes}分`, 304, 232, 300, 40, 24, { color: fg }));
-    if (s.lead) els.push(text(s.lead, 304, 290, 560, 90, 22, { color: fg }));
+    if (s.lead) els.push(text(s.lead, 304, 290, useMascot ? 440 : 560, 90, 22, { color: fg }));
     els.push(...(await mascotEl("happy", 760, 340, 150)));
     return els;
   },
@@ -716,17 +811,20 @@ const multiSheet = layout === "phase-grid" && lessons.length > 1;
 if (!multiSheet) sheets.push({ id: "main", name: spec.sheetName ?? spec.title, rowLabels: {} });
 
 const variety = {};
-await backdrop("content"); // find out early whether decorated backdrops can be drawn
+
 // Lesson identity: in a multi-lesson deck each lesson gets its own accent colour, a coloured edge and a "第N時" mark,
 // so pupils (and the map's thumbnails) show at a glance which lesson a page belongs to. spec.lessonMarks: false turns it off.
 const lessonMarks = spec.lessonMarks ?? lessons.length > 1;
 const LESSON_COLORS = [T.accent, "#2f8f6f", "#3b6fc0", "#c08a1e", "#8a55b0", "#d0607e", "#4f8f3c", "#d07a2c", "#1f8fa8", "#7a6a4a"];
 const baseLook = { accent: T.accent, accentSoft: T.accentSoft, onAccent: T.onAccent, mascot: T.mascot };
 for (const [li, L] of lessons.entries()) {
+  selectCharacter(L);
+  selectScene(L);
+  await backdrop("content");
   const mark = lessonMarks ? { color: L.color ?? LESSON_COLORS[li % LESSON_COLORS.length], label: L.mark ?? `第${li + 1}時` } : undefined;
   if (mark) {
     Object.assign(T, { accent: mark.color, accentSoft: mix(mark.color, "#ffffff", 0.86), onAccent: "#ffffff", mascot: { ...baseLook.mascot, wrap: mark.color, think: mark.color } });
-    for (const k of Object.keys(images)) delete images[k]; // characters in this lesson's colour
+
   }
   ws = { deckId: globalThis.crypto.randomUUID(), worksheetId: globalThis.crypto.randomUUID(), fields: [], sectionIds: [], section: "" };
   const sheetId = multiSheet ? `lesson-${li + 1}` : "main";
@@ -757,6 +855,11 @@ for (const [li, L] of lessons.entries()) {
       else if (S.kind === "section" || S.header === false) els = await kinds[S.kind](S, L, 0); // the slide draws its own heading
       else {
         const h = header(S.tag ?? P.name, S.heading ?? S.title ?? "", meta);
+        if (scene && buttons.length) {
+          const room = W - 194 - buttons.reduce((n,b)=>n+(b.w??150)+8,0);
+          if (room < 150) throw Error("移動ボタンの幅を減らしてください");
+          h.els[1] = text(S.heading ?? S.title ?? "",180,6,room,62,29,{bold:true,heading:true,color:T.ink,valign:"middle",min:16});
+        }
         top = h.top;
         els = [...h.els, ...(await kinds[S.kind](S, L, top))];
       }
@@ -765,7 +868,7 @@ for (const [li, L] of lessons.entries()) {
         els.push({ ...rect(bx, by, bw, 38, b.fill ?? T.accent, { shape: "rounded", stroke: "#ffffff", strokeWidth: 2 }), link: { slideId: b.to } },
           { ...text(b.text, bx, by, bw, 38, b.fontSize ?? 15, { color: b.color ?? T.onAccent, bold: true, align: "center", valign: "middle", min: 12 }), link: { slideId: b.to } });
       });
-      const bdKind = S.backdropKind ?? (S.kind === "title" ? "title" : S.kind === "section" ? "section" : S.header === false ? "plain" : "content");
+      const bdKind = S.backdropKind ?? (S.kind === "title" ? "title" : S.kind === "section" ? "section" : (S.header === false || (scene && buttons.length)) ? "plain" : "content");
       const bd = S.backdrop ? (await loadImg(S.backdrop)).src : S.backdrop === false ? undefined : await backdrop(bdKind);
       if (bd) els.unshift({ id: nid("bg"), type: "image", x: 0, y: 0, w: W, h: H, src: bd, altText: "" });
       if (mark) els.splice(bd ? 1 : 0, 0, rect(0, 0, 20, H, mark.color)); // coloured left edge

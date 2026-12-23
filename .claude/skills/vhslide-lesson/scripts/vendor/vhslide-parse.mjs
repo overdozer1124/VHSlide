@@ -1,4 +1,4 @@
-// Bundled from VHSlide 0.212.1 (268f392): parseDeck and worksheet adoption.
+// Bundled from VHSlide 1.1.0 (570ddd2): parseDeck and worksheet adoption.
 // Regenerate with: node scripts/update-vendor.mjs <vhslide checkout>
 // src/featureVersions.ts
 var featureVersionSchema = `
@@ -1310,6 +1310,39 @@ var MAX_SLIDES = 1e3;
 var MAX_FILE_BYTES = 5e7;
 var W = 960;
 var H = 540;
+var BACKGROUND_LAYOUTS = [
+  "contain",
+  "cover",
+  "tile"
+];
+var TILE_SIZE_MIN = 40;
+var TILE_SIZE_MAX = 480;
+function isImageSource(src) {
+  return typeof src === "string" && (/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(src) || /^\/api\/decks\/[a-f0-9-]{36}\/assets\/[a-f0-9-]{36}$/.test(src));
+}
+var clampNumber = (v, min, max) => Math.min(max, Math.max(min, v));
+function parseBackgroundImage(raw, fail) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return void 0;
+  const b = raw;
+  if (typeof b.src !== "string" || b.src.length > 12e6) fail();
+  if (!isImageSource(b.src)) fail();
+  if (!BACKGROUND_LAYOUTS.includes(b.layout))
+    return void 0;
+  const opacity = b.opacity === void 0 ? 1 : typeof b.opacity === "number" && Number.isFinite(b.opacity) ? clampNumber(b.opacity, 0, 1) : void 0;
+  if (opacity === void 0) return void 0;
+  let tileSize;
+  if (b.tileSize !== void 0) {
+    if (typeof b.tileSize !== "number" || !Number.isFinite(b.tileSize))
+      return void 0;
+    tileSize = clampNumber(b.tileSize, TILE_SIZE_MIN, TILE_SIZE_MAX);
+  }
+  return {
+    src: b.src,
+    layout: b.layout,
+    opacity,
+    ...tileSize === void 0 ? {} : { tileSize }
+  };
+}
 function parseDeck(input) {
   if (input.length > MAX_FILE_BYTES)
     throw new Error(
@@ -1404,6 +1437,10 @@ function parseDeck(input) {
       ...s.speakerNotes === void 0 ? {} : { speakerNotes: str2(s.speakerNotes, 1e4) },
       ...s.hidden === void 0 || !bool(s.hidden) ? {} : { hidden: true },
       background: color(s.background),
+      ...(() => {
+        const backgroundImage = s.backgroundImage === void 0 ? void 0 : parseBackgroundImage(s.backgroundImage, fail);
+        return backgroundImage ? { backgroundImage } : {};
+      })(),
       elements: s.elements.map((e) => {
         if (!e || !["text", "image", "shape", "table", "line", "chart"].includes(e.type))
           return fail();
@@ -1534,10 +1571,7 @@ function parseDeck(input) {
           };
         if (e.type === "image") {
           const src = str2(e.src, 12e6);
-          if (!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(
-            src
-          ) && !/^\/api\/decks\/[a-f0-9-]{36}\/assets\/[a-f0-9-]{36}$/.test(src))
-            fail();
+          if (!isImageSource(src)) fail();
           return {
             ...base,
             src,

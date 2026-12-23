@@ -14,7 +14,7 @@ if (!specPath || !outPath) {
   process.exit(2);
 }
 const spec = JSON.parse(fs.readFileSync(specPath, "utf8"));
-const baseDir = path.dirname(path.resolve(specPath));
+const baseDir = fs.realpathSync(path.dirname(path.resolve(specPath)));
 const themeArg = opt("theme");
 const here = path.dirname(new URL(import.meta.url).pathname);
 const io = {
@@ -23,11 +23,29 @@ const io = {
     return `data:image/${o.type === "jpeg" ? "jpeg" : o.type === "webp" ? "webp" : "png"};base64,${buf.toString("base64")}`;
   },
   async loadImage(ref) {
-    const m = /^data:(image\/[a-z+]+);base64,(.*)$/s.exec(ref);
+    const m = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)$/.exec(ref);
     if (m) { const size = imageSize(Buffer.from(m[2], "base64")) ?? { w: 16, h: 9 }; return { src: ref, ...size }; }
-    return loadImage(path.resolve(baseDir, ref));
+    // Only image files in the lesson workspace are permitted, including after symlink resolution.
+    if (typeof ref !== "string" || path.isAbsolute(ref) || /^[a-z]+:/i.test(ref)) throw Error("画像は授業フォルダ内の相対パスで指定してください。");
+    const file = fs.realpathSync(path.resolve(baseDir, ref));
+    if (!file.startsWith(baseDir + path.sep)) throw Error("授業フォルダの外の画像は読み込めません。");
+    return loadImage(file);
+  },
+  sceneImage(id, kind) {
+    if (!/^[a-z]+$/.test(id) || !["title","section","content"].includes(kind))
+      throw Error("背景の種類が不正です");
+    const file = path.join(here, "..", "assets", "scenes", id+"-"+kind+".webp");
+    return "data:image/webp;base64,"+fs.readFileSync(file).toString("base64");
+  },
+  paintedMascot(kind, pose) {
+    if (![kind,pose].every(v=>typeof v==="string" && /^[a-z]+$/.test(v))) return;
+    for (const name of [kind+"-"+pose, kind]) {
+      const file = path.join(here, "..", "assets", "painted", name+".webp");
+      if (fs.existsSync(file)) return "data:image/webp;base64,"+fs.readFileSync(file).toString("base64");
+    }
   },
   async mascotFallback(theme, kind, pose) {
+    if (![theme,kind,pose].every(v=>typeof v==="string"&&/^[a-z]+$/.test(v))) return undefined;
     const file = path.join(here, "..", "assets", "mascots", `${theme}-${kind}-${pose}.png`);
     return fs.existsSync(file) ? `data:image/png;base64,${fs.readFileSync(file).toString("base64")}` : undefined;
   },

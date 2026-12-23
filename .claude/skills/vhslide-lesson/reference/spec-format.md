@@ -8,8 +8,9 @@
   "course": "教科・単元（表紙の小見出し）",
   "layout": "lesson-rows",          // または "phase-grid"
   "theme": "natural",               // プリセット名、または { "base": "chic", "accent": "#c0392b", ... }
+  "backgroundSet": "auto",          // 単元ごとに選択。キーは reference/scenes.md。theme でテーマのみに戻す
   "decor": true,                    // 装飾の背景（既定 true。false または --flat で図形だけの見た目）
-  "mascot": "onigiri",              // onigiri | drop | book | sprout | kokeshi | hiyoko | ninjin | blob | none
+  "mascot": "onigiri",              // onigiri | drop | book | sprout | kokeshi | hiyoko | ninjin | blob | heian | bunjin | none
   "lessons": [                      // 1要素＝1単位時間
     {
       "title": "4　中学生に必要な栄養",   // 表紙の題
@@ -34,9 +35,14 @@
 }
 ```
 
+## 表紙とキャラクター
+
+標準は `"visualStyle":"print"`（省略可）。以前の背景・図形キャラを使う場合のみ `"visualStyle":"classic"`。表紙の例は `{"kind":"title","image":"assets/cover.webp","alt":"竹かごに盛った生鮮食品"}`。正方形に近い主題絵を右に、タイトルと目標を左に置く。表紙が長い場合は短い題にして副題に分ける。
+キャラは名前または `"mascot":{"kind":"book","image":"assets/guide.webp","poses":{"think":"assets/think.webp","idea":"assets/idea.webp"}}`。正方形の透過画像を指定。ポーズ別→共通画像→同梱素材の順。CLIの --mascot が最優先。
+
 ## 時間ごとの見分け（自動）
 
-複数時間の作品では、時間ごとに強調色・キャラクターの色が変わり、全ページの左端に色の帯、右下に「第N時」、表紙の左上に大きな「第N時」が入る（全体マップのサムネイルでも、どの時間のページかが一目で分かる）。lesson の `color`（#rrggbb）で色、`mark` で文字（例："第3時"、"ミッション2"）を変えられる。`"lessonMarks": false` で無効。
+複数時間の作品では、時間ごとに強調色が変わり、全ページの左端に色の帯、右下に「第N時」、表紙の左上に大きな「第N時」が入る（全体マップのサムネイルでも、どの時間のページかが一目で分かる）。lesson の `color`（#rrggbb）で色、`mark` で文字（例："第3時"、"ミッション2"）を変えられる。`"lessonMarks": false` で無効。
 
 ## 配置
 
@@ -74,7 +80,7 @@
 
 | kind | 主なキー | 用途 |
 | --- | --- | --- |
-| `title` | `title` `subtitle` `goal` `note` | 表紙（目標は lesson.goal を既定に使う） |
+| `title` | `title` `subtitle` `goal` `note` | 表紙（image と alt で表紙絵を指定。目標は lesson.goal を既定に使う） |
 | `task` | `text` `clues[]` | 学習課題 |
 | `question` | `variant`（`band` 帯／`bubble` キャラクターの吹き出し。省略時は自動で交互）、`prompt` `field` または `fields[]`（2〜3。`share: [0.62, 0.38]` で横幅の比、`stack: true` で縦に重ねて `share` は高さの比）、左側に `hints[]`(+`hintsTitle`)／`table`／`chart`／`image`／`body` のいずれか、`split`（左の幅の比率） | 問いと入力欄 |
 | `fields` | `prompt` `keywords[]` `fields[]` | まとめ・ふり返り（入力欄を横に並べる） |

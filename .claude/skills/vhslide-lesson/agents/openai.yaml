@@ -1,0 +1,13 @@
+interface:
+  display_name: VHSlide 授業スライド作成
+  short_description: 指導書・指導案から発問とワークシート付きのVHSlide授業スライドを作成
+  default_prompt: $vhslide-lesson を使って、添付の指導書から50分授業のVHSlideスライドを作ってください。
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

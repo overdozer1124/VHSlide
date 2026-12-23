@@ -307,3 +307,19 @@ export function decorSvg(T, kind) {
       <circle cx="30" cy="30" r="120" fill="${T.primarySoft}" opacity=".8" filter="url(#blur40)"/>${grain}`);
   return f(T, kind);
 }
+
+// Keep the original theme motifs, without colour ramps or unfocused lighting.
+export function printBackdrop(T, kind) {
+  if (T.paper) {
+    const bg = kind === "title" ? "#ffffff" : T.bg;
+    const rule = kind === "content" ? '<path d="M36 74H924" stroke="'+T.line+'" stroke-width="2"/>'
+      : kind === "plain" ? "" : '<path d="M54 44H142" stroke="'+T.primary+'" stroke-width="7"/>';
+    return svg('<rect width="960" height="540" fill="'+bg+'"/>'+rule);
+  }
+  return decorSvg(T, kind)
+    .replace(/<(linear|radial)Gradient\b[^>]*>[\s\S]*?<\/\1Gradient>/g, "")
+    .replace(/<circle [^>]*filter="url\(#blur\d+\)"[^>]*\/>/g, "")
+    .replace(/<rect [^>]*fill="url\(#vig\)"[^>]*\/>/g, "")
+    .replaceAll("url(#gGround)", T.bg).replaceAll("url(#gHead)", T.primary)
+    .replaceAll("url(#gBand)", T.primary).replaceAll("url(#gHero)", T.primary);
+}
