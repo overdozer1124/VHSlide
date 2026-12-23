@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>加工食品なかま分け</title>
+<style>
+/*COMMON_CSS*/
+.lead { left: 36px; top: 84px; width: 520px; font-size: 20px; line-height: 1.65; margin: 0; }
+.steps { left: 36px; top: 214px; width: 520px; margin: 0; padding: 0; list-style: none; font-size: 19px; line-height: 1.9; }
+.steps b { display: inline-block; width: 28px; height: 28px; line-height: 28px; border-radius: 50%; background: #c2502a; color: #fff; text-align: center; font-size: 16px; margin-right: 8px; }
+.pics { right: 30px; top: 60px; width: 300px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pics svg { width: 92px; height: 92px; }
+#food { left: 16px; top: 52px; width: 236px; height: 372px; background: #fff; border: 3px solid #ead8c6; border-radius: 16px; text-align: center; }
+#food svg { width: 190px; height: 190px; margin-top: 22px; } #food .n { font-size: 25px; font-weight: 700; margin-top: 8px; padding: 0 6px; }
+#food .h { font-size: 16px; color: #6d5a4b; padding: 8px 14px 0; line-height: 1.45; }
+.bar { left: 16px; right: 16px; top: 10px; height: 34px; display: flex; align-items: center; gap: 14px; font-size: 18px; }
+.track { flex: 1; height: 12px; border-radius: 6px; background: #ecdcc9; overflow: hidden; } .track i { display: block; height: 100%; background: #c2502a; }
+#ask { left: 268px; top: 52px; width: 636px; font-size: 22px; font-weight: 700; margin: 0; line-height: 40px; }
+#opts { left: 268px; top: 98px; width: 636px; height: 218px; display: flex; flex-direction: column; gap: 10px; }
+#opts button { flex: 1; min-height: 0; border: 3px solid; border-radius: 14px; background: #fff; text-align: left; padding: 0 20px; font-size: 21px; font-weight: 700; line-height: 1.35; }
+#opts small { display: block; font-size: 16px; font-weight: 400; }
+#opts.two { flex-direction: row; flex-wrap: wrap; } #opts.two button { flex: 1 1 45%; text-align: center; }
+.c0 { border-color: #b89a5c !important; background: #fbf6ea !important; } .c1 { border-color: #4fb3bf !important; background: #eef9fa !important; } .c2 { border-color: #e98a5a !important; background: #fdf2ec !important; }
+#opts button.ok { border-color: #2f8a4c !important; background: #e6f6ea !important; } #opts button.ng { border-color: #c9452f !important; background: #fdecea !important; } #opts button:disabled { cursor: default; color: inherit; } #opts button.dim { opacity: .45; }
+#msg { left: 268px; top: 326px; width: 636px; height: 98px; border-radius: 14px; padding: 10px 168px 10px 16px; font-size: 18px; line-height: 1.5; background: #fff; border: 3px solid #ead8c6; }
+#msg.good { border-color: #2f8a4c; } #msg.bad { border-color: #c9452f; padding-right: 16px; } #msg b { font-size: 20px; }
+#next { right: 30px; top: 351px; }
+.shelf { top: 66px; width: 288px; height: 300px; border: 3px solid; border-radius: 14px; padding: 8px; }
+.shelf h3 { margin: 0 0 6px; font-size: 18px; text-align: center; line-height: 1.3; height: 46px; display: flex; align-items: center; justify-content: center; }
+.shelf div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 2px; } .shelf span { text-align: center; font-size: 14px; line-height: 1.2; position: relative; } .shelf svg { width: 78px; height: 78px; display: block; margin: 0 auto; }
+.shelf .x::after { content: "もう一度"; position: absolute; right: 2px; top: 0; font-size: 11px; background: #c9452f; color: #fff; border-radius: 6px; padding: 1px 4px; }
+</style></head>
+<body><div id="stage">
+<section id="start" class="screen on">
+  <h1 class="abs" style="left:36px;top:24px">加工食品なかま分け</h1>
+  <p class="abs lead">この食品は、何のために加工されたのだろう。<br>食品カードを、<b>加工食品を作る3つの目的</b>に分けて、どのように加工したかも確かめよう。</p>
+  <ul class="abs steps"><li><b>1</b>目的を選ぶ</li><li><b>2</b>加工のしかたを選ぶ</li><li><b>3</b>12枚分けたら、まとめの棚で見直す</li></ul>
+  <button class="btn abs" style="left:36px;top:362px" id="go">スタート</button>
+  <div class="abs pics" id="pics" aria-hidden="true"></div>
+</section>
+<section id="play" class="screen">
+  <div class="abs bar"><span id="cnt"></span><div class="track"><i id="prog"></i></div></div>
+  <div class="abs" id="food"></div><p class="abs" id="ask"></p><div class="abs" id="opts"></div>
+  <div class="abs" id="msg" aria-live="polite"></div><button class="btn abs" id="next">つぎへ</button>
+</section>
+<section id="end" class="screen">
+  <h1 class="abs" style="left:16px;top:14px;font-size:27px" id="res"></h1>
+  <div class="abs shelf c0" style="left:16px"><h3>保存性を高める</h3><div id="s0"></div></div>
+  <div class="abs shelf c1" style="left:316px"><h3>味や消化を良くする、<br>成分を取り出す など</h3><div id="s1"></div></div>
+  <div class="abs shelf c2" style="left:616px"><h3>調理の手間を省く</h3><div id="s2"></div></div>
+  <div class="abs" style="left:16px;top:384px;width:560px;font-size:18px;line-height:1.4" id="tip"></div>
+  <button class="btn abs" style="right:16px;top:380px" id="again">もう一度（別の食品も出る）</button>
+</section>
+</div>
+<script>
+(function () { "use strict";
+/*COMMON_JS*/
+var ART = /*ART*/;
+function art(n) { return '<svg viewBox="0 0 100 100" aria-hidden="true">' + ART[n] + "</svg>"; }
+var GOAL = [["保存性を高める", "カビや細菌が増えて腐るのを防ぐ"], ["味や消化を良くする、成分を取り出す など", "微生物の働きで味を変える、新しい食品を作る"], ["調理の手間を省く", "調理時間を短くする"]];
+var WAY = [["乾燥させる", "塩漬け・砂糖漬けにする", "くん製にする", "密封し、加熱する", "温度を下げる"], ["微生物の働きを利用する", "特定の成分を分離する", "別の食材で似せて作る（コピー食品）"], ["インスタント食品", "調理済み食品"]];
+// [食品, 目的, 加工のしかた, ひとこと] 分類は教科書p.57 図2のとおり
+var F = [["乾しいたけ", 0, 0, "水分を減らすと、微生物が増えにくくなる。"], ["干物", 0, 0, "魚を干して、水分を減らしている。"], ["乾めん", 0, 0, "めんを乾燥させて、長くとっておけるようにした。"],
+ ["梅干し", 0, 1, "塩に漬けると、微生物が使える水分が減る。"], ["ジャム", 0, 1, "果物を砂糖で煮つめる。砂糖が多いと傷みにくい。"], ["ソーセージ・ハム", 0, 2, "煙でいぶす。独特の香りも付く。"],
+ ["瓶詰", 0, 3, "容器を密封し、加熱して殺菌している。"], ["缶詰", 0, 3, "密封して加熱殺菌するので、常温で長く保存できる。"], ["レトルト食品", 0, 3, "袋や容器に密封し、加圧加熱殺菌したもの。温めるだけで食べられ、手間も省ける。"],
+ ["冷凍食品", 0, 4, "−30℃以下で急速に凍結させて包装したもの。手間を省ける物も多い。"],
+ ["パン", 1, 0, "酵母の働きで生地がふくらみ、香りも良くなる。"], ["納豆", 1, 0, "納豆菌の働きで、だいずの消化が良くなり、独特の風味になる。"], ["ヨーグルト", 1, 0, "乳酸菌の働きで、生乳がかたまり酸味が付く。"], ["酢", 1, 0, "酢酸菌の働きで、酸味のある調味料になる。"],
+ ["油", 1, 1, "だいずやなたねなどから、油の成分を取り出したもの。"], ["片栗粉", 1, 1, "じゃがいもなどから、でんぷんを取り出したもの。"], ["豆乳", 1, 1, "だいずから、水に溶ける成分を絞り取ったもの。"],
+ ["かに風味かまぼこ", 1, 2, "魚のすり身などで、かにに似せて作っている。"], ["こんにゃくめん", 1, 2, "こんにゃくを、めんに似せて作っている。"],
+ ["即席めん", 2, 0, "湯を注ぐなどの簡単な調理で食べられる。"], ["粉末スープ", 2, 0, "湯に溶かすだけでスープになる。"], ["弁当・そうざい", 2, 1, "調理が済んでいるので、すぐに食べられる。"], ["カット野菜", 2, 1, "洗う・切るなどの下ごしらえが済んでいる。"]];
+var N = 12, deck = [], i = 0, step = 0, miss = false, first = 0, log = [];
+["ジャム", "缶詰", "パン", "納豆", "片栗粉", "ヨーグルト", "即席めん", "カット野菜", "冷凍食品"].forEach(function (n) { $("pics").innerHTML += art(n); });
+declare("加工食品なかま分け", [{ key: "result", label: "なかま分けの結果", type: "text" }, { key: "retry", label: "もう一度確かめたい食品", type: "text" }]);
+function start() {
+  var g = [0, 1, 2].map(function (k) { return shuffle(F.filter(function (f) { return f[1] === k; })); });
+  deck = shuffle(g[0].slice(0, 5).concat(g[1].slice(0, 4), g[2].slice(0, 3))); i = 0; first = 0; log = []; show("play"); card();
+}
+function card() { step = 0; miss = false; var f = deck[i]; $("food").innerHTML = art(f[0]) + '<div class="n">' + f[0] + '</div><div class="h"></div>'; $("cnt").textContent = (i + 1) + "／" + N + "枚め"; $("prog").style.width = i / N * 100 + "%"; ask(); }
+function ask() {
+  var f = deck[i], o = $("opts"); o.innerHTML = ""; o.className = "abs" + (step ? " two" : "");
+  $("ask").textContent = step ? "② どのように加工した？" : "① 主に何のために加工した？"; $("next").style.visibility = "hidden";
+  $("msg").className = "abs"; $("msg").innerHTML = step ? "加工のしかたを選ぼう。" : "目的を1つ選ぼう。ちがっても、もう一度選べる。";
+  (step ? WAY[f[1]] : GOAL).forEach(function (t, k) { var b = document.createElement("button"); b.className = "c" + (step ? f[1] : k); b.innerHTML = step ? t : t[0] + "<small>" + t[1] + "</small>"; b.onclick = function () { pick(b, k); }; o.appendChild(b); });
+}
+function pick(b, k) {
+  var f = deck[i], ans = f[1 + step];
+  if (k !== ans) { miss = true; b.classList.add("ng"); b.disabled = true; $("msg").className = "abs bad"; $("msg").innerHTML = "<b>おしい！</b><br>" + (step ? "絵をよく見て、もう一度考えよう。" : "そのよさもあるかもしれない。「いちばんの目的」は何だろう。"); return; }
+  [].forEach.call($("opts").children, function (x) { x.disabled = true; if (x !== b) x.classList.add("dim"); }); b.classList.add("ok");
+  $("msg").className = "abs good"; $("msg").innerHTML = "<b>そのとおり！</b><br>" + (step ? f[3] : "次は、加工のしかたを考えよう。"); $("next").style.visibility = "visible"; $("next").textContent = step && i === N - 1 ? "まとめへ" : "つぎへ"; $("next").focus({ preventScroll: true });
+}
+$("next").onclick = function () { if (!step) { step = 1; ask(); return; } log.push([deck[i], miss]); if (!miss) first++; if (++i < N) card(); else end(); };
+function end() {
+  show("end"); $("res").textContent = "なかま分け完成！　1回で分けられた食品：" + first + "／" + N + "枚";
+  [0, 1, 2].forEach(function (k) { $("s" + k).innerHTML = log.filter(function (l) { return l[0][1] === k; }).map(function (l) { return "<span" + (l[1] ? ' class="x"' : "") + ">" + art(l[0][0]) + l[0][0].replace("・", "・<wbr>") + "</span>"; }).join(""); });
+  var r = log.filter(function (l) { return l[1]; }).map(function (l) { return l[0][0]; });
+  $("tip").textContent = r.length ? "「もう一度」の食品は、教科書の図2で確かめよう。" : "目的が2つ以上ありそうな食品はどれかな。";
+  send("result", N + "枚中" + first + "枚を1回で分けられた"); send("retry", r.length ? r.join("、") : "なし");
+}
+$("go").onclick = start; $("again").onclick = start;
+})();
+</script></body></html>
