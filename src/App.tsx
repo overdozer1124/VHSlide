@@ -168,6 +168,7 @@ import {
   insertMovedRowGroup,
   movePage,
   insertMovedPage,
+  defaultBackgroundImage,
   parseDeck,
   removeRowGroup,
   rowPage,
@@ -2133,6 +2134,82 @@ export default function App() {
     updateSlide({ elements: [...slide.elements, element] });
     setSelected(element.id);
   }
+  /** The one path for a chosen image file, shared by image objects and
+   * slide background images: format/size checks and decoding. */
+  async function decodeImageFile(
+    file: File,
+    beforeRead?: () => void,
+  ): Promise<{ src: string; img: HTMLImageElement }> {
+    if (
+      !["image/png", "image/jpeg", "image/webp", "image/gif"].includes(
+        file.type,
+      )
+    )
+      throw new Error("PNG・JPEG・WebP・GIFの画像を選んでください。");
+    if (file.size > 6_000_000) throw new Error("画像は6MBまでです。");
+    beforeRead?.();
+    const src = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    return { src, img };
+  }
+  /** In a cloud work, register the image as an asset of that work;
+   * a local work keeps the data URL. */
+  async function storeImageFile(
+    file: File,
+    dataUrl: string,
+    roomId: string | undefined,
+  ): Promise<string> {
+    if (!roomId) return dataUrl;
+    const src = await cloud.upload(file, roomId);
+    if (cloud.active?.id !== roomId)
+      throw new Error("追加先の作品が切り替わりました。");
+    return src;
+  }
+  async function setSlideBackgroundImage(file: File) {
+    const target = latestDeck.current.slides.find((s) => s.id === activeId);
+    if (!target) return;
+    if (!cloud.canEdit(target)) {
+      notify("このスライドは閲覧のみです。");
+      return;
+    }
+    const targetId = target.id;
+    const roomId = cloud.active?.id;
+    try {
+      const decoded = await decodeImageFile(file);
+      const src = await storeImageFile(file, decoded.src, roomId);
+      // Decoding and uploading are asynchronous: keep edits made meanwhile.
+      const current = latestWorkbook.current;
+      const page = current.slides.find((s) => s.id === targetId);
+      if (!page) throw new Error("設定先のページが削除されました。");
+      commitWorkbook(
+        {
+          ...current,
+          slides: current.slides.map((s) =>
+            s.id === targetId
+              ? {
+                  ...s,
+                  backgroundImage: s.backgroundImage
+                    ? { ...s.backgroundImage, src }
+                    : defaultBackgroundImage(src),
+                }
+              : s,
+          ),
+        },
+        current,
+      );
+    } catch (error) {
+      notify(
+        error instanceof Error ? error.message : "画像を読み込めませんでした。",
+      );
+    }
+  }
   async function addImage(file: File, replaceId?: string) {
     const target = latestDeck.current.slides.find((s) => s.id === activeId);
     if (target && !cloud.canEdit(target)) {
@@ -2147,24 +2224,10 @@ export default function App() {
       return notify("差し替える画像が見つかりません。");
     const roomId = cloud.active?.id;
     try {
-      if (
-        !["image/png", "image/jpeg", "image/webp", "image/gif"].includes(
-          file.type,
-        )
-      )
-        throw new Error("PNG・JPEG・WebP・GIFの画像を選んでください。");
-      if (file.size > 6_000_000) throw new Error("画像は6MBまでです。");
-      if (!replaceId && slide.elements.length >= 200)
-        throw new Error("1ページの要素は200個までです。");
-      const src = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
+      const { src, img } = await decodeImageFile(file, () => {
+        if (!replaceId && slide.elements.length >= 200)
+          throw new Error("1ページの要素は200個までです。");
       });
-      const img = new Image();
-      img.src = src;
-      await img.decode();
       const ratio = Math.min(
         600 / img.naturalWidth,
         360 / img.naturalHeight,
@@ -2181,11 +2244,7 @@ export default function App() {
         w,
         h,
       };
-      if (roomId) {
-        e.src = await cloud.upload(file, roomId);
-        if (cloud.active?.id !== roomId)
-          throw new Error("追加先の作品が切り替わりました。");
-      }
+      e.src = await storeImageFile(file, src, roomId);
       // File decoding is asynchronous: preserve edits and page navigation made in the meantime.
       const current = latestWorkbook.current;
       const target = current.slides.find((s) => s.id === targetId);
@@ -2448,7 +2507,28 @@ export default function App() {
         cache.set(e.src, src);
         elements.push({ ...e, src: src });
       }
-      result.push({ ...s, elements });
+      let backgroundImage = s.backgroundImage;
+      if (backgroundImage?.src.startsWith("data:")) {
+        let src = cache.get(backgroundImage.src);
+        if (!src) {
+          const file = dataUrlToFile(
+            backgroundImage.src,
+            `pptx-image-${++count}`,
+          );
+          if (!file)
+            throw new Error(
+              "読み込むファイルの画像を写真として登録できませんでした。",
+            );
+          src = await cloud.upload(file, roomId);
+          cache.set(backgroundImage.src, src);
+        }
+        backgroundImage = { ...backgroundImage, src };
+      }
+      result.push({
+        ...s,
+        ...(backgroundImage ? { backgroundImage } : {}),
+        elements,
+      });
     }
     return result;
   }
@@ -4720,6 +4800,9 @@ export default function App() {
             onRedo={redo}
             onReplaceImage={(file, id) => {
               void addImage(file, id);
+            }}
+            onBackgroundImage={(file) => {
+              void setSlideBackgroundImage(file);
             }}
             onFooterChange={changeFooter}
             cloud={cloud.active ? cloud : undefined}

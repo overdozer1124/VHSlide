@@ -205,7 +205,12 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { WebSocket, WebSocketServer } from "ws";
 import * as Y from "yjs";
-import { parseDeck, blank, MAX_FILE_BYTES } from "../src/model.ts";
+import {
+  parseDeck,
+  blank,
+  MAX_FILE_BYTES,
+  slideImageSources,
+} from "../src/model.ts";
 import { environmentDisplayMode } from "../src/displayMode.ts";
 import type { Deck } from "../src/model.ts";
 import {
@@ -622,29 +627,28 @@ export function createApplication(options: Options) {
       "共有する作品の文字・図形が多すぎます。",
     );
     for (const slide of deck.slides)
-      for (const e of slide.elements)
-        if (e.type === "image") {
-          const asset = new RegExp(
-            `^/api/decks/${id}/assets/([a-f0-9-]{36})$`,
-          ).exec(e.src ?? "");
-          insist(
-            asset &&
-              db
-                .prepare("SELECT id FROM assets WHERE id=? AND deck=?")
-                .get(asset[1], id),
-            400,
-            "この作品の写真を使ってください。",
-          );
-          insist(
-            !db
-              .prepare(
-                "SELECT asset FROM restore_uploads WHERE asset=? AND ready=0",
-              )
-              .get(asset![1]),
-            400,
-            "写真の保存が未完了です。同じバックアップから再開してください。",
-          );
-        }
+      for (const src of slideImageSources(slide)) {
+        const asset = new RegExp(
+          `^/api/decks/${id}/assets/([a-f0-9-]{36})$`,
+        ).exec(src);
+        insist(
+          asset &&
+            db
+              .prepare("SELECT id FROM assets WHERE id=? AND deck=?")
+              .get(asset[1], id),
+          400,
+          "この作品の写真を使ってください。",
+        );
+        insist(
+          !db
+            .prepare(
+              "SELECT asset FROM restore_uploads WHERE asset=? AND ready=0",
+            )
+            .get(asset![1]),
+          400,
+          "写真の保存が未完了です。同じバックアップから再開してください。",
+        );
+      }
     return deck;
   }
   function currentMedia(id: string) {
@@ -2008,6 +2012,20 @@ export function createApplication(options: Options) {
                     Buffer.from(e.src.slice(e.src.indexOf(",") + 1), "base64"),
                   );
                 }
+            for (const slide of deck.slides) {
+              const bg = slide.backgroundImage;
+              if (!bg) continue;
+              insist(
+                bg.src.startsWith("data:"),
+                400,
+                "写真を含むJSONを読み込んでから保存してください。",
+              );
+              bg.src = await saveAsset(
+                id,
+                u,
+                Buffer.from(bg.src.slice(bg.src.indexOf(",") + 1), "base64"),
+              );
+            }
             const doc = createSharedDeck(deck);
             validate(doc, id);
             db.prepare("UPDATE decks SET state=? WHERE id=?").run(

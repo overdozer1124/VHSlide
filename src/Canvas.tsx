@@ -45,6 +45,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import type { Element, Slide } from "./model";
 import { W, H } from "./model";
 import { InlineText } from "./InlineText";
+import { SlideBackground } from "./SlideBackground";
 export function ElementView({ element: e }: { element: Element }) {
   if (e.responseField) return <ResponseField element={e} />;
   if (e.worksheet) return <SlideWorksheet element={e} />;
@@ -943,6 +944,7 @@ export function Canvas({
           if (marquee.current) cancelSelection();
         }}
       >
+        <SlideBackground image={slide.backgroundImage} />
         {rendered.map((e, layer) => {
           const quarter = ((e.rotation ?? 0) % 180) === 90,
             vw = quarter ? e.h : e.w,

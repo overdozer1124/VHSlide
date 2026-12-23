@@ -13,6 +13,7 @@ import {
 } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { ThumbnailFooter } from "./ThumbnailFooter";
+import { SlideBackground } from "./SlideBackground";
 import { MapHeading } from "./MapHeading";
 import { activeSheet } from "./workbook";
 import type { Sheet } from "./model";
@@ -2439,6 +2440,12 @@ function MapViewComponent({
                                 >
                                   {matchesFilter(s, draftFilter) ? "✓" : ""}
                                 </span>
+                              )}
+                              {!numbers && !detailed && (
+                                <SlideBackground
+                                  image={s.backgroundImage}
+                                  scale={thumbWidth / W}
+                                />
                               )}
                               {numbers ? (
                                 <span
