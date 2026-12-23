@@ -200,7 +200,7 @@ export const SCAN_EXCLUSIONS: readonly (readonly [
   ["src/WorksheetPanel.tsx", "自動（18）", "host"],
   ["src/WorksheetPanel.tsx", "12〜60。スライドで個別に文字サイズを設定している場合は、その設定が優先されます。", "host"],
   ["src/WorksheetPanel.tsx", "既存の回答を引き継ぎながら、項目の並べ替え・編集・追加ができます。", "host"],
-  ["src/WorksheetPanel.tsx", "入力欄は1〜40項目、ワークシートは1作品30件までです。", "host"],
+  ["src/WorksheetPanel.tsx", "入力欄は1〜${…}項目、ワークシートは1作品30件までです。", "host"],
   ["src/WorksheetPanel.tsx", "セクション", "host"],
   ["src/WorksheetPanel.tsx", "セクション見出し", "host"],
   ["src/WorksheetPanel.tsx", "見出しなし", "host"],
