@@ -334,8 +334,8 @@
      "text": "生乳を加工した食品",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "q1",
        "label": "生乳を加工した食品",
@@ -1164,8 +1164,8 @@
      "text": "よく食べる加工食品",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "q2",
        "label": "よく食べる加工食品",
@@ -1196,8 +1196,8 @@
      "text": "加工する理由（予想）",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "q3",
        "label": "加工する理由（予想）",
@@ -1491,8 +1491,8 @@
      "text": "凍結・乾燥させると…",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "q4",
        "label": "凍結・乾燥させると…",
@@ -2364,8 +2364,8 @@
      "text": "ほかにも知っている「手間を省く」食品",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "q14",
        "label": "ほかにも知っている「手間を省く」食品",
@@ -2693,8 +2693,8 @@
      "text": "昔からある加工食品と、作られた理由",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "q5",
        "label": "昔からある加工食品と、作られた理由",
@@ -2725,8 +2725,8 @@
      "text": "新しい加工食品と、作られた理由",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "q6",
        "label": "新しい加工食品と、作られた理由",
@@ -3134,8 +3134,8 @@
      "text": "加工食品の短所・注意点",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "q7",
        "label": "加工食品の短所・注意点",
@@ -3330,8 +3330,8 @@
      "text": "見つけた表示",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "q8",
        "label": "見つけた表示",
@@ -4286,8 +4286,8 @@
      "text": "どちらの期限？",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "q9",
        "label": "どちらの期限？",
@@ -4425,7 +4425,7 @@
    "id": "L1-0-23",
    "x": 23,
    "y": 0,
-   "title": "表示で選んだ1品",
+   "title": "買うなら、どちら？",
    "background": "#ffffff",
    "elements": [
     {
@@ -4472,14 +4472,14 @@
      "y": 6,
      "w": 514,
      "h": 62,
-     "text": "表示で選んだ1品",
+     "text": "買うなら、どちら？",
      "fontSize": 29,
      "color": "#233339",
      "bold": true,
      "verticalAlign": "middle",
      "richText": [
       {
-       "insert": "表示で選んだ1品",
+       "insert": "買うなら、どちら？",
        "attributes": {
         "font": "rounded",
         "size": "29px",
@@ -4536,18 +4536,18 @@
      "y": 104,
      "w": 760,
      "h": 60,
-     "text": "アプリや実物のパッケージから1品選び、決め手にした表示と、選んだ理由を書こう。",
-     "fontSize": 20,
+     "text": "同じ種類の食品のパッケージを2つ見比べよう。あなたなら、どちらを買う？",
+     "fontSize": 21,
      "color": "#233339",
      "bold": true,
      "textAlign": "center",
      "verticalAlign": "middle",
      "richText": [
       {
-       "insert": "アプリや実物のパッケージから1品選び、決め手にした表示と、選んだ理由を書こう。",
+       "insert": "同じ種類の食品のパッケージを2つ見比べよう。あなたなら、どちらを買う？",
        "attributes": {
         "font": "ud",
-        "size": "20px",
+        "size": "21px",
         "color": "#233339",
         "bold": true
        }
@@ -4613,14 +4613,14 @@
      "y": 198,
      "w": 239.9,
      "h": 36,
-     "text": "書き方の例",
+     "text": "進め方",
      "fontSize": 22,
      "color": "#233339",
      "bold": true,
      "verticalAlign": "middle",
      "richText": [
       {
-       "insert": "書き方の例",
+       "insert": "進め方",
        "attributes": {
         "font": "rounded",
         "size": "22px",
@@ -4640,12 +4640,12 @@
      "y": 244,
      "w": 283.9,
      "h": 262,
-     "text": "・「○○の表示を見て…」\n・「だれが・いつ食べるので…」\n・ほかの商品とも比べて…",
+     "text": "・まず、2つの表示を見比べる\n・次に、買う方を決める\n・決め手の表示を選ぶ\n・最後に、理由を書く",
      "fontSize": 19,
      "color": "#233339",
      "richText": [
       {
-       "insert": "・「○○の表示を見て…」",
+       "insert": "・まず、2つの表示を見比べる",
        "attributes": {
         "font": "ud",
         "size": "19px",
@@ -4656,7 +4656,7 @@
        "insert": "\n"
       },
       {
-       "insert": "・「だれが・いつ食べるので…」",
+       "insert": "・次に、買う方を決める",
        "attributes": {
         "font": "ud",
         "size": "19px",
@@ -4667,7 +4667,18 @@
        "insert": "\n"
       },
       {
-       "insert": "・ほかの商品とも比べて…",
+       "insert": "・決め手の表示を選ぶ",
+       "attributes": {
+        "font": "ud",
+        "size": "19px",
+        "color": "#233339"
+       }
+      },
+      {
+       "insert": "\n"
+      },
+      {
+       "insert": "・最後に、理由を書く",
        "attributes": {
         "font": "ud",
         "size": "19px",
@@ -4692,14 +4703,14 @@
      "strokeWidth": 2,
      "color": "#1d1f23",
      "fontSize": 18,
-     "text": "決め手にした表示",
+     "text": "決め手になった表示",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "q10",
-       "label": "決め手にした表示",
+       "label": "決め手になった表示",
        "kind": "multiple",
        "options": [
         "原材料名",
@@ -4732,17 +4743,17 @@
      "strokeWidth": 2,
      "color": "#1d1f23",
      "fontSize": 18,
-     "text": "選んだ食品と理由",
+     "text": "買う方と、その理由",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "q11",
-       "label": "選んだ食品と理由",
+       "label": "買う方と、その理由",
        "kind": "text",
        "options": [],
-       "placeholder": "例：備えに使うので、期限と保存方法を見て…を選んだ",
+       "placeholder": "例：Aのヨーグルト。週末に食べたいので、期限が長い方にした",
        "section": "加工食品の表示",
        "sectionId": "s3",
        "wide": true
@@ -4752,7 +4763,7 @@
      }
     }
    ],
-   "speakerNotes": "表示を根拠に理由を書けているかを見取る。QRコンテンツ「商品の表示」（食品の表示やマークの動画）は、生鮮食品と加工食品の特徴のまとめとしても活用できる。"
+   "speakerNotes": "準備：同じ種類の食品のパッケージを2つ1組で用意し（ヨーグルト2種、パン2種など）、AとBの印を付けて班に配る。\n用意できないときは、アプリ「食品表示チェック」の②の場面から1つを選び、その3つの商品で考えさせる。\nどちらが正解ということはない。だれが、いつ食べるかによって選び方が変わることに気づかせ、表示を根拠に理由を書けているかを見取る。\nQRコンテンツ「商品の表示」（食品の表示やマークの動画）は、生鮮食品と加工食品の特徴のまとめとしても活用できる。"
   },
   {
    "id": "L1-0-24",
@@ -5052,8 +5063,8 @@
      "text": "課題への答え",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "q12",
        "label": "課題への答え",
@@ -5345,8 +5356,8 @@
      "text": "ふり返り",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "q13",
        "label": "ふり返り",
@@ -5606,8 +5617,8 @@
      "text": "自己評価：加工食品の特徴（知識・技能）",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "self1",
        "label": "自己評価：加工食品の特徴（知識・技能）",
@@ -5643,8 +5654,8 @@
      "text": "自己評価：食品の表示（知識・技能）",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "self2",
        "label": "自己評価：食品の表示（知識・技能）",
@@ -5680,8 +5691,8 @@
      "text": "自己評価：選び方を考える（思考・判断・表現）",
      "responseField": {
       "source": "worksheet",
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "field": {
        "id": "self3",
        "label": "自己評価：選び方を考える（思考・判断・表現）",
@@ -6115,8 +6126,8 @@
      "strokeWidth": 2,
      "formFontSize": 16,
      "worksheet": {
-      "deckId": "353f5d2c-4b1d-491b-9a11-ccfce0bd5009",
-      "worksheetId": "582e4fa0-7549-43f5-b54f-78ad3252fd64",
+      "deckId": "e2dce3f6-f315-4004-aa89-5f7a107974b5",
+      "worksheetId": "ec89cd9b-54db-43d2-8246-d82d2e4bea4b",
       "title": "加工食品の特徴 ワークシート",
       "description": "各ページの入力欄と同じ回答です。ここからまとめて見直し・修正できます。",
       "sections": [
@@ -6264,7 +6275,7 @@
        },
        {
         "id": "q10",
-        "label": "決め手にした表示",
+        "label": "決め手になった表示",
         "kind": "multiple",
         "options": [
          "原材料名",
@@ -6282,10 +6293,10 @@
        },
        {
         "id": "q11",
-        "label": "選んだ食品と理由",
+        "label": "買う方と、その理由",
         "kind": "text",
         "options": [],
-        "placeholder": "例：備えに使うので、期限と保存方法を見て…を選んだ",
+        "placeholder": "例：Aのヨーグルト。週末に食べたいので、期限が長い方にした",
         "section": "加工食品の表示",
         "sectionId": "s3",
         "wide": true
