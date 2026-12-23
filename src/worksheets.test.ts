@@ -5,6 +5,7 @@ import {
   parseWorksheetValues,
   worksheetReasonKey,
   worksheetList,
+  WORKSHEET_FIELD_MAX,
 } from "./worksheets";
 import { DatabaseSync } from "node:sqlite";
 import type { HistorySQL } from "./historyStore";
@@ -687,10 +688,19 @@ describe("worksheets", () => {
         fields: [{ ...sheet.fields[0], id: "__proto__" }],
       }),
     ).toThrow();
+    expect(
+      parseWorksheet({
+        ...sheet,
+        fields: Array.from({ length: WORKSHEET_FIELD_MAX }, (_, i) => ({
+          ...sheet.fields[0],
+          id: String(i),
+        })),
+      }).fields,
+    ).toHaveLength(WORKSHEET_FIELD_MAX);
     expect(() =>
       parseWorksheet({
         ...sheet,
-        fields: Array.from({ length: 41 }, (_, i) => ({
+        fields: Array.from({ length: WORKSHEET_FIELD_MAX + 1 }, (_, i) => ({
           ...sheet.fields[0],
           id: String(i),
         })),

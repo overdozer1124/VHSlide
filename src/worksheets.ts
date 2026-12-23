@@ -75,6 +75,11 @@ function check(ok: unknown, message: string, status = 400): asserts ok {
 }
 const str = (v: unknown, max: number) =>
   typeof v === "string" && v.length <= max;
+// ワークシート1件あたりの入力欄の上限。作品全体の回答欄は少数の
+// ワークシートに集まるため、ページ複製（複製のたびに項目が増える）でも
+// 届きにくい値にする（2026-12-22 に40から引き上げ）。
+export const WORKSHEET_FIELD_MAX = 120;
+
 export function parseWorksheet(value: unknown): WorksheetDefinition {
   const v = value as WorksheetDefinition;
   check(
@@ -92,8 +97,10 @@ export function parseWorksheet(value: unknown): WorksheetDefinition {
     "文字の大きさは12〜60で入力してください。",
   );
   check(
-    Array.isArray(v.fields) && v.fields.length > 0 && v.fields.length <= 40,
-    "入力欄は1〜40項目です。",
+    Array.isArray(v.fields) &&
+      v.fields.length > 0 &&
+      v.fields.length <= WORKSHEET_FIELD_MAX,
+    `入力欄は1〜${WORKSHEET_FIELD_MAX}項目です。`,
   );
   const ids = new Set<string>();
   let sections: WorksheetDefinition["sections"];

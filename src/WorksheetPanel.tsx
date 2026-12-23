@@ -28,7 +28,11 @@ import {
   sectionWorksheet,
   worksheetScoreFieldsForLayout,
 } from "./worksheetSections";
-import { parseWorksheet, TEXT_PLACEHOLDER_DEFAULT } from "./worksheets";
+import {
+  parseWorksheet,
+  TEXT_PLACEHOLDER_DEFAULT,
+  WORKSHEET_FIELD_MAX,
+} from "./worksheets";
 import type { FormDraft } from "./formEditing";
 export function WorksheetPanel({
   host,
@@ -560,7 +564,7 @@ export function WorksheetPanel({
                   <p>
                     {editing
                       ? "既存の回答を引き継ぎながら、項目の並べ替え・編集・追加ができます。"
-                      : "入力欄は1〜40項目、ワークシートは1作品30件までです。"}
+                      : `入力欄は1〜${WORKSHEET_FIELD_MAX}項目、ワークシートは1作品30件までです。`}
                   </p>
                   {definition.sections?.map((section, sectionIndex) => (
                     <section
@@ -1195,7 +1199,9 @@ export function WorksheetPanel({
                           type="button"
                           aria-label={`セクション${sectionIndex + 1}に入力欄を追加`}
                           className="button outline worksheet-add-field"
-                          disabled={definition.fields.length >= 40}
+                          disabled={
+                            definition.fields.length >= WORKSHEET_FIELD_MAX
+                          }
                           onClick={() =>
                             setDefinition((d) => {
                               const fields = [...d.fields];

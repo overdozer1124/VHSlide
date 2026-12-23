@@ -45,7 +45,7 @@ import type { ThinkingView } from "./thinkingTools";
 import { EmbedPanel } from "./EmbedPanel";
 import { embedHostName, parseEmbedBinding } from "./embedBinding";
 import type { WebbingView } from "./webbing";
-import { parseWorksheetBinding } from "./worksheets";
+import { parseWorksheetBinding, WORKSHEET_FIELD_MAX } from "./worksheets";
 import { createElement } from "react";
 import { SurveySlideContext } from "./SurveySlideContext";
 import type { SurveySlideData } from "./SurveySlideContext";
@@ -973,9 +973,11 @@ export default function App() {
         newElements,
         new Set(newElements.map((e) => e.id)),
       );
-    } catch {
+    } catch (error) {
       return notify(
-        "回答欄を複製できませんでした。元のワークシートを確認してください。",
+        error instanceof Error && error.message
+          ? error.message
+          : "回答欄を複製できませんでした。元のワークシートを確認してください。",
       );
     } finally {
       separatingFields.current = false;
@@ -1290,26 +1292,98 @@ export default function App() {
     );
     if (!targets.length) return elements;
     const sheets = worksheetHandle.current?.sheets() ?? [];
-    const rebound = new Map<string, Element>();
-    let latest: WorksheetView[] | undefined;
+    // 事前確認：複製で増える項目がワークシートの上限を超える場合は、
+    // 1件も登録する前に断る。途中で失敗すると、登録済みの
+    // 「（コピー）」項目だけがワークシートに残ってしまうため。
+    const perSheet = new Map<string, number>();
     for (const e of targets) {
       const b = e.responseField;
-      if (!b || b.source !== "worksheet") continue;
-      const current =
-        sheets
-          .find((s) => s.id === b.worksheetId)
-          ?.fields.find((f) => f.id === b.field.id) ?? b.field;
-      const field: WorksheetField = {
-        ...current,
-        id: crypto.randomUUID(),
-        label: (current.label + "（コピー）").slice(0, 200),
-      };
-      const data = await api<{ worksheets: WorksheetView[] }>(
-        `/api/decks/${deckId}/worksheets/${b.worksheetId}/field`,
-        { method: "POST", body: JSON.stringify({ field }) },
+      if (b?.source === "worksheet")
+        perSheet.set(b.worksheetId, (perSheet.get(b.worksheetId) ?? 0) + 1);
+    }
+    for (const [sheetId, count] of perSheet) {
+      const sheet = sheets.find((s) => s.id === sheetId);
+      if (sheet && sheet.fields.length + count > WORKSHEET_FIELD_MAX)
+        throw new Error(
+          `ワークシートの入力欄が上限（${WORKSHEET_FIELD_MAX}件）を超えるため、複製できませんでした。`,
+        );
+    }
+    const rebound = new Map<string, Element>();
+    const added = new Map<string, string[]>();
+    let latest: WorksheetView[] | undefined;
+    try {
+      for (const e of targets) {
+        const b = e.responseField;
+        if (!b || b.source !== "worksheet") continue;
+        const current =
+          sheets
+            .find((s) => s.id === b.worksheetId)
+            ?.fields.find((f) => f.id === b.field.id) ?? b.field;
+        const field: WorksheetField = {
+          ...current,
+          id: crypto.randomUUID(),
+          label: (current.label + "（コピー）").slice(0, 200),
+        };
+        const data = await api<{ worksheets: WorksheetView[] }>(
+          `/api/decks/${deckId}/worksheets/${b.worksheetId}/field`,
+          { method: "POST", body: JSON.stringify({ field }) },
+        );
+        latest = data.worksheets;
+        const list = added.get(b.worksheetId) ?? [];
+        list.push(field.id);
+        added.set(b.worksheetId, list);
+        rebound.set(e.id, { ...e, responseField: { ...b, field } });
+      }
+    } catch {
+      // 失敗時は、登録済みの項目を取り消してワークシートを元の状態に
+      // 戻す（複製の途中で増えた「（コピー）」項目を残さない）。
+      let rollbackFailed = false;
+      for (const [sheetId, fieldIds] of added) {
+        try {
+          const view = (latest ?? sheets).find((s) => s.id === sheetId);
+          if (!view) continue;
+          const expected: WorksheetDefinition = {
+            title: view.title,
+            description: view.description,
+            fontSize: view.fontSize,
+            modalLayout: view.modalLayout,
+            fields: view.fields,
+            sections: view.sections,
+          };
+          const remaining = expected.fields.filter(
+            (f) => !fieldIds.includes(f.id),
+          );
+          const originalSections =
+            sheets.find((s) => s.id === sheetId)?.sections ?? [];
+          const definition: WorksheetDefinition = {
+            ...expected,
+            fields: remaining,
+            sections: expected.sections?.filter(
+              (s) =>
+                remaining.some((f) => f.sectionId === s.id) ||
+                originalSections.some((o) => o.id === s.id),
+            ),
+          };
+          const data = await api<{ worksheets: WorksheetView[] }>(
+            `/api/decks/${deckId}/worksheets/${sheetId}/edit`,
+            {
+              method: "POST",
+              body: JSON.stringify({ expected, definition }),
+            },
+          );
+          latest = data.worksheets;
+        } catch {
+          // 取り消し自体の失敗は、元の失敗の報告を妨げない。ただし
+          // 項目が残った可能性は、利用者に伝わるようにする。
+          rollbackFailed = true;
+        }
+      }
+      if (latest) worksheetHandle.current?.update(latest);
+      throw new Error(
+        rollbackFailed
+          ? "回答欄を複製できませんでした。「（コピー）」の入力欄が残っている場合があります。ワークシートを確認してください。"
+          : "回答欄を複製できませんでした。元のワークシートを確認してください。",
       );
-      latest = data.worksheets;
-      rebound.set(e.id, { ...e, responseField: { ...b, field } });
     }
     if (latest) worksheetHandle.current?.update(latest);
     return elements.map((e) => rebound.get(e.id) ?? e);
@@ -1328,9 +1402,11 @@ export default function App() {
         result.elements,
         new Set(result.ids),
       );
-    } catch {
+    } catch (error) {
       return notify(
-        "回答欄を複製できませんでした。元のワークシートを確認してください。",
+        error instanceof Error && error.message
+          ? error.message
+          : "回答欄を複製できませんでした。元のワークシートを確認してください。",
       );
     } finally {
       separatingFields.current = false;
@@ -1530,9 +1606,11 @@ export default function App() {
         placed,
         new Set(placed.map((e) => e.id)),
       );
-    } catch {
+    } catch (error) {
       return notify(
-        "回答欄を複製できませんでした。元のワークシートを確認してください。",
+        error instanceof Error && error.message
+          ? error.message
+          : "回答欄を複製できませんでした。元のワークシートを確認してください。",
       );
     } finally {
       separatingFields.current = false;
