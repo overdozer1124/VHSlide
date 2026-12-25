@@ -8,6 +8,15 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "1.5.1",
+    date: "2026-12-25",
+    title: "紹介ページを見やすく作り直しました",
+    changes: [
+      "はじめての方向けの紹介ページを見やすく作り直しました。最初の画面で、スライドを縦と横に並べて発表できることが分かるようにし、スマホでも読みやすくしました",
+    ],
+    retrospective: false,
+  },
+  {
     version: "1.5.0",
     date: "2026-12-25",
     title: "全体マップの見出しと案内を、実際の使い方に合わせました",
