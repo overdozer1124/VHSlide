@@ -1,7 +1,7 @@
 import { useMapSelection } from "./useMapSelection";
 import { MapBatchPanel } from "./MapBatchPanel";
 import type { BatchAxis } from "./mapBatch";
-import { axisId, axisIndex } from "./axes";
+import { axisId, axisIndex, defaultAxisLabel } from "./axes";
 import {
   useEffect,
   useId,
@@ -1918,9 +1918,9 @@ function MapViewComponent({
         {moving && (
           <div className="move-banner">
             {moving.mode === "row"
-              ? "同じ高さのページをまとめて"
+              ? "同じ話題のページをまとめて"
               : moving.mode === "column"
-                ? "同じ話題のページをまとめて"
+                ? "同じ列のページをまとめて"
                 : "ページを"}
             {moving.mode === "slide"
               ? "移動：重ねて入れ替え、間に置いて挿入。マスをタップしても移動できます。"
@@ -1961,7 +1961,7 @@ function MapViewComponent({
               className="axis-horizontal"
               style={{ gridColumn: `2 / ${cols + 2}` }}
             >
-              <span>{filtered ? "フィルタしたページ" : "次の話題へ"}</span>
+              <span>{filtered ? "フィルタしたページ" : "くわしい説明へ"}</span>
               <span className="axis-line" />
               <ArrowRight size={15} />
             </div>
@@ -2006,7 +2006,7 @@ function MapViewComponent({
                       >
                         {String(x + 1).padStart(2, "0")}　
                         {sheet.columnLabels?.[x] ||
-                          (x === 0 ? "はじまり" : `話題 ${x + 1}`)}
+                          defaultAxisLabel("columns", x)}
                       </button>
                     ) : batchOpen ? (
                       <button
@@ -2025,7 +2025,7 @@ function MapViewComponent({
                         </span>
                         <span>
                           {sheet.columnLabels?.[x] ||
-                            (x === 0 ? "はじまり" : `話題 ${x + 1}`)}
+                            defaultAxisLabel("columns", x)}
                         </span>
                       </button>
                     ) : (
@@ -2050,9 +2050,9 @@ function MapViewComponent({
                           label={`列${x + 1}の見出し`}
                           value={
                             sheet.columnLabels?.[x] ||
-                            (x === 0 ? "はじまり" : `話題 ${x + 1}`)
+                            defaultAxisLabel("columns", x)
                           }
-                          placeholder="列の名前"
+                          placeholder=""
                           editable={headingEditable}
                           onChange={(text) => {
                             const labels = { ...sheet.columnLabels };
@@ -2076,8 +2076,8 @@ function MapViewComponent({
                             hint();
                           }}
                           className="icon-button"
-                          title="この話題をまとめて移動"
-                          aria-label={`話題${x + 1}を移動`}
+                          title="この列をまとめて移動"
+                          aria-label={`列${x + 1}を移動`}
                           onClick={() => onMove({ mode: "column", x, y: 0 })}
                         >
                           <GripVertical size={16} />
@@ -2104,7 +2104,8 @@ function MapViewComponent({
                       ? rowAccounts?.[axisId(deck, sheet.id, "rows", y)]?.join(
                           "・",
                         )
-                      : "")
+                      : "") ||
+                    defaultAxisLabel("rows", y)
                   }
                   data-pinch-y={y}
                   style={filtered ? { visibility: "hidden" } : undefined}
@@ -2129,7 +2130,7 @@ function MapViewComponent({
                                 axisId(deck, sheet.id, "rows", y)
                               ]?.join("・")
                             : "") ||
-                          ""}
+                          defaultAxisLabel("rows", y)}
                       </span>
                     </button>
                   ) : (
@@ -2170,7 +2171,7 @@ function MapViewComponent({
                           aria-label={
                             filterOpen
                               ? `フィルタする行${y + 1}`
-                              : `高さ${y + 1}のページをまとめて移動`
+                              : `話題${y + 1}のページをまとめて移動`
                           }
                           aria-pressed={
                             filterOpen
@@ -2185,7 +2186,7 @@ function MapViewComponent({
                               ? !deck.slides.some((s) => s.y === y)
                               : readOnly
                           }
-                          title="同じ高さのページを移動"
+                          title="この話題をまとめて移動"
                         >
                           {String(y + 1).padStart(2, "0")}
                         </button>
@@ -2216,9 +2217,9 @@ function MapViewComponent({
                               hint();
                             }}
                             onClick={() => onMove({ mode: "row", x: 0, y })}
-                            aria-label={`高さ${y + 1}のページをまとめて移動`}
+                            aria-label={`話題${y + 1}のページをまとめて移動`}
                             disabled={readOnly}
-                            title="同じ高さのページを移動"
+                            title="この話題をまとめて移動"
                           >
                             <GripVertical size={14} />
                           </button>
@@ -2235,7 +2236,7 @@ function MapViewComponent({
                                   axisId(deck, sheet.id, "rows", y)
                                 ]?.join("・")
                               : "") ||
-                            ""
+                            defaultAxisLabel("rows", y)
                           }
                           placeholder={headingEditable ? "見出し" : ""}
                           editable={headingEditable}
@@ -2558,8 +2559,8 @@ function MapViewComponent({
                               <button
                                 className="add-right add-dot"
                                 disabled={readOnly}
-                                aria-label={`${s.title}の右にページを追加`}
-                                title="右にページを追加"
+                                aria-label={`${s.title}の右に詳しいページを追加`}
+                                title="くわしく（右）"
                                 onClick={() => add(s, "right")}
                               >
                                 <Plus size={15} />
@@ -2567,8 +2568,8 @@ function MapViewComponent({
                               <button
                                 className="add-down add-dot"
                                 disabled={readOnly}
-                                aria-label={`${s.title}の下に詳しいページを追加`}
-                                title="くわしく（下）"
+                                aria-label={`${s.title}の下に次の話題のページを追加`}
+                                title="次の話題のページ（下）"
                                 onClick={() => add(s, "down")}
                               >
                                 <Plus size={15} />
@@ -2650,9 +2651,9 @@ function MapViewComponent({
         )}
         <div className="map-bottom">
           <span>
-            <span className="keyboard-key">↔</span> よこは「次の話題」
+            <span className="keyboard-key">↔</span> よこは「くわしい説明」
             <span className="legend-separator">/</span>
-            <span className="keyboard-key">↕</span> たては「くわしい説明」
+            <span className="keyboard-key">↕</span> たては「次の話題」
           </span>
           <span className="map-pinch-hint">
             長押し・つまみで移動 · ピンチで拡大・縮小

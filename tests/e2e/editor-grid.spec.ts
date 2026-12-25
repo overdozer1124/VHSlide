@@ -59,7 +59,7 @@ test("row and column insertion edits the new page, preserves other pages, and su
   if (testInfo.project.name === "touch") await open.tap();
   else await open.click();
   await page
-    .getByRole("button", { name: "1番目の話題の右に列を挿入", exact: true })
+    .getByRole("button", { name: "1番目の列の右に列を挿入", exact: true })
     .click();
   let after = await readDeck(page);
   expect(after.slides).toHaveLength(6);

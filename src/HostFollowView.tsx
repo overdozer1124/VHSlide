@@ -1,6 +1,7 @@
 import { ResponseFieldLauncher } from "./ResponseFieldLauncher";
 import { sheetList } from "./workbook";
 import { useActivityPanel } from "./ActivitiesPanel";
+import { defaultAxisLabel } from "./axes";
 import { useStudentText } from "./StudentTextContext";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Deck, Slide } from "./model";
@@ -576,7 +577,7 @@ function FollowMap({
             key={x}
             style={{ left: 54 + x * 240 }}
           >
-            {x + 1}　{sheet?.columnLabels?.[x] ?? t("follow.topic", { n: x + 1 })}
+            {x + 1}　{sheet?.columnLabels?.[x] || defaultAxisLabel("columns", x)}
           </div>
         ))}
         {Array.from({ length: y1 - y0 + 1 }, (_, i) => i + y0).map((y) => (
@@ -587,7 +588,7 @@ function FollowMap({
           >
             {y + 1}
             <br />
-            {sheet?.rowLabels?.[y] ?? ""}
+            {sheet?.rowLabels?.[y] || t("follow.topic", { n: y + 1 })}
           </div>
         ))}
         {pages

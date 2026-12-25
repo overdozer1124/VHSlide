@@ -45,7 +45,7 @@ test("bound row filters survive reordering; a presentation never adopts new matc
   await page.keyboard.press("ArrowRight");
   await expect(page.locator(".present-slide")).toContainText("S2.3");
   await expect(
-    page.getByRole("button", { name: "次の話題", exact: true }),
+    page.getByRole("button", { name: "次のページ", exact: true }),
   ).toBeDisabled();
   await changeScopeBook(page, id, (b) => ({
     ...b,

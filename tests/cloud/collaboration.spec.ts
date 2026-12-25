@@ -865,6 +865,7 @@ test("host edits shared map headings and row account names update vertically for
   const heading = (p: Page, name: string) =>
     p.getByRole("textbox", { name, exact: true });
   await expect(heading(page, "行1の見出し")).toHaveValue(guest);
+  await expect(heading(page, "行2の見出し")).toHaveValue("話題 2");
   await heading(page, "列2の見出し").fill("共同調査");
   await heading(page, "列2の見出し").press("Enter");
   const context = await browser.newContext({
@@ -941,7 +942,7 @@ test("host edits shared map headings and row account names update vertically for
       },
     });
     expect(response.ok(), await response.text()).toBe(true);
-    await expect(heading(other, "行1の見出し")).toHaveValue("");
+    await expect(heading(other, "行1の見出し")).toHaveValue("話題 1");
     await expect(heading(other, "行2の見出し")).toHaveValue(guest);
     await expect(footer(page, "2.1")).toHaveValue(guest);
     await expect(footer(other, "1.1")).toHaveAttribute("readonly", "");

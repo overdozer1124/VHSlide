@@ -132,7 +132,7 @@ test("filtered presentation starts in scope, keeps vertical navigation and resto
   await expect(current(page)).toContainText("S1.2");
   await expect(page.locator(".minimap .occupied")).toHaveCount(3);
   await expect(
-    page.getByRole("button", { name: "次の話題", exact: true }),
+    page.getByRole("button", { name: "次のページ", exact: true }),
   ).toBeDisabled();
   await page.keyboard.press("ArrowDown");
   await expect(current(page)).toContainText("S2.2");
@@ -357,7 +357,7 @@ test("an outside link requires an explicit action and never expands the presenta
     "2ページ",
   );
   await expect(
-    page.getByRole("button", { name: "次の話題", exact: true }),
+    page.getByRole("button", { name: "次のページ", exact: true }),
   ).toBeDisabled();
   await page.keyboard.press("ArrowRight");
   await expect(current(page)).toContainText("OTHER");

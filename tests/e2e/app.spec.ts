@@ -17,14 +17,14 @@ test("create, edit, persist, export/import and present a two-dimensional story",
   });
   await page
     .getByRole("button", {
-      name: "わたしたちのまちの右にページを追加",
+      name: "わたしたちのまちの右に詳しいページを追加",
       exact: true,
     })
     .click();
   await expect(page.locator(".slide-card")).toHaveCount(6);
   await page
     .getByRole("button", {
-      name: "わたしたちのまちの下に詳しいページを追加",
+      name: "わたしたちのまちの下に次の話題のページを追加",
       exact: true,
     })
     .click();
@@ -215,7 +215,7 @@ test("row and column moves preserve all pages; delete and new project are undoab
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "話題1を移動", exact: true }).click();
+  await page.getByRole("button", { name: "列1を移動", exact: true }).click();
   await page
     .getByRole("button", { name: "自然がいっぱいを移動先にする", exact: true })
     .click();
@@ -226,7 +226,7 @@ test("row and column moves preserve all pages; delete and new project are undoab
     data.slides.find((s: any) => s.title === "まちを歩いてみたら"),
   ).toMatchObject({ x: 1, y: 1 });
   await page
-    .getByRole("button", { name: "高さ1のページをまとめて移動", exact: true })
+    .getByRole("button", { name: "話題1のページをまとめて移動", exact: true })
     .click();
   await page
     .getByRole("button", {
@@ -297,6 +297,6 @@ test("touch taps and directional swipe navigate the story", async ({
   });
   await expect(page.locator(".minimap-caption")).toHaveText("2.1 現在地");
   await page.locator(".present-mode").tap();
-  await page.getByRole("button", { name: "次の話題", exact: true }).tap();
+  await page.getByRole("button", { name: "次のページ", exact: true }).tap();
   await expect(page.locator(".minimap-caption")).toHaveText("2.2 現在地");
 });

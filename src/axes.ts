@@ -3,6 +3,14 @@ import { uid } from "./model.ts";
 
 export type Axis = "rows" | "columns";
 export type AxisGrant = { sheetId: string; index: number; axisId?: string };
+/**
+ * Heading shown when the teacher has not named a row or column (1.5.0):
+ * rows are topics, columns go into detail. Display only: never saved.
+ */
+export function defaultAxisLabel(axis: Axis, index: number): string {
+  if (axis === "rows") return `話題 ${index + 1}`;
+  return index === 0 ? "はじまり" : "";
+}
 const field = (axis: Axis) => (axis === "rows" ? "rowIds" : "columnIds");
 /** Legacy slots have deterministic IDs, so existing DB grants need no rewrite. */
 export function axisId(

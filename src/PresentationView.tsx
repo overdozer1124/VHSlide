@@ -345,7 +345,7 @@ export function PresentationView({
           </button>
           <div>
             <button
-              aria-label="前の話題"
+              aria-label="前のページ"
               disabled={!available(-1, 0)}
               onClick={() => go(-1, 0)}
             >
@@ -359,7 +359,7 @@ export function PresentationView({
               <ArrowDown size={21} />
             </button>
             <button
-              aria-label="次の話題"
+              aria-label="次のページ"
               disabled={!available(1, 0)}
               onClick={() => go(1, 0)}
             >
