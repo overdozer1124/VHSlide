@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import config from "./playwright.config";
+import { introSeen } from "./tests/support/intro";
 // /manual/ on both servers, from the built dist/. Cloudflare runs through the
 // real `wrangler dev`: its assets layer (not the Worker) answers these paths,
 // which the Miniflare browser fixture does not reproduce.
@@ -15,6 +16,7 @@ export default defineConfig({
   outputDir: "test-results/manual",
   timeout: 90_000,
   workers: 1,
+  use: { ...config.use, storageState: introSeen(node, cloudflare) },
   projects: [
     { name: "node", use: { ...desktop, baseURL: node } },
     { name: "cloudflare", use: { ...desktop, baseURL: cloudflare } },

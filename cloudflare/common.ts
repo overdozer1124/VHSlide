@@ -15,6 +15,8 @@ export interface Env {
   GOOGLE_SCHOOL_DOMAIN?: string;
   /** Default wording mode of the students' screens: "normal" (unset) or "easy". */
   DEFAULT_DISPLAY_MODE?: string;
+  /** `off` hides the introduction page for first-time visitors. */
+  INTRO_PAGE?: string;
   PUBLIC_ORIGIN?: string;
   /** Verify-only stage 1 feature gate (`1` / `true`). Never set on production. */
   STAGE1_FEATURES?: string;

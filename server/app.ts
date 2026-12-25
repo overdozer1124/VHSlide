@@ -235,6 +235,8 @@ interface Options {
   schoolDomain?: string;
   /** Environment default of the students' wording mode (0.207.0). */
   defaultDisplayMode?: string;
+  /** Introduction page for first-time visitors (1.4.0); on unless false. */
+  introPage?: boolean;
   /** Tests inject an identity verifier; production always verifies Google's signature. */
   verifyIdentity?: (credential: string) => Promise<User>;
   /** Operator routes require a fresh Google ID token and its nonce. */
@@ -989,6 +991,7 @@ export function createApplication(options: Options) {
           schoolClientId: options.schoolClientId || "",
           schoolDomain: options.schoolDomain || "",
           displayMode: environmentDisplayMode(options.defaultDisplayMode),
+          introPage: options.introPage !== false,
           enabled: !!options.clientId,
         });
       if (path === "/api/session" && method === "GET") {

@@ -414,6 +414,10 @@ export class CloudWorkspace {
   schoolDomain = "";
   /** The environment default of the students' wording mode (/api/config). */
   defaultDisplayMode: DisplayMode = "normal";
+  /** Whether this environment has the introduction page (/api/config). */
+  introPage = false;
+  /** The first session lookup has answered: `user` is now meaningful. */
+  sessionChecked = false;
   user: CloudUser | null = null;
   decks: CloudDeck[] = [];
   active?: { id: string; owner: string };
@@ -897,6 +901,7 @@ export class CloudWorkspace {
       this.schoolClientId = config.schoolClientId || "";
       this.schoolDomain = config.schoolDomain || "";
       this.defaultDisplayMode = environmentDisplayMode(config.displayMode);
+      this.introPage = config.introPage === true;
       this.notice = typeof config.notice === "string" ? config.notice : "";
       if (Number.isFinite(config.syncIntervalMs))
         this.syncIntervalMs = Math.max(
@@ -905,6 +910,7 @@ export class CloudWorkspace {
         );
       this.user = (await api<{ user: CloudUser | null }>("/api/session")).user;
       if (generation !== this.generation) return;
+      this.sessionChecked = true;
       await this.refresh();
       const params = new URLSearchParams(location.search);
       if (params.has("join") || params.has("room") || params.has("request")) {
