@@ -1,0 +1,160 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>背景を変える - 第5章 スライドを編集する（基本） | VHSlideマニュアル</title>
+<style>
+:root{--accent:#315d4e}
+*{box-sizing:border-box}
+body{font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;margin:0;color:#222;line-height:1.8}
+header{background:var(--accent);color:#fff;padding:.7rem 1rem}
+header a{color:#fff;text-decoration:none;font-weight:bold}
+.wrap{display:flex;max-width:1100px;margin:0 auto}
+nav{width:250px;flex:none;padding:1rem;border-right:1px solid #ddd;font-size:.9rem}
+nav a{display:block;color:#333;text-decoration:none;padding:.15rem 0}
+nav a.cur{color:var(--accent);font-weight:bold}
+nav .ch{margin-top:.8rem;font-weight:bold}
+main{flex:1;padding:1rem 1.4rem;min-width:0}
+h1{font-size:1.4rem} h2{font-size:1.15rem;border-left:5px solid var(--accent);padding-left:.5rem;margin-top:2rem}
+figure{margin:1rem 0}
+.shot{position:relative;display:inline-block;max-width:100%}
+.shot img{max-width:100%;border:1px solid #ccc}
+.badge{position:absolute;width:1.5rem;height:1.5rem;border-radius:50%;background:#d43d2a;color:#fff;font-weight:bold;font-size:.9rem;display:flex;align-items:center;justify-content:center;transform:translate(-50%,-50%);box-shadow:0 0 0 2px #fff}
+.noimg{border:1px dashed #999;color:#666;padding:1rem;text-align:center}
+.qs-video{width:100%;max-width:880px;border:1px solid #cfe0d6;border-radius:10px;display:block;margin:.4rem 0 1rem}
+.videolabel{color:#315d4e;font-weight:600;margin:.8rem 0 0}
+ol.steps li{margin:.3rem 0}
+.pager{display:flex;justify-content:space-between;margin-top:2.5rem;border-top:1px solid #ddd;padding-top:.6rem}
+input[type=search]{width:100%;padding:.5rem;font-size:1rem}
+#results a{display:block;padding:.3rem 0}
+footer{color:#777;font-size:.8rem;text-align:center;padding:1rem}
+@media(max-width:760px){.wrap{flex-direction:column}nav{width:auto;border-right:none;border-bottom:1px solid #ddd}}
+@media print{nav,header .searchlink,.pager{display:none}.wrap{display:block}main{padding:0}h2{break-before:page}h2:first-of-type{break-before:auto}}
+</style></head><body>
+<header><a href="../../">VHSlide マニュアル</a>　<a class="searchlink" href="../../search/">検索</a></header>
+<div class="wrap"><nav><div class="ch"><a href="../../start/">クイックスタート</a></div>
+<div class="ch"><a href="../../ch01/">第1章 マニュアルの使い方</a></div>
+<a href="../../ch01/open-manual/">マニュアルを開く</a>
+<a href="../../ch01/switch-back/">作業に戻る・マニュアルと行き来する</a>
+<a href="../../ch01/find-chapter/">読みたい場所を探す</a>
+<a href="../../ch01/version/">マニュアルの対象バージョン</a>
+<div class="ch"><a href="../../ch02/">第2章 VHSlideとは・画面の構成</a></div>
+<a href="../../ch02/what/">VHSlideでできること</a>
+<a href="../../ch02/map/">全体マップ</a>
+<a href="../../ch02/editor/">編集画面</a>
+<a href="../../ch02/present/">発表画面</a>
+<a href="../../ch02/numbers-and-sheets/">ページ番号とシート</a>
+<div class="ch"><a href="../../ch03/">第3章 はじめ方と作品の管理</a></div>
+<a href="../../ch03/two-kinds/">2つの保存のされ方（端末とクラウド）</a>
+<a href="../../ch03/local-work/">端末の作品として始める</a>
+<a href="../../ch03/sign-in/">Googleアカウントでサインインする</a>
+<a href="../../ch03/work-list/">作品一覧から開く・クラウドに保存する</a>
+<div class="ch"><a href="../../ch04/">第4章 全体マップとページの管理</a></div>
+<a href="../../ch04/add-pages/">ページを増やす</a>
+<a href="../../ch04/headings/">見出しを付ける・並べ替える</a>
+<a href="../../ch04/page-ops/">ページの複製・削除・移動</a>
+<a href="../../ch04/multi-select/">まとめて選ぶ（選択モード）</a>
+<a href="../../ch04/find-and-zoom/">探す・表示を変える</a>
+<a href="../../ch04/sheets/">シートの操作</a>
+<div class="ch"><a href="../../ch05/">第5章 スライドを編集する（基本）</a></div>
+<a href="../../ch05/add-elements/">要素を置く（テキスト・画像・図形）</a>
+<a href="../../ch05/move-resize/">動かす・大きさを変える・重ね順</a>
+<a href="../../ch05/text-format/">文字の見た目を変える</a>
+<a class="cur" href="../../ch05/background/">背景を変える</a>
+<a href="../../ch05/undo-redo/">もとに戻す・やり直す</a>
+<a href="../../ch05/multi-select/">複数選択と整列（応用）</a>
+<a href="../../ch05/group-link/">グループ化とページへのリンク（応用）</a>
+<a href="../../ch05/images-advanced/">画像の差し替え・切り抜き（応用）</a>
+<div class="ch"><a href="../../ch06/">第6章 ファイルの読み込み・保存・配布</a></div>
+<a href="../../ch06/export-json/">JSONで保存する</a>
+<a href="../../ch06/import-json/">ファイルから開く・追加する</a>
+<a href="../../ch06/spec-import/">教材スペックから作る</a>
+<a href="../../ch06/zip/">完全バックアップ（ZIP）・復元</a>
+<a href="../../ch06/image-pdf/">印刷・PDFで出力する（配る・提出する）</a>
+<a href="../../ch06/distribute/">ファイルで配布する</a>
+<div class="ch"><a href="../../ch07/">第7章 フォーム管理の基礎とアンケート</a></div>
+<a href="../../ch07/what/">フォームとは</a>
+<a href="../../ch07/create/">アンケートを作る</a>
+<a href="../../ch07/collect/">回答してもらう・結果を見る</a>
+<div class="ch"><a href="../../ch08/">第8章 ワークシートと入力欄（基本）</a></div>
+<a href="../../ch08/what/">入力欄とは（ワークシートの仕組み）</a>
+<a href="../../ch08/place/">入力欄を置く（種類の一覧）</a>
+<a href="../../ch08/student-side/">生徒の答え方と注意</a>
+<a href="../../ch08/check/">回答を確認する</a>
+<a href="../../ch08/sections/">セクションで整理する（応用）</a>
+<a href="../../ch08/layout-templates/">配置のひな形と項目のコピー（応用）</a>
+<a href="../../ch08/previous-answers/">前の自分の回答を表示する（応用）</a>
+<div class="ch"><a href="../../ch09/">第9章 思考ツール</a></div>
+<a href="../../ch09/what/">思考ツールとは</a>
+<a href="../../ch09/position/">位置型（座標軸・数直線・感情メーター・心情円）</a>
+<a href="../../ch09/cards/">区切り・カード型（ベン図・チャート・PMIなど）</a>
+<a href="../../ch09/results/">結果を見る（分布・再生・軌跡／区切りごとの集計）</a>
+<div class="ch"><a href="../../ch10/">第10章 ウェビングマップとグループ</a></div>
+<a href="../../ch10/what/">ウェビングマップとは</a>
+<a href="../../ch10/write/">書き込む・見やすくする</a>
+<a href="../../ch10/groups/">グループ（班）を作る</a>
+<a href="../../ch10/per-group/">グループごとにマップを分ける</a>
+<div class="ch"><a href="../../ch11/">第11章 回答結果を見る・活かす（基本）</a></div>
+<a href="../../ch11/where/">結果はどこで見るか</a>
+<a href="../../ch11/form-results/">フォームの集計を見る</a>
+<a href="../../ch11/worksheet-results/">ワークシートの回答を見る</a>
+<a href="../../ch11/learning-record/">学びの記録（回答状況と印刷）</a>
+<a href="../../ch11/share-answers/">回答をみんなに見せる</a>
+<a href="../../ch11/csv/">CSVで保存する（分析）</a>
+<a href="../../ch11/word-analysis/">言葉の分析とワードクラウド（分析）</a>
+<div class="ch"><a href="../../ch12/">第12章 共有と権限</a></div>
+<a href="../../ch12/mechanism/">共有の仕組み</a>
+<a href="../../ch12/permissions/">権限の種類（見るだけ・範囲だけ編集・すべて編集）</a>
+<a href="../../ch12/approval/">参加待ちと承認</a>
+<a href="../../ch12/join/">参加する側の開き方</a>
+<a href="../../ch12/revoke/">共有をやめる・見直す</a>
+<div class="ch"><a href="../../ch13/">第13章 授業で使う（発表・集合・授業コンソール）</a></div>
+<a href="../../ch13/present-plus/">発表を使いこなす（発表者ノート・全画面）</a>
+<a href="../../ch13/follow/">集合（全員の画面を合わせる）</a>
+<a href="../../ch13/student-presenter/">生徒が発表する</a>
+<a href="../../ch13/console/">授業コンソール</a>
+<div class="ch"><a href="../../ch14/">第14章 Webアプリを埋め込む</a></div>
+<a href="../../ch14/place/">URLでWebアプリを配置する</a>
+<a href="../../ch14/own-apps/">自分のアプリを登録する</a>
+<a href="../../ch14/thumbnail/">サムネイルを取り直す</a>
+<a href="../../ch14/results-save/">アプリの結果を回答欄に保存する</a>
+<a href="../../ch14/state-save/">アプリの途中状態を保存する</a>
+<div class="ch"><a href="../../ch15/">第15章 生徒の使い方</a></div>
+<a href="../../ch15/open/">作品をひらく</a>
+<a href="../../ch15/view/">ページを見る</a>
+<a href="../../ch15/answer/">答えを書く</a>
+<a href="../../ch15/survey/">アンケートに答える</a>
+<a href="../../ch15/follow/">集合のとき</a>
+<a href="../../ch15/trouble/">困ったとき</a>
+<a href="../../ch15/make-slides/">スライドを作る</a>
+<a href="../../ch15/present/">発表する</a>
+<div class="ch"><a href="../../ch16/">第16章 データを守る</a></div>
+<a href="../../ch16/backup/">完全バックアップ（ZIP）と復元</a>
+<a href="../../ch16/versions/">保存した版を使う</a>
+<a href="../../ch16/local/">端末の作品の注意</a>
+<a href="../../ch16/size/">容量の上限と考え方</a>
+<div class="ch"><a href="../../ch17/">第17章 困ったとき</a></div>
+<a href="../../ch17/white-screen/">画面が真っ白になる・固まる</a>
+<a href="../../ch17/not-found/">作品が見つからない</a>
+<a href="../../ch17/import-fail/">ファイルが読み込めない</a>
+<a href="../../ch17/no-answers/">生徒の回答が集まらない</a>
+<a href="../../ch17/capacity/">保存できない・容量がいっぱい</a>
+<a href="../../ch17/sign-in-fail/">サインインできない</a>
+<div class="ch"><a href="../../ch18/">第18章 生徒のスライド作り</a></div>
+<a href="../../ch18/prepare/">生徒の編集用スライドを用意する</a>
+<a href="../../ch18/student-edit/">生徒が作る（編集と保存）</a>
+<a href="../../ch18/feedback/">フィードバックと差し戻し</a>
+<a href="../../ch18/show/">みんなに見せる</a>
+<div class="ch"><a href="../../ch19/">第19章 やさしい表示</a></div>
+<a href="../../ch19/what/">表示モードとは</a>
+<a href="../../ch19/set/">切り替える</a>
+<a href="../../ch19/teacher-screen/">先生の画面も生徒に合わせる</a>
+<div class="ch"><a href="../../appendix/">付録</a></div>
+<a href="../../appendix/glossary/">用語集</a>
+<a href="../../appendix/limits/">上限一覧（確認済みのもの）</a>
+<a href="../../appendix/shortcuts/">キーボードと操作の早見（確認済みのもの）</a>
+<a href="../../appendix/release-notes/">更新履歴の読み方</a></nav><main><h1>第5章 スライドを編集する（基本）</h1><h2>背景を変える</h2><p>何も選んでいないとき、右のパネルには「ページ設定」が出ます。「見た目」の中で「背景の色」を選べます。ページのサイズは16:9です。</p>
+<p>1.1.0からは、背景に画像も使えます。「背景の色」の下にある「背景の画像」で「画像を選ぶ」を押して、画像を選びます。</p>
+<p>画像の並べ方は「全体を表示」「枠いっぱい」「並べる」の3つから選べます。「並べる」では、小さな画像をタイルのように敷きつめ、「並べる大きさ」で大きさを変えられます。</p>
+<p>「画像の濃さ」を下げると画像が薄くなり、下の背景の色が透けて見えます。色と画像を組み合わせると、文字の読みやすさを保ちながら雰囲気を変えられます。設定した背景は、発表・印刷・全体マップの縮小表示にも出ます。</p>
+<p>背景と文字の色の組み合わせで読みにくくならないよう、変えたら全体を見て確かめてください。</p>
+<ol class="steps"><li>何も選んでいない状態で、右のパネルの「見た目」を開く</li><li>「背景の画像」の「画像を選ぶ」から、使いたい画像を選ぶ</li><li>並べ方（全体を表示／枠いっぱい／並べる）を選ぶ。「並べる」のときは大きさも決める</li><li>「画像の濃さ」で、文字が読みやすい濃さに調整する</li></ol>
+<figure><span class="shot"><img src="../../ch05/assets/cap-background.jpg" alt=""></span></figure><div class="pager"><a href="../../ch05/text-format/">← 文字の見た目を変える</a><a href="../../ch05/undo-redo/">もとに戻す・やり直す →</a></div></main></div>
+<footer>VHSlide マニュアル（対象バージョン 1.3.0）</footer></body></html>

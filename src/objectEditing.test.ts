@@ -76,7 +76,6 @@ it("round trips every palette shape, styles and line via JSON and ZIP v1", async
   expect((await readBackupArchive(zip)).snapshot.deck).toEqual(parsed);
   for (const patch of [
     { strokeWidth: 21 },
-    { rotation: 45 },
     { opacity: 1.1 },
     { shape: "<svg>" },
     { lineEnd: { x: 101, y: 0 }, type: "line" },
@@ -84,6 +83,28 @@ it("round trips every palette shape, styles and line via JSON and ZIP v1", async
     expect(() =>
       parseDeck(JSON.stringify(deck([{ ...shape(), ...patch } as Element]))),
     ).toThrow();
+  // Free rotation is valid on shapes (normalized into [0, 360)) but a
+  // rotated line is still rejected: lines turn by their endpoints.
+  expect(
+    parseDeck(
+      JSON.stringify(deck([{ ...shape(), rotation: 405 } as Element])),
+    ).slides[0].elements[0].rotation,
+  ).toBe(45);
+  expect(() =>
+    parseDeck(
+      JSON.stringify(
+        deck([
+          {
+            ...shape(),
+            type: "line",
+            lineStart: { x: 0, y: 50 },
+            lineEnd: { x: 100, y: 50 },
+            rotation: 45,
+          } as Element,
+        ]),
+      ),
+    ),
+  ).toThrow();
 });
 it("moves and duplicates selections atomically inside the canvas", () => {
   const es = [shape("a", 40, 40), shape("b", 180, 80)];

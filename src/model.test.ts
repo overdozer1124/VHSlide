@@ -105,7 +105,7 @@ describe("fixed grid and portable document", () => {
     const only: Deck = { version: 1, title: "空", slides: [blank(0, 0)] };
     expect(removeSlide(only, only.slides[0].id).slides).toHaveLength(1);
   });
-  it("skips empty cells within a row before falling through to another row", () => {
+  it("skips empty cells within a row, then wraps to the next row's head or the previous row's tail", () => {
     const sparse: Deck = {
       version: 1,
       title: "歯抜け",
@@ -115,16 +115,28 @@ describe("fixed grid and portable document", () => {
         { ...blank(1, 1), id: "c" },
       ],
     };
-    const [a, b] = sparse.slides;
+    const [a, b, c] = sparse.slides;
     expect(neighbor(sparse, a, 1, 0)?.id).toBe("b");
     expect(neighbor(sparse, b, -1, 0)?.id).toBe("a");
-    expect(neighbor(sparse, b, 1, 0)).toBeUndefined();
+    // Row 1 is exhausted: forward wraps to the head of the next row,
+    // back from that head returns to the tail of the previous row.
+    expect(neighbor(sparse, b, 1, 0)?.id).toBe("c");
+    expect(neighbor(sparse, c, -1, 0)?.id).toBe("b");
+    // At the very ends it loops: the last page's next is the first
+    // page, and the first page's previous is the last page (0.212.0).
+    expect(neighbor(sparse, c, 1, 0)?.id).toBe("a");
+    expect(neighbor(sparse, a, -1, 0)?.id).toBe("c");
   });
-  it("navigates sparse columns and returns to the top when an adjacent topic lacks the current depth", () => {
+  it("wraps between rows in reading order at the row ends", () => {
     const d = sample();
     expect(neighbor(d, d.slides[0], 0, 1)?.id).toBe(d.slides[3].id);
-    expect(neighbor(d, d.slides[4], 1, 0)?.id).toBe(d.slides[2].id);
-    expect(neighbor(d, d.slides[0], -1, 0)).toBeUndefined();
+    // End of row 1 (slides[2], at 2,0) wraps to the head of row 2, and
+    // back from that head (slides[3], at 0,1) returns to row 1's tail.
+    expect(neighbor(d, d.slides[2], 1, 0)?.id).toBe(d.slides[3].id);
+    expect(neighbor(d, d.slides[3], -1, 0)?.id).toBe(d.slides[2].id);
+    // The very last page loops to the first, and vice versa (0.212.0).
+    expect(neighbor(d, d.slides[4], 1, 0)?.id).toBe(d.slides[0].id);
+    expect(neighbor(d, d.slides[0], -1, 0)?.id).toBe(d.slides[4].id);
   });
   it("roundtrips every element type, colors, highlights and embedded image data", () => {
     const d = sample();
@@ -472,7 +484,9 @@ describe("independent row choices and editor moves", () => {
     expect(parseDeck(JSON.stringify(d))).toEqual(d);
     expect(editorNeighbor(d, d.slides[2], 0, 1)?.id).toBe(d.slides[4].id);
     expect(editorNeighbor(d, d.slides[4], 0, -1)?.id).toBe(d.slides[2].id);
-    expect(editorNeighbor(d, d.slides[4], 1, 0)).toBeUndefined();
+    // The editor's left/right follows the presentation reading order
+    // (0.212.0): the last page's next loops to the first page.
+    expect(editorNeighbor(d, d.slides[4], 1, 0)?.id).toBe(d.slides[0].id);
   });
   it("reorders entire row groups and keeps their selected IDs attached", () => {
     let d = sample();

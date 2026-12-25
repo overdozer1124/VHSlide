@@ -265,7 +265,7 @@ export function ObjectLayout({
           </button>
         </div>
         <p className="inspector-note">
-          回転してはみ出す場合は、スライド内に収まる大きさに調整します。
+          90度回転ではみ出す場合は、スライド内に収まる大きさに調整します。回転ハンドルと角度の入力では、その場で中心を軸に回ります。
         </p>
         {single && (
           <>
@@ -314,6 +314,17 @@ export function ObjectLayout({
               max={100}
               onCommit={(v) => onChange({ opacity: v / 100 })}
             />
+            {e.type !== "line" && (
+              <NumberField
+                label="回転（度）"
+                value={e.rotation ?? 0}
+                min={0}
+                max={359}
+                onCommit={(v) =>
+                  onChange({ rotation: ((v % 360) + 360) % 360 })
+                }
+              />
+            )}
           </>
         )}
       </details>

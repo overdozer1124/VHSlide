@@ -109,7 +109,7 @@ function CropDialog({
   onClose: () => void;
   onApply: (p: Partial<Element>) => void;
 }) {
-  const quarter = (e.rotation ?? 0) % 180 !== 0,
+  const quarter = ((e.rotation ?? 0) % 180) === 90,
     original = { w: quarter ? e.h : e.w, h: quarter ? e.w : e.h };
   const [frame, setFrame] = useState(original),
     [sourceRatio, setSourceRatio] = useState<number>(),

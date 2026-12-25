@@ -1,7 +1,11 @@
 import { DragGhost } from "./Canvas";
 import { syncFormDefinitions } from "./syncFormDefinitions";
 import { separateWorksheet } from "./worksheetLayout";
-import type { WorksheetDefinition } from "./worksheets";
+import type {
+  WorksheetDefinition,
+  WorksheetField,
+  WorksheetView,
+} from "./worksheets";
 import type { FormDraft } from "./formEditing";
 import { ToolbarScroller } from "./ToolbarScroller";
 import { ResponseGalleryPanel } from "./ResponseGalleryPanel";
@@ -10,6 +14,10 @@ import {
   SharedGalleryLaunchButton,
 } from "./ResponseGalleryView";
 import { AnswerProvider } from "./AnswerStore";
+import {
+  rebindMergedWorksheet,
+  type WorksheetMergeInfo,
+} from "./worksheetMerge";
 import { linkSurveyResult, snapshotSurveyResults } from "./surveyResults";
 import { chartColors } from "./chartData";
 import { ActivitiesPanel, ActivityPanelProvider } from "./ActivitiesPanel";
@@ -19,7 +27,10 @@ import {
 } from "./ResponseFieldLauncher";
 import { PrevAnswerCreator } from "./PrevAnswerTools";
 import { WorksheetPanel } from "./WorksheetPanel";
+import { QuestionCreate } from "./QuestionCreate";
+import { QuestionResults } from "./QuestionResults";
 import { WorksheetProvider } from "./WorksheetContext";
+import type { WorksheetHandle } from "./WorksheetContext";
 import { EditSlideProvider } from "./EditSlideContext";
 import { EditSlidePanel } from "./EditSlidePanel";
 import { SlideEditSlide } from "./SlideEditSlide";
@@ -34,7 +45,7 @@ import type { ThinkingView } from "./thinkingTools";
 import { EmbedPanel } from "./EmbedPanel";
 import { embedHostName, parseEmbedBinding } from "./embedBinding";
 import type { WebbingView } from "./webbing";
-import { parseWorksheetBinding } from "./worksheets";
+import { parseWorksheetBinding, WORKSHEET_FIELD_MAX } from "./worksheets";
 import { createElement } from "react";
 import { SurveySlideContext } from "./SurveySlideContext";
 import type { SurveySlideData } from "./SurveySlideContext";
@@ -43,6 +54,16 @@ import { SurveyPanel } from "./SurveyPanel";
 import { insertSurveyResults } from "./surveySlides";
 import { importPptx, dataUrlToFile } from "./pptx";
 import { importPdf } from "./pdfImport";
+import { LessonImportDialog } from "./LessonImportDialog";
+import type { LessonImportState } from "./LessonImportDialog";
+import {
+  LESSONSPEC_FORMAT,
+  LessonSpecError,
+  importSpecText,
+  importSpecValue,
+  readLessonPackage,
+  validateSpec,
+} from "./lessonEngine";
 import { axisIndex } from "./axes";
 import { ImportRowChoiceDialog } from "./ImportRowChoiceDialog";
 import { prepareImportedForms } from "./importForms";
@@ -52,6 +73,7 @@ import type {
   ChartShowRequest,
   EditSlideShowRequest,
 } from "./hostFollow";
+import { requestBackgroundSave } from "./backgroundSave";
 import { HostFollowView } from "./HostFollowView";
 import { TeacherConsole } from "./TeacherConsole";
 import { LearningRecord } from "./LearningRecord";
@@ -105,7 +127,6 @@ import { createTable } from "./tableData";
 import { SlideActionDialog } from "./SlideActionDialog";
 import type { SlideAction } from "./SlideActionDialog";
 import { ActionMenu } from "./ActionMenu";
-import { GuestSettings } from "./GuestSettings";
 import { assignedSlides, routeSlides } from "./learningTools";
 import { hostAccess, canEdit } from "./permissions";
 import {
@@ -114,6 +135,7 @@ import {
   studentDeck,
 } from "./hiddenSlides";
 import { saveLocalVersion } from "./localHistory";
+import { saveLocalDeckCopy } from "./localDeckCache";
 import { CloudRecoveryNotice } from "./CloudRecoveryNotice";
 import { useEffect, useRef, useState, useMemo, lazy, Suspense } from "react";
 import { flushSync } from "react-dom";
@@ -146,6 +168,7 @@ import {
   insertMovedRowGroup,
   movePage,
   insertMovedPage,
+  defaultBackgroundImage,
   parseDeck,
   removeRowGroup,
   rowPage,
@@ -166,9 +189,12 @@ import type {
   ThumbnailMenuState,
   OpenThumbnailMenu,
 } from "./ThumbnailMenu";
-import { CloudWorkspace, portableDeck } from "./cloud";
+import { CloudWorkspace, api, portableDeck } from "./cloud";
 import { thumbnailLabel } from "./ThumbnailFooter";
 import { CloudPanel } from "./CloudPanel";
+import { IntroPage } from "./IntroPage";
+import { shouldShowIntro } from "./introPage";
+import { introOpened, rememberIntroOpened } from "./introStorage";
 import { CloudDocument } from "./CloudContext";
 import {
   activeSheet,
@@ -184,6 +210,9 @@ import {
 import { SheetTabs } from "./SheetTabs";
 import { matchesFilter } from "./mapFilter";
 import type { MapFilter } from "./mapFilter";
+import { DisplayModeContext } from "./StudentTextContext";
+import { effectiveDisplayMode } from "./displayMode";
+import { studentText } from "./studentText";
 const ReleaseHistory = lazy(() => import("./ReleaseHistory"));
 const KEY = "vhslide-deck-v1";
 function initial(): { deck: Deck; error?: string } {
@@ -242,8 +271,22 @@ export default function App() {
   const currentSheetId = activeSheet(workbook).id;
   const forceAssigned =
     !!cloud.active && !cloud.isHost && !!workbook.restrictGuests;
+  // Students' wording mode (0.207.0): the work's setting, else the
+  // environment default; the host keeps the normal wording.
+  const displayMode = effectiveDisplayMode({
+    inWork: !!cloud.active,
+    host: cloud.isHost,
+    workMode: workbook.displayMode,
+    environment: cloud.defaultDisplayMode,
+    teacherFollowsEasy: workbook.teacherFollowsEasy,
+  });
   const followLocked = !!cloud.active && !cloud.isHost && cloud.follow.active;
-  useFollowLock(followLocked);
+  const amFollowPresenter =
+    followLocked &&
+    cloud.follow.active &&
+    !!cloud.follow.presenter &&
+    cloud.follow.presenter.id === cloud.user?.id;
+  useFollowLock(followLocked, amFollowPresenter);
   const rawSheetFilter = useMemo(
     () =>
       forceAssigned
@@ -334,6 +377,7 @@ export default function App() {
   const [view, setView] = useState<
     "map" | "editor" | "present" | "console" | "record"
   >("map");
+
   const [mapToolbarHost, setMapToolbarHost] = useState<HTMLDivElement | null>(
     null,
   );
@@ -447,6 +491,8 @@ export default function App() {
   }>();
   const clipboardRef = useRef(objectClipboard);
   clipboardRef.current = objectClipboard;
+  const worksheetHandle = useRef<WorksheetHandle | null>(null);
+  const separatingFields = useRef(false);
   function setSelected(id?: string) {
     setPrimarySelected(id);
     setSelectionIds(id ? [id] : []);
@@ -465,15 +511,15 @@ export default function App() {
   const [objectTrail, setObjectTrail] = useState<{ slideId: string }[]>([]);
   const [notice, setNotice] = useState(boot.error ?? "");
   const [noticeLibrary, setNoticeLibrary] = useState(false);
+  const [lessonImport, setLessonImport] = useState<LessonImportState | null>(
+    null,
+  );
   const [cloudInitialTab, setCloudInitialTab] = useState<
     "library" | undefined
   >();
   const fileOpenEpoch = useRef(0);
   const [saveStatus, setSaveStatus] = useState("この端末に自動保存");
   const [protectSaved, setProtectSaved] = useState(!!boot.error);
-  const [help, setHelp] = useState(false);
-  const helpClose = useRef<HTMLButtonElement>(null);
-  const helpOpener = useRef<HTMLElement | null>(null);
   const updatesOpener = useRef<HTMLElement | null>(null);
   function restoreSecondaryFocus(source: HTMLElement | null) {
     requestAnimationFrame(() => {
@@ -485,24 +531,11 @@ export default function App() {
       target?.focus({ preventScroll: true });
     });
   }
-  function closeHelp() {
-    setHelp(false);
-    restoreSecondaryFocus(helpOpener.current);
+  /** The manual is a separate static site; it opens in its own tab so the
+   * work in this one (page, selection, undo history, input) stays as is. */
+  function openManual() {
+    window.open("./manual/", "_blank", "noopener");
   }
-  function toggleHelp() {
-    if (help) {
-      closeHelp();
-      return;
-    }
-    helpOpener.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    setHelp(true);
-  }
-  useEffect(() => {
-    if (help) helpClose.current?.focus({ preventScroll: true });
-  }, [help]);
   const [updatesOpen, setUpdatesOpen] = useState(
     () => location.hash === "#updates",
   );
@@ -637,6 +670,27 @@ export default function App() {
       cloud.dispose();
     };
   }, [cloud]);
+  const [introOpen, setIntroOpen] = useState(false);
+  // Decided once, when the session lookup answers: signing out or an expired
+  // session later on must not cover the work with the introduction.
+  useEffect(() => {
+    if (
+      cloud.sessionChecked &&
+      shouldShowIntro({
+        enabled: cloud.introPage,
+        signedIn: !!cloud.user,
+        search: location.search,
+        opened: introOpened(),
+      })
+    )
+      setIntroOpen(true);
+  }, [cloud, cloud.sessionChecked]);
+  const introLink = useRef<HTMLButtonElement>(null);
+  function openApp() {
+    rememberIntroOpened();
+    flushSync(() => setIntroOpen(false));
+    introLink.current?.focus({ preventScroll: true });
+  }
   function returnToLocal() {
     if (
       cloud.active &&
@@ -894,12 +948,106 @@ export default function App() {
     });
     setMoving(undefined);
   };
+  // Page and row duplication go through the same field separation as
+  // element duplication (0.177.0): the copies' worksheet answer fields
+  // are registered as new fields and rebound, so their answers do not
+  // merge with the originals'. Host-only, for the same reason (field
+  // registration needs the host); other editors keep the plain copy.
+  async function duplicatePageOrRow(
+    action: Extract<
+      ThumbnailAction,
+      { kind: "duplicate-page" | "duplicate-row" }
+    >,
+  ) {
+    const deckId = cloud.active?.id;
+    const before = latestDeck.current;
+    let next: Deck;
+    try {
+      if (action.kind === "duplicate-page")
+        next = duplicateSlide(before, action.id);
+      else next = duplicateRowGroup(before, action.y, action.count ?? 1);
+    } catch (error) {
+      notify((error as Error).message);
+      return;
+    }
+    const beforeIds = new Set(before.slides.map((s) => s.id));
+    const newElements = next.slides
+      .filter((s) => !beforeIds.has(s.id))
+      .flatMap((s) => s.elements);
+    separatingFields.current = true;
+    let rebound: Element[];
+    try {
+      rebound = await separateDuplicatedFields(
+        newElements,
+        new Set(newElements.map((e) => e.id)),
+      );
+    } catch (error) {
+      return notify(
+        error instanceof Error && error.message
+          ? error.message
+          : "回答欄を複製できませんでした。元のワークシートを確認してください。",
+      );
+    } finally {
+      separatingFields.current = false;
+    }
+    // The deck moved on while the new fields were being registered
+    // (another edit landed): dropping the copy is safer than
+    // overwriting the newer state with this stale derivation.
+    if (cloud.active?.id !== deckId || latestDeck.current !== before)
+      return notify("作品が変更されたため、複製を取り消しました。");
+    const byId = new Map(rebound.map((e) => [e.id, e]));
+    next = {
+      ...next,
+      slides: next.slides.map((s) => ({
+        ...s,
+        elements: s.elements.map((e) => byId.get(e.id) ?? e),
+      })),
+    };
+    const chosen =
+      action.kind === "duplicate-page"
+        ? next.slides.at(-1)
+        : (rowPage(next, action.y + 1, slide.x) ??
+          rowPage(next, action.y + 1));
+    if (chosen) next = rememberRowPage(next, chosen.id);
+    if (!commit(next, before)) return;
+    if (chosen) setActiveId(chosen.id);
+    setSelected(undefined);
+    editorNavigationActive.current = true;
+    notify("複製しました。「もとに戻す」で戻せます。");
+  }
   function thumbnailAction(action: ThumbnailAction) {
     try {
       const current = latestDeck.current;
       if (action.kind === "export-row-json") {
         void downloadRowJson(action.y);
         return;
+      }
+      if (
+        (action.kind === "duplicate-page" ||
+          action.kind === "duplicate-row") &&
+        cloud.active &&
+        cloud.isHost
+      ) {
+        const deckId = cloud.active.id;
+        const sources =
+          action.kind === "duplicate-page"
+            ? current.slides.filter((s) => s.id === action.id)
+            : current.slides.filter((s) => s.y === action.y);
+        const hasFields = sources.some((s) =>
+          s.elements.some(
+            (e) =>
+              e.responseField?.source === "worksheet" &&
+              e.responseField.deckId === deckId,
+          ),
+        );
+        if (hasFields) {
+          if (separatingFields.current)
+            return notify(
+              "別の複製を処理中です。終わってからもう一度お試しください。",
+            );
+          void duplicatePageOrRow(action);
+          return;
+        }
       }
       if (
         action.kind === "toggle-page-hidden" ||
@@ -1131,11 +1279,167 @@ export default function App() {
     updateSlide({ elements: result.elements });
     if (result.moved) notify("スライド内に収まるよう、位置を調整しました。");
   }
-  function duplicateSelection() {
+  // Duplicating a worksheet answer field must not clone its identity:
+  // answers are keyed by field id, so a verbatim copy would merge the
+  // two fields' answers. Register a fresh field (same definition, new
+  // id, label + （コピー）) in the same worksheet for every duplicated
+  // element and rebind the copy to it — the same separation the
+  // sidebar's 「別の回答項目として複製」 performs by hand. Host-only,
+  // like that tool; other editors keep the previous behaviour.
+  async function separateDuplicatedFields(
+    elements: Element[],
+    onlyIds: Set<string>,
+  ): Promise<Element[]> {
+    const deckId = cloud.active?.id;
+    if (!deckId || !cloud.isHost) return elements;
+    const targets = elements.filter(
+      (e) =>
+        onlyIds.has(e.id) &&
+        e.responseField?.source === "worksheet" &&
+        e.responseField.deckId === deckId,
+    );
+    if (!targets.length) return elements;
+    const sheets = worksheetHandle.current?.sheets() ?? [];
+    // 事前確認：複製で増える項目がワークシートの上限を超える場合は、
+    // 1件も登録する前に断る。途中で失敗すると、登録済みの
+    // 「（コピー）」項目だけがワークシートに残ってしまうため。
+    const perSheet = new Map<string, number>();
+    for (const e of targets) {
+      const b = e.responseField;
+      if (b?.source === "worksheet")
+        perSheet.set(b.worksheetId, (perSheet.get(b.worksheetId) ?? 0) + 1);
+    }
+    for (const [sheetId, count] of perSheet) {
+      const sheet = sheets.find((s) => s.id === sheetId);
+      if (sheet && sheet.fields.length + count > WORKSHEET_FIELD_MAX)
+        throw new Error(
+          `ワークシートの入力欄が上限（${WORKSHEET_FIELD_MAX}件）を超えるため、複製できませんでした。`,
+        );
+    }
+    const rebound = new Map<string, Element>();
+    const added = new Map<string, string[]>();
+    let latest: WorksheetView[] | undefined;
+    try {
+      for (const e of targets) {
+        const b = e.responseField;
+        if (!b || b.source !== "worksheet") continue;
+        const current =
+          sheets
+            .find((s) => s.id === b.worksheetId)
+            ?.fields.find((f) => f.id === b.field.id) ?? b.field;
+        const field: WorksheetField = {
+          ...current,
+          id: crypto.randomUUID(),
+          label: (current.label + "（コピー）").slice(0, 200),
+        };
+        const data = await api<{ worksheets: WorksheetView[] }>(
+          `/api/decks/${deckId}/worksheets/${b.worksheetId}/field`,
+          { method: "POST", body: JSON.stringify({ field }) },
+        );
+        latest = data.worksheets;
+        const list = added.get(b.worksheetId) ?? [];
+        list.push(field.id);
+        added.set(b.worksheetId, list);
+        rebound.set(e.id, { ...e, responseField: { ...b, field } });
+      }
+    } catch {
+      // 失敗時は、登録済みの項目を取り消してワークシートを元の状態に
+      // 戻す（複製の途中で増えた「（コピー）」項目を残さない）。
+      let rollbackFailed = false;
+      for (const [sheetId, fieldIds] of added) {
+        try {
+          const view = (latest ?? sheets).find((s) => s.id === sheetId);
+          if (!view) continue;
+          const expected: WorksheetDefinition = {
+            title: view.title,
+            description: view.description,
+            fontSize: view.fontSize,
+            modalLayout: view.modalLayout,
+            fields: view.fields,
+            sections: view.sections,
+          };
+          const remaining = expected.fields.filter(
+            (f) => !fieldIds.includes(f.id),
+          );
+          const originalSections =
+            sheets.find((s) => s.id === sheetId)?.sections ?? [];
+          const definition: WorksheetDefinition = {
+            ...expected,
+            fields: remaining,
+            sections: expected.sections?.filter(
+              (s) =>
+                remaining.some((f) => f.sectionId === s.id) ||
+                originalSections.some((o) => o.id === s.id),
+            ),
+          };
+          const data = await api<{ worksheets: WorksheetView[] }>(
+            `/api/decks/${deckId}/worksheets/${sheetId}/edit`,
+            {
+              method: "POST",
+              body: JSON.stringify({ expected, definition }),
+            },
+          );
+          latest = data.worksheets;
+        } catch {
+          // 取り消し自体の失敗は、元の失敗の報告を妨げない。ただし
+          // 項目が残った可能性は、利用者に伝わるようにする。
+          rollbackFailed = true;
+        }
+      }
+      if (latest) worksheetHandle.current?.update(latest);
+      throw new Error(
+        rollbackFailed
+          ? "回答欄を複製できませんでした。「（コピー）」の入力欄が残っている場合があります。ワークシートを確認してください。"
+          : "回答欄を複製できませんでした。元のワークシートを確認してください。",
+      );
+    }
+    if (latest) worksheetHandle.current?.update(latest);
+    return elements.map((e) => rebound.get(e.id) ?? e);
+  }
+  async function duplicateSelection() {
+    if (separatingFields.current) return;
     const result = duplicateObjects(slide.elements, selectionIds);
     if (result.elements.length > 200)
       return notify("1ページの要素は200個までです。");
-    updateSlide({ elements: result.elements });
+    const slideId = slide.id,
+      deckId = cloud.active?.id;
+    separatingFields.current = true;
+    let elements = result.elements;
+    try {
+      elements = await separateDuplicatedFields(
+        result.elements,
+        new Set(result.ids),
+      );
+    } catch (error) {
+      return notify(
+        error instanceof Error && error.message
+          ? error.message
+          : "回答欄を複製できませんでした。元のワークシートを確認してください。",
+      );
+    } finally {
+      separatingFields.current = false;
+    }
+    if (latestSlideId.current !== slideId || cloud.active?.id !== deckId)
+      return notify("ページが切り替わったため、複製を取り消しました。");
+    const current = latestWorkbook.current;
+    const page = current.slides.find((s) => s.id === slideId);
+    if (!page) return;
+    const copies = elements.filter((e) => result.ids.includes(e.id));
+    if (page.elements.length + copies.length > 200)
+      return notify("1ページの要素は200個までです。");
+    const next = {
+      ...current,
+      slides: current.slides.map((s) =>
+        s.id === slideId
+          ? {
+              ...s,
+              elements: resolveConnections([...page.elements, ...copies]),
+            }
+          : s,
+      ),
+    };
+    if (!commitWorkbook(next, current))
+      return notify("複製できませんでした。");
     setSelectionIds(result.ids);
     setPrimarySelected(result.ids.at(-1));
   }
@@ -1274,7 +1578,8 @@ export default function App() {
         notify("コピーしました。貼り付け先で「貼り付け」を押してください。"),
     );
   }
-  function pasteObjectSelection() {
+  async function pasteObjectSelection() {
+    if (separatingFields.current) return;
     const copied = clipboardRef.current;
     if (
       !copied ||
@@ -1296,11 +1601,48 @@ export default function App() {
       200,
       20 * (copied.pastes + (copied.sourceSlideId === slide.id ? 1 : 0)),
     );
-    const added = offset ? translateElements(copies, offset, offset) : copies;
+    const placed = offset ? translateElements(copies, offset, offset) : copies;
     const next = { ...copied, pastes: copied.pastes + 1 };
     clipboardRef.current = next;
     setObjectClipboard(next);
-    updateSlide({ elements: [...slide.elements, ...added] });
+    const slideId = slide.id,
+      deckId = cloud.active?.id;
+    separatingFields.current = true;
+    let added = placed;
+    try {
+      added = await separateDuplicatedFields(
+        placed,
+        new Set(placed.map((e) => e.id)),
+      );
+    } catch (error) {
+      return notify(
+        error instanceof Error && error.message
+          ? error.message
+          : "回答欄を複製できませんでした。元のワークシートを確認してください。",
+      );
+    } finally {
+      separatingFields.current = false;
+    }
+    if (latestSlideId.current !== slideId || cloud.active?.id !== deckId)
+      return notify("ページが切り替わったため、貼り付けを取り消しました。");
+    const current = latestWorkbook.current;
+    const page = current.slides.find((s) => s.id === slideId);
+    if (!page) return;
+    if (page.elements.length + added.length > 200)
+      return notify("1ページの要素は200個までです。");
+    const nextBook = {
+      ...current,
+      slides: current.slides.map((s) =>
+        s.id === slideId
+          ? {
+              ...s,
+              elements: resolveConnections([...page.elements, ...added]),
+            }
+          : s,
+      ),
+    };
+    if (!commitWorkbook(nextBook, current))
+      return notify("貼り付けできませんでした。");
     setSelectionIds(added.map((e) => e.id));
     setPrimarySelected(added.at(-1)?.id);
     editorNavigationActive.current = false;
@@ -1464,16 +1806,17 @@ export default function App() {
       setSaveStatus("自動保存を保留中");
       return;
     }
-    try {
-      localStorage.setItem(
+    if (
+      saveLocalDeckCopy(
         cloud.active ? `vhslide-cloud-deck:${cloud.active.id}` : KEY,
         JSON.stringify(workbook),
-      );
-      setSaveStatus("この端末に保存済み");
-    } catch {
+      )
+    ) {
+      setSaveStatus("この端末に保存済み（自動保存）");
+    } else {
       setSaveStatus("端末の保存容量が不足");
       setNotice(
-        "自動保存できません。画像を減らすか、JSONファイルを保存してください。",
+        "この端末への自動保存ができませんでした。端末の保存容量が不足しています。念のため、ファイルメニューからJSONファイルに保存してください。",
       );
     }
   }, [workbook, protectSaved]);
@@ -1554,6 +1897,7 @@ export default function App() {
         (cloud.follow.active && !cloud.isHost) ||
         cloud.viewingRevoked ||
         updatesOpen ||
+        introOpen ||
         cloud.panel ||
         toolsOpen ||
         fitRequest ||
@@ -1563,7 +1907,7 @@ export default function App() {
         return;
       if (
         (event.target as HTMLElement).closest(
-          "input,textarea,select,[contenteditable],[role=menu],[role=dialog],.help-panel",
+          "input,textarea,select,[contenteditable],[role=menu],[role=dialog]",
         )
       )
         return;
@@ -1665,6 +2009,7 @@ export default function App() {
         (cloud.follow.active && !cloud.isHost) ||
         cloud.viewingRevoked ||
         updatesOpen ||
+        introOpen ||
         cloud.panel ||
         toolsOpen ||
         fitRequest ||
@@ -1681,7 +2026,7 @@ export default function App() {
         event.target instanceof globalThis.Element ? event.target : null;
       if (
         target?.closest(
-          "input,textarea,select,[role=menu],[role=dialog],.help-panel,.slide-table",
+          "input,textarea,select,[role=menu],[role=dialog],.slide-table",
         ) ||
         (target?.closest("[contenteditable]") &&
           !target.closest(".editor-page-current .element")) ||
@@ -1707,6 +2052,7 @@ export default function App() {
         (cloud.follow.active && !cloud.isHost) ||
         cloud.viewingRevoked ||
         updatesOpen ||
+        introOpen ||
         cloud.panel ||
         toolsOpen ||
         fitRequest ||
@@ -1723,7 +2069,7 @@ export default function App() {
         event.target instanceof globalThis.Element ? event.target : null;
       if (
         target?.closest(
-          "input,textarea,select,[role=menu],[role=dialog],.help-panel,.slide-table",
+          "input,textarea,select,[role=menu],[role=dialog],.slide-table",
         ) ||
         (target?.closest("[contenteditable]") &&
           !target.closest(".editor-page-current .element")) ||
@@ -1747,6 +2093,7 @@ export default function App() {
         (cloud.follow.active && !cloud.isHost) ||
         cloud.viewingRevoked ||
         updatesOpen ||
+        introOpen ||
         cloud.panel ||
         toolsOpen ||
         fitRequest ||
@@ -1758,7 +2105,7 @@ export default function App() {
       if (
         view !== "editor" ||
         target?.closest(
-          "input,textarea,select,[role=menu],[role=dialog],.help-panel,.slide-table",
+          "input,textarea,select,[role=menu],[role=dialog],.slide-table",
         )
       )
         return;
@@ -1877,6 +2224,82 @@ export default function App() {
     updateSlide({ elements: [...slide.elements, element] });
     setSelected(element.id);
   }
+  /** The one path for a chosen image file, shared by image objects and
+   * slide background images: format/size checks and decoding. */
+  async function decodeImageFile(
+    file: File,
+    beforeRead?: () => void,
+  ): Promise<{ src: string; img: HTMLImageElement }> {
+    if (
+      !["image/png", "image/jpeg", "image/webp", "image/gif"].includes(
+        file.type,
+      )
+    )
+      throw new Error("PNG・JPEG・WebP・GIFの画像を選んでください。");
+    if (file.size > 6_000_000) throw new Error("画像は6MBまでです。");
+    beforeRead?.();
+    const src = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    return { src, img };
+  }
+  /** In a cloud work, register the image as an asset of that work;
+   * a local work keeps the data URL. */
+  async function storeImageFile(
+    file: File,
+    dataUrl: string,
+    roomId: string | undefined,
+  ): Promise<string> {
+    if (!roomId) return dataUrl;
+    const src = await cloud.upload(file, roomId);
+    if (cloud.active?.id !== roomId)
+      throw new Error("追加先の作品が切り替わりました。");
+    return src;
+  }
+  async function setSlideBackgroundImage(file: File) {
+    const target = latestDeck.current.slides.find((s) => s.id === activeId);
+    if (!target) return;
+    if (!cloud.canEdit(target)) {
+      notify("このスライドは閲覧のみです。");
+      return;
+    }
+    const targetId = target.id;
+    const roomId = cloud.active?.id;
+    try {
+      const decoded = await decodeImageFile(file);
+      const src = await storeImageFile(file, decoded.src, roomId);
+      // Decoding and uploading are asynchronous: keep edits made meanwhile.
+      const current = latestWorkbook.current;
+      const page = current.slides.find((s) => s.id === targetId);
+      if (!page) throw new Error("設定先のページが削除されました。");
+      commitWorkbook(
+        {
+          ...current,
+          slides: current.slides.map((s) =>
+            s.id === targetId
+              ? {
+                  ...s,
+                  backgroundImage: s.backgroundImage
+                    ? { ...s.backgroundImage, src }
+                    : defaultBackgroundImage(src),
+                }
+              : s,
+          ),
+        },
+        current,
+      );
+    } catch (error) {
+      notify(
+        error instanceof Error ? error.message : "画像を読み込めませんでした。",
+      );
+    }
+  }
   async function addImage(file: File, replaceId?: string) {
     const target = latestDeck.current.slides.find((s) => s.id === activeId);
     if (target && !cloud.canEdit(target)) {
@@ -1891,24 +2314,10 @@ export default function App() {
       return notify("差し替える画像が見つかりません。");
     const roomId = cloud.active?.id;
     try {
-      if (
-        !["image/png", "image/jpeg", "image/webp", "image/gif"].includes(
-          file.type,
-        )
-      )
-        throw new Error("PNG・JPEG・WebP・GIFの画像を選んでください。");
-      if (file.size > 6_000_000) throw new Error("画像は6MBまでです。");
-      if (!replaceId && slide.elements.length >= 200)
-        throw new Error("1ページの要素は200個までです。");
-      const src = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
+      const { src, img } = await decodeImageFile(file, () => {
+        if (!replaceId && slide.elements.length >= 200)
+          throw new Error("1ページの要素は200個までです。");
       });
-      const img = new Image();
-      img.src = src;
-      await img.decode();
       const ratio = Math.min(
         600 / img.naturalWidth,
         360 / img.naturalHeight,
@@ -1925,11 +2334,7 @@ export default function App() {
         w,
         h,
       };
-      if (roomId) {
-        e.src = await cloud.upload(file, roomId);
-        if (cloud.active?.id !== roomId)
-          throw new Error("追加先の作品が切り替わりました。");
-      }
+      e.src = await storeImageFile(file, src, roomId);
       // File decoding is asynchronous: preserve edits and page navigation made in the meantime.
       const current = latestWorkbook.current;
       const target = current.slides.find((s) => s.id === targetId);
@@ -1949,8 +2354,8 @@ export default function App() {
             src: e.src,
             crop: coverCrop(
               img.naturalWidth / img.naturalHeight,
-              ((prior.rotation ?? 0) % 180 ? prior.h : prior.w) /
-                ((prior.rotation ?? 0) % 180 ? prior.w : prior.h),
+              (((prior.rotation ?? 0) % 180) === 90 ? prior.h : prior.w) /
+                (((prior.rotation ?? 0) % 180) === 90 ? prior.w : prior.h),
             ),
           }
         : undefined;
@@ -1979,6 +2384,67 @@ export default function App() {
       );
     }
   }
+  /** Shared tail of every "open a deck built from a file" path:
+   * guards against the workbook changing mid-load, then swaps the
+   * opened deck in as a local (detached) workbook. */
+  async function finishOpenDeck(
+    next: Deck,
+    epoch: number,
+    kindLabel: string,
+    extraNote = "",
+  ) {
+    serializeDeck(next);
+    const previous = latestWorkbook.current,
+      source = cloud.active?.id,
+      doc = cloud.doc;
+    if (source) await cloud.prepareBackup();
+    else await saveLocalVersion(previous, "ファイルを開く前");
+    if (
+      epoch !== fileOpenEpoch.current ||
+      previous !== latestWorkbook.current ||
+      source !== cloud.active?.id ||
+      doc !== cloud.doc
+    )
+      throw new Error(
+        "読み込み中に作品が変わりました。もう一度ファイルを開いてください。",
+      );
+    setViewFilters({});
+    setFitRequest(undefined);
+    setDeferredFit(undefined);
+    setPdfResume(undefined);
+    setMapReturnScroll(undefined);
+    if (source) {
+      cloud.detach();
+      setPast([]);
+      setFuture([]);
+      latestDeck.current = next;
+      setWorkbook(next);
+    } else if (!commitWorkbook(next, previous, true)) return;
+    setProtectSaved(false);
+    setActiveId(next.slides[0].id);
+    setView("map");
+    setMoving(undefined);
+    const opened = source
+      ? `${kindLabel}を端末の作品として開きました。元のクラウド作品は作品一覧から開けます。`
+      : "ファイルを開きました。前の作品へは「もとに戻す」で戻れます。";
+    notify(extraNote ? `${opened} ${extraNote}` : opened);
+    setNoticeLibrary(!!source);
+  }
+
+  async function openLessonDeck(next: Deck) {
+    const epoch = ++fileOpenEpoch.current;
+    try {
+      await finishOpenDeck(
+        next,
+        epoch,
+        "教材スペック",
+        "スペックから組み立て直しました。クラウドに保存すると作品として登録されます。",
+      );
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "読み込めませんでした。");
+    }
+  }
+
   async function openFile(file?: File) {
     if (!file) return;
     const epoch = ++fileOpenEpoch.current;
@@ -1988,51 +2454,118 @@ export default function App() {
           `ファイルは${MAX_FILE_BYTES / 1_000_000}MBまでです。`,
         );
       const isPptx = /\.pptx$/i.test(file.name);
-      const next = isPptx
-        ? await importPptx(file)
-        : parseDeck(await file.text());
-      serializeDeck(next);
-      const previous = latestWorkbook.current,
-        source = cloud.active?.id,
-        doc = cloud.doc;
-      if (source) await cloud.prepareBackup();
-      else await saveLocalVersion(previous, "ファイルを開く前");
-      if (
-        epoch !== fileOpenEpoch.current ||
-        previous !== latestWorkbook.current ||
-        source !== cloud.active?.id ||
-        doc !== cloud.doc
-      )
-        throw new Error(
-          "読み込み中に作品が変わりました。もう一度ファイルを開いてください。",
+      if (isPptx) {
+        await finishOpenDeck(
+          await importPptx(file),
+          epoch,
+          "PPTX",
+          "PPTXの文字・画像・基本図形を取り込みました。テーマ・グループ・表・グラフ・アニメーションなどは再現されない場合があります。",
         );
-      setViewFilters({});
-      setFitRequest(undefined);
-      setDeferredFit(undefined);
-      setPdfResume(undefined);
-      setMapReturnScroll(undefined);
-      if (source) {
-        cloud.detach();
-        setPast([]);
-        setFuture([]);
-        latestDeck.current = next;
-        setWorkbook(next);
-      } else if (!commitWorkbook(next, previous, true)) return;
-      setProtectSaved(false);
-      setActiveId(next.slides[0].id);
-      setView("map");
-      setMoving(undefined);
-      const opened = source
-        ? `${isPptx ? "PPTX" : "JSON"}を端末の作品として開きました。元のクラウド作品は作品一覧から開けます。`
-        : "ファイルを開きました。前の作品へは「もとに戻す」で戻れます。";
-      notify(
-        isPptx
-          ? `${opened} PPTXの文字・画像・基本図形を取り込みました。テーマ・グループ・表・グラフ・アニメーションなどは再現されない場合があります。`
-          : opened,
-      );
-
-      setNoticeLibrary(!!source);
+        return;
+      }
+      const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+      const isZip =
+        /\.zip$/i.test(file.name) ||
+        (head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04);
+      if (isZip) {
+        // A lesson package: verify the manifest, then rebuild from
+        // the spec inside. A delivered deck JSON is never trusted.
+        const pkg = await readLessonPackage(
+          new Uint8Array(await file.arrayBuffer()),
+        );
+        const result = importSpecValue(
+          pkg.spec,
+          new Map(
+            [...pkg.assets].map(([name, bytes]) => [name, { bytes }]),
+          ),
+          { missingImageIsError: true },
+        );
+        if (result.report.frames.length) {
+          setLessonImport({
+            mode: "review",
+            deck: result.deck,
+            frames: result.report.frames,
+            warnings: result.warnings,
+          });
+          return;
+        }
+        await finishOpenDeck(
+          result.deck,
+          epoch,
+          "教材パッケージ",
+          "スペックから組み立て直しました。クラウドに保存すると作品として登録されます。",
+        );
+        return;
+      }
+      const text = await file.text();
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        parsed = undefined;
+      }
+      const record =
+        parsed && typeof parsed === "object" && !Array.isArray(parsed)
+          ? (parsed as Record<string, unknown>)
+          : undefined;
+      const looksLikeSpec =
+        record &&
+        (record.format === LESSONSPEC_FORMAT ||
+          (record.worksheet !== undefined && Array.isArray(record.slides)));
+      if (looksLikeSpec) {
+        const result = importSpecText(text);
+        if (result.report.frames.length) {
+          setLessonImport({
+            mode: "review",
+            deck: result.deck,
+            frames: result.report.frames,
+            warnings: result.warnings,
+          });
+          return;
+        }
+        await finishOpenDeck(
+          result.deck,
+          epoch,
+          "教材スペック",
+          "スペックから組み立て直しました。クラウドに保存すると作品として登録されます。",
+        );
+        return;
+      }
+      try {
+        await finishOpenDeck(parseDeck(text), epoch, "JSON");
+      } catch (error) {
+        // A JSON file that is not a deck but looks lesson-shaped
+        // (e.g. another AI's plan format) gets the spec error view
+        // with a copyable fix request instead of a generic failure.
+        const lessonish =
+          record &&
+          (record.lessons !== undefined ||
+            record.worksheet !== undefined ||
+            record.format !== undefined);
+        if (lessonish) {
+          const { errors } = validateSpec(record);
+          setLessonImport({
+            mode: "errors",
+            errors: errors.length
+              ? errors
+              : [
+                  {
+                    code: "NOT_LESSONSPEC",
+                    path: "",
+                    message:
+                      "LessonSpecの形になっていません。先頭に format と specVersion の目印が必要です。",
+                  },
+                ],
+          });
+          return;
+        }
+        throw error;
+      }
     } catch (error) {
+      if (error instanceof LessonSpecError) {
+        setLessonImport({ mode: "errors", errors: error.errors });
+        return;
+      }
       notify(error instanceof Error ? error.message : "読み込めませんでした。");
     }
   }
@@ -2064,7 +2597,28 @@ export default function App() {
         cache.set(e.src, src);
         elements.push({ ...e, src: src });
       }
-      result.push({ ...s, elements });
+      let backgroundImage = s.backgroundImage;
+      if (backgroundImage?.src.startsWith("data:")) {
+        let src = cache.get(backgroundImage.src);
+        if (!src) {
+          const file = dataUrlToFile(
+            backgroundImage.src,
+            `pptx-image-${++count}`,
+          );
+          if (!file)
+            throw new Error(
+              "読み込むファイルの画像を写真として登録できませんでした。",
+            );
+          src = await cloud.upload(file, roomId);
+          cache.set(backgroundImage.src, src);
+        }
+        backgroundImage = { ...backgroundImage, src };
+      }
+      result.push({
+        ...s,
+        ...(backgroundImage ? { backgroundImage } : {}),
+        elements,
+      });
     }
     return result;
   }
@@ -2222,7 +2776,7 @@ export default function App() {
       const failures = (await staged?.activate()) ?? 0;
       setSurveyRefresh((n) => n + 1);
       notify(
-        `JSONの${imported.slides.length}ページを現在のシートの下に追加しました。${failures ? ` ${failures}件のフォームは受付を開始できませんでした。ユーザーフォームで確認してください。` : ""}`,
+        `JSONの${imported.slides.length}ページを現在のシートの下に追加しました。${failures ? ` ${failures}件のフォームは受付を開始できませんでした。フォーム管理で確認してください。` : ""}`,
       );
     } catch (error) {
       notify(
@@ -2347,6 +2901,7 @@ export default function App() {
         x,
         y,
         preview ? "__guest_page_preview__" : undefined,
+        displayMode,
       );
       if (preview) return true;
       const page = next.slides.at(-1)!;
@@ -2510,6 +3065,34 @@ export default function App() {
         : presentationStartId(book, resolved.ids, slide, start);
     beginPresentation(resolved.ids, resolved.label, "spatial", startId, withNotes);
   }
+  // The host's own gather-and-present: start the follow at the
+  // page on screen and enter the presentation at that page in one
+  // action (the mirror of the guests' request flow, without the
+  // request). The fit check is skipped, like the automatic entry
+  // when a student starts presenting — the deck is going live in
+  // front of the class either way.
+  function gatherAndPresent() {
+    const target: FollowTarget = {
+      mode: "page",
+      sheetId: slide.sheetId ?? currentSheetId,
+      pageId: slide.id,
+    };
+    void (async () => {
+      try {
+        await cloud.startFollow(target);
+      } catch (error) {
+        notify((error as Error).message);
+        return;
+      }
+      const book = latestWorkbook.current;
+      const resolved = resolvePageScope(
+        book,
+        { kind: "book" },
+        cloud.active ? cloud.access : hostAccess(),
+      );
+      launchPresentation(resolved.ids, resolved.label, "spatial", slide.id);
+    })();
+  }
   const cloudPresence =
     cloud.active && view !== "present" ? (
       <div className="cloud-presence">
@@ -2519,14 +3102,18 @@ export default function App() {
           {cloud.isHost
             ? "ホスト"
             : cloud.access.mode === "none"
-              ? "閲覧のみ"
+              ? studentText(displayMode, "presence.viewOnly")
               : cloud.access.mode === "scoped"
                 ? assignmentReadiness(workbook, cloud.access).kind === "waiting"
-                  ? "担当ページの準備待ち"
-                  : "指定範囲を編集"
-                : "スライドを編集"}
+                  ? studentText(displayMode, "presence.waiting")
+                  : studentText(displayMode, "presence.scoped")
+                : studentText(displayMode, "presence.all")}
         </span>
-        <span>{cloud.members.length}人が参加中</span>
+        <span>
+          {studentText(displayMode, "presence.members", {
+            n: cloud.members.length,
+          })}
+        </span>
         <span className="cloud-participants">
           {cloud.members.map((member) => member.name).join("、")}
         </span>
@@ -2535,6 +3122,12 @@ export default function App() {
         )}
       </div>
     ) : null;
+  function rebindMergedSheet(info: WorksheetMergeInfo) {
+    if (cloud.active?.id !== info.deckId || !cloud.isHost) return;
+    const current = latestWorkbook.current;
+    const next = rebindMergedWorksheet(current, info);
+    if (next !== current) commitWorkbook(next, current, true);
+  }
   function syncSavedForm(draft: FormDraft) {
     if (cloud.active?.id !== draft.deckId || !cloud.isHost) return false;
     const current = latestWorkbook.current;
@@ -2782,19 +3375,24 @@ export default function App() {
     followWasActive.current = cloud.follow.active;
   }, [cloud.follow.active, groupShow, chartShow, editShow]);
   // When follow ends, a guest stays on the page they were shown instead of
-  // returning to the page they had open before follow started. A guest in
-  // the middle of editing text keeps the old behaviour: their live editor
-  // (caret and selection) is restored on their own page.
+  // returning to the page they had open before follow started — also when
+  // they were in the middle of editing. Their in-progress input is saved
+  // in the background at the moment follow starts (backgroundSave), so
+  // there is nothing to return to.
   const guestFollowTarget = useRef<FollowTarget | undefined>(undefined);
+  const followWasActiveForSave = useRef(false);
   useEffect(() => {
     if (cloud.follow.active) {
+      if (!followWasActiveForSave.current && cloud.active && !cloud.isHost)
+        requestBackgroundSave();
+      followWasActiveForSave.current = true;
       guestFollowTarget.current = cloud.follow.target;
       return;
     }
+    followWasActiveForSave.current = false;
     const target = guestFollowTarget.current;
     guestFollowTarget.current = undefined;
     if (!target || !cloud.active || cloud.isHost) return;
-    if (document.querySelector(".editing-element")) return;
     const book = latestWorkbook.current,
       sheetSlides = book.slides.filter(
         (s) => (s.sheetId ?? "main") === target.sheetId,
@@ -2811,6 +3409,82 @@ export default function App() {
       setWorkbook({ ...book, activeSheetId: target.sheetId });
     setActiveId(page.id);
   }, [cloud.follow, cloud.active, cloud.isHost]);
+  // While a presenter drives the follow, the host's own screen tracks
+  // the page the presenter shows: the host machine is usually the one
+  // feeding the room monitor, so it has to show what the presenter
+  // advances to. This is local navigation only — it sends no move, so
+  // it never counts as the host taking control back (that happens when
+  // the host actually navigates, which sends a move command).
+  const hostPresenterSyncKey = useRef("");
+  useEffect(() => {
+    const follow = cloud.follow;
+    if (!follow.active || !cloud.isHost || !follow.presenter) {
+      hostPresenterSyncKey.current = "";
+      return;
+    }
+    const target = follow.target;
+    if (!target || target.mode !== "page" || !target.pageId) return;
+    const key = `${target.sheetId ?? "main"}:${target.pageId}`;
+    if (hostPresenterSyncKey.current === key) return;
+    hostPresenterSyncKey.current = key;
+    const book = latestWorkbook.current,
+      sheetSlides = book.slides.filter(
+        (s) => (s.sheetId ?? "main") === (target.sheetId ?? "main"),
+      );
+    if (!sheetSlides.length) return;
+    let page =
+      sheetSlides.find((s) => s.id === target.pageId) ?? sheetSlides[0];
+    if (page && isSlideHidden(book, page)) {
+      const replacement = nearestVisibleSlide(book, page);
+      if (!replacement) return;
+      page = replacement;
+    }
+    if (activeSheet(book).id !== (target.sheetId ?? "main"))
+      setWorkbook({ ...book, activeSheetId: target.sheetId ?? "main" });
+    setActiveId(page.id);
+    // From the map, step into the page so the host's own screen (the
+    // monitor feed) shows what the presenter picked, like the class.
+    // (In the presentation view the shown slide follows activeId, so
+    // no view change is needed there.)
+    if (view === "map") setView("editor");
+  }, [cloud.follow, cloud.isHost, view]);
+  // When a student starts presenting, the host machine is the room
+  // display: it enters the full-screen presentation at the followed
+  // page, with the whole book in scope so any page the presenter
+  // picks can be shown. The pre-flight fit check is skipped on
+  // purpose — the deck is already live in front of the class.
+  const presenterOnScreen = !!(
+    cloud.follow.active && cloud.follow.presenter
+  );
+  const wasPresenterOnScreen = useRef(false);
+  useEffect(() => {
+    const was = wasPresenterOnScreen.current;
+    wasPresenterOnScreen.current = presenterOnScreen;
+    if (!presenterOnScreen || was || !cloud.isHost) return;
+    const target = cloud.follow.active ? cloud.follow.target : undefined;
+    const startId = target?.mode === "page" ? target.pageId : undefined;
+    if (
+      view === "present" &&
+      presentation &&
+      (!startId || presentation.ids.includes(startId))
+    )
+      return; // already presenting a scope that covers the page
+    const book = latestWorkbook.current;
+    const resolved = resolvePageScope(
+      book,
+      { kind: "book" },
+      cloud.active ? cloud.access : hostAccess(),
+    );
+    launchPresentation(resolved.ids, resolved.label, "spatial", startId);
+  }, [
+    presenterOnScreen,
+    cloud.isHost,
+    view,
+    presentation,
+    cloud.follow,
+    cloud.access,
+    cloud.active,
+  ]);
   const viewFollowTarget: FollowTarget =
     view === "map"
       ? {
@@ -2825,6 +3499,7 @@ export default function App() {
           sheetId: followPage?.sheetId ?? currentSheetId,
           pageId: followPage?.id,
         };
+  const [presentNominee, setPresentNominee] = useState("");
   const followTarget: FollowTarget =
     editTarget ?? chartTarget ?? groupShow ?? viewFollowTarget;
   const followShare =
@@ -2851,6 +3526,24 @@ export default function App() {
       lastFollowTarget.current = followTargetKey;
       return;
     }
+    // While a student is presenting, the host's own screen only
+    // mirrors the presenter's page: entering the presentation view
+    // (or stepping in from the map) restates that same page in page
+    // mode, which must not be read as the host moving — a move here
+    // would end the delegation on the spot. A move to a *different*
+    // page still takes control back, as before.
+    if (
+      cloud.follow.presenter &&
+      followTarget.pageId &&
+      (cloud.follow.target.mode === "page" ||
+        cloud.follow.target.mode === "map") &&
+      cloud.follow.target.pageId === followTarget.pageId &&
+      (cloud.follow.target.sheetId ?? "main") ===
+        (followTarget.sheetId ?? "main")
+    ) {
+      lastFollowTarget.current = followTargetKey;
+      return;
+    }
     if (lastFollowTarget.current === followTargetKey) return;
     lastFollowTarget.current = followTargetKey;
     void cloud
@@ -2862,18 +3555,22 @@ export default function App() {
     cloud.follow.active && cloud.follow.pinned,
     cloud.drivesFollow,
   ]);
-  const followPresenting = view === "present";
+  // While a student is presenting, the host machine is in the
+  // presentation view as the room display — but the follow state
+  // must not say "presenting", or every student's screen would
+  // strip down to the bare slide and the presenter would lose
+  // their navigation and notes.
+  const followPresenting =
+    view === "present" &&
+    !(cloud.follow.active && cloud.follow.presenter);
   useEffect(() => {
     cloud.followPresenting = followPresenting;
     if (cloud.drivesFollow && cloud.follow.active)
       void cloud.syncFollowPresentation().catch(() => {});
   }, [followPresenting, cloud.follow.active, cloud.drivesFollow]);
   const iconSize = 17;
-  const followControls = (
-    <>
-      {cloud.active && cloud.isHost && (
-        <div className="host-follow-controls">
-          <div className="host-follow-buttons">
+  const followButtons = (
+    <div className="host-follow-buttons">
             <button
               className={`button ${cloud.follow.active ? "follow-running" : "outline"}`}
               aria-label="全員の画面を同期"
@@ -2914,15 +3611,110 @@ export default function App() {
                     : "ゲストの画面を固定"}
                 </button>
               )}
-          </div>
-          {cloud.follow.active && (
+    </div>
+  );
+  const followStatus = cloud.follow.active ? (
             <span role="status">
               {cloud.follow.pinned
                 ? "ゲスト画面を固定中・"
                 : "全員に表示中・ゲスト"}
               {cloud.members.filter((m) => m.id !== cloud.user?.id).length}人
             </span>
-          )}
+  ) : null;
+  const followPresenter =
+    cloud.follow.active && cloud.drivesFollow ? (
+            <div className="host-follow-presenter-controls">
+              {cloud.follow.presenter ? (
+                <>
+                  <span role="status">
+                    {cloud.follow.presenter.name}さんが発表中
+                  </span>
+                  <button
+                    className="button outline"
+                    disabled={!cloud.followConnected || cloud.followPending}
+                    onClick={() =>
+                      void cloud
+                        .presentRevoke()
+                        .catch((error) => notify(error.message))
+                    }
+                  >
+                    操作を取り戻す
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="host-follow-presenter-label">発表者：</span>
+                  <select
+                    aria-label="発表者を指名"
+                    value={presentNominee}
+                    onChange={(event) => setPresentNominee(event.target.value)}
+                  >
+                    <option value="">発表者を指名…</option>
+                    {cloud.members
+                      .filter((m) => m.id !== cloud.user?.id)
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}
+                        </option>
+                      ))}
+                  </select>
+                  <button
+                    className="button outline"
+                    disabled={
+                      !presentNominee ||
+                      !cloud.followConnected ||
+                      cloud.followPending
+                    }
+                    onClick={() => {
+                      const member = cloud.members.find(
+                        (m) => m.id === presentNominee,
+                      );
+                      if (member)
+                        void cloud
+                          .presentNominate(member.id, member.name)
+                          .catch((error) => notify(error.message));
+                    }}
+                  >
+                    指名する
+                  </button>
+                </>
+              )}
+              {(cloud.follow.presentRequests ?? []).map((request) => (
+                <span key={request.id} className="host-follow-request">
+                  {request.name}さんが発表を希望しています
+                  <button
+                    className="button primary"
+                    disabled={!cloud.followConnected || cloud.followPending}
+                    onClick={() =>
+                      void cloud
+                        .presentApprove(request.id)
+                        .catch((error) => notify(error.message))
+                    }
+                  >
+                    承認して発表してもらう
+                  </button>
+                  <button
+                    className="button outline"
+                    disabled={!cloud.followConnected || cloud.followPending}
+                    onClick={() =>
+                      void cloud
+                        .presentDeny(request.id)
+                        .catch((error) => notify(error.message))
+                    }
+                  >
+                    却下
+                  </button>
+                </span>
+              ))}
+            </div>
+    ) : null;
+  const followControls = (
+    <>
+      {cloud.active && cloud.isHost && (
+        <div className="host-follow-controls">
+          {followButtons}
+          {followStatus}
+          {followPresenter}
         </div>
       )}
       {cloud.active && cloud.isHost && view !== "present" && (
@@ -2934,17 +3726,127 @@ export default function App() {
           {view === "console" ? "コンソールを閉じる" : "授業コンソール"}
         </button>
       )}
-      {cloud.active && view !== "present" && view !== "console" && (
-        <button
-          className="button outline"
-          aria-pressed={view === "record"}
-          onClick={() => setView(view === "record" ? "map" : "record")}
-        >
-          {view === "record" ? "記録を閉じる" : "学びの記録"}
-        </button>
-      )}
+      {cloud.active &&
+        !cloud.isHost &&
+        view !== "present" &&
+        view !== "console" && (
+          <button
+            className="button outline"
+            aria-pressed={view === "record"}
+            onClick={() => setView(view === "record" ? "map" : "record")}
+          >
+            {view === "record" ? "記録を閉じる" : "学びの記録"}
+          </button>
+        )}
     </>
   );
+  // The workspace header is a fixed 48px strip: only the follow
+  // toggle buttons fit there. The status and the presenter controls
+  // get their own full-width bar under the header while follow runs,
+  // so nothing is clipped (0.191.0's header-growth fix did not apply
+  // to the workspace-mode header).
+  const followHeaderControls = (
+    <>
+      {cloud.active && cloud.isHost && (
+        <div className="host-follow-controls">{followButtons}</div>
+      )}
+      {cloud.active && cloud.isHost && view !== "present" && (
+        <button
+          className="button outline"
+          aria-pressed={view === "console"}
+          onClick={() => setView(view === "console" ? "map" : "console")}
+        >
+          {view === "console" ? "コンソールを閉じる" : "授業コンソール"}
+        </button>
+      )}
+      {cloud.active &&
+        !cloud.isHost &&
+        view !== "present" &&
+        view !== "console" && (
+          <button
+            className="button outline"
+            aria-pressed={view === "record"}
+            onClick={() => setView(view === "record" ? "map" : "record")}
+          >
+            {view === "record" ? "記録を閉じる" : "学びの記録"}
+          </button>
+        )}
+    </>
+  );
+  const followHostBar =
+    cloud.active && cloud.isHost && cloud.follow.active ? (
+      <div className="host-follow-hostbar">
+        {followStatus}
+        {followPresenter}
+      </div>
+    ) : null;
+  // Gather-and-present, while no follow is running: the host sees
+  // each waiting request with its decision buttons; the requesting
+  // student sees that they are waiting, with a way to withdraw.
+  const gatherRequests = !cloud.follow.active
+    ? (cloud.follow.gatherRequests ?? [])
+    : [];
+  const myGatherRequest = gatherRequests.find((r) => r.id === cloud.user?.id);
+  const gatherRequestRow = (r: (typeof gatherRequests)[number]) => (
+    <div className="gather-request-row" key={r.id}>
+      <span>{r.name}さんが集合をかけて発表を求めています</span>
+      <button
+        className="button primary"
+        onClick={() => {
+          // Show the requested page on this machine first:
+          // the follow is about to start there, and this
+          // screen's own derived target must already match
+          // it — otherwise the driver would read the
+          // difference as the host moving and end the
+          // delegation on the spot.
+          if (r.target.sheetId !== currentSheetId)
+            selectSheet(r.target.sheetId);
+          if (r.target.pageId) setActiveId(r.target.pageId);
+          void cloud
+            .gatherApprove(r.id)
+            .catch((error: Error) => notify(error.message));
+        }}
+      >
+        承認して集合・発表を開始
+      </button>
+      <button
+        className="button outline"
+        onClick={() =>
+          void cloud
+            .gatherDeny(r.id)
+            .catch((error: Error) => notify(error.message))
+        }
+      >
+        却下
+      </button>
+    </div>
+  );
+  const gatherBar =
+    cloud.active &&
+    !cloud.follow.active &&
+    (cloud.isHost ? gatherRequests.length > 0 : !!myGatherRequest) ? (
+      <div className="gather-request-bar">
+        {cloud.isHost
+          ? gatherRequests.map(gatherRequestRow)
+          : myGatherRequest && (
+              <div className="gather-request-row">
+                <span>
+                  先生に「集合をかけて発表」の許可を求めています。このページで待っていてください。
+                </span>
+                <button
+                  className="button outline"
+                  onClick={() =>
+                    void cloud
+                      .cancelGatherRequest()
+                      .catch((error: Error) => notify(error.message))
+                  }
+                >
+                  取り消す
+                </button>
+              </div>
+            )}
+      </div>
+    ) : null;
   const undoRedoButtons = (
     <>
       <button
@@ -2988,7 +3890,7 @@ export default function App() {
         portal
         items={[
           { label: "更新履歴", action: openUpdates },
-          { label: "使い方", action: toggleHelp },
+          { label: "使い方", action: openManual },
           { label: "ファイルサイズ", action: () => setDeckSizeOpen(true) },
           ...(operatePage
             ? [
@@ -3065,6 +3967,7 @@ export default function App() {
       : slide;
   const worksheetProps = {
     deckId: cloud.active?.id,
+    handleRef: worksheetHandle,
     userId: cloud.user?.id,
     host: cloud.isHost,
     blocked: cloud.viewingRevoked || cloud.recoveryOnly,
@@ -3072,6 +3975,7 @@ export default function App() {
       (e) =>
         e.worksheet ||
         e.worksheetResult ||
+        !!e.embed?.outputs?.length ||
         e.responseField?.source === "worksheet",
     ),
     presenting: view === "present" || (!cloud.isHost && cloud.follow.active),
@@ -3146,7 +4050,7 @@ export default function App() {
     <CloudDocument.Provider value={cloud.doc}>
       <div
         aria-hidden={followLocked ? true : undefined}
-        inert={updatesOpen || cloud.panel || historyPending}
+        inert={updatesOpen || introOpen || cloud.panel || historyPending}
         onPointerDownCapture={(event) => {
           if (flight && event.pointerType !== "touch")
             flushSync(() => setFlight(undefined));
@@ -3159,7 +4063,7 @@ export default function App() {
         <input
           ref={jsonRef}
           type="file"
-          accept=".json,.pptx,application/json,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+          accept=".json,.pptx,.zip,application/json,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/zip"
           hidden
           onChange={(e) => {
             void openFile(e.target.files?.[0]);
@@ -3226,7 +4130,18 @@ export default function App() {
                 />
                 {cloudPresence}
                 {!cloud.active && (
-                  <SaveState cloud={cloud} local={saveStatus} />
+                  <div className="header-local-status">
+                    <SaveState cloud={cloud} local={saveStatus} />
+                    {cloud.introPage && !cloud.user && (
+                      <button
+                        ref={introLink}
+                        className="intro-link"
+                        onClick={() => setIntroOpen(true)}
+                      >
+                        VHSlideについて
+                      </button>
+                    )}
+                  </div>
                 )}
                 {forceAssigned && (
                   <span className="assigned-status" role="status">
@@ -3272,6 +4187,12 @@ export default function App() {
                         {
                           label: "開く",
                           action: () => jsonRef.current?.click(),
+                        },
+                        {
+                          label: "教材スペックから作る",
+                          detail:
+                            "AIが作ったLessonSpec（貼り付け）を取り込み、教材に組み立て直す",
+                          action: () => setLessonImport({ mode: "paste" }),
                         },
                         {
                           label: cloud.isHost
@@ -3337,57 +4258,9 @@ export default function App() {
                       <span>クラウド</span>
                     </button>
                   )}
-                  {cloud.active && cloud.isHost && (
-                    <GuestSettings>
-                      {cloud.active && cloud.isHost && (
-                        <label className="guest-display-policy">
-                          ゲストの表示
-                          <select
-                            aria-label="ゲストの表示範囲"
-                            value={workbook.restrictGuests ? "assigned" : "all"}
-                            onChange={(event) =>
-                              commitWorkbook({
-                                ...latestWorkbook.current,
-                                restrictGuests:
-                                  event.target.value === "assigned",
-                              })
-                            }
-                          >
-                            <option value="all">全員のスライド</option>
-                            <option value="assigned">自分の担当のみ</option>
-                          </select>
-                        </label>
-                      )}
-                      {cloud.active &&
-                        cloud.isHost &&
-                        workbook.restrictGuests && (
-                          <label
-                            className="guest-display-policy guest-add-policy"
-                            title="担当のみ表示中の追加方法。途中挿入はその担当行だけを右へずらします。"
-                          >
-                            追加方法
-                            <select
-                              aria-label="ゲストのページ追加"
-                              value={workbook.guestPageCreation ?? "append"}
-                              onChange={(event) =>
-                                commitWorkbook({
-                                  ...latestWorkbook.current,
-                                  guestPageCreation: event.target.value as
-                                    "none" | "append" | "insert",
-                                })
-                              }
-                            >
-                              <option value="append">末尾のみ</option>
-                              <option value="insert">途中挿入可</option>
-                              <option value="none">追加不可</option>
-                            </select>
-                          </label>
-                        )}
-                    </GuestSettings>
-                  )}
                 </div>
                 <div className="header-pinned">
-                  {followControls}
+                  {followHeaderControls}
                   <div className="split-action present-action">
                     <button
                       className="button primary"
@@ -3444,6 +4317,38 @@ export default function App() {
                             ) === undefined,
                           action: () => startPresent(actionScope, "row"),
                         },
+                        ...(cloud.active && !cloud.isHost && !cloud.follow.active
+                          ? [
+                              {
+                                label: "集合をかけて発表",
+                                detail: myGatherRequest
+                                  ? "先生の許可を待っています"
+                                  : "先生に許可をもらうと、全員がこのページに集まって発表が始まります",
+                                disabled: !!myGatherRequest,
+                                action: () =>
+                                  void cloud
+                                    .requestGather({
+                                      mode: "page" as const,
+                                      sheetId:
+                                        slide.sheetId ?? currentSheetId,
+                                      pageId: slide.id,
+                                    })
+                                    .catch((error: Error) =>
+                                      notify(error.message),
+                                    ),
+                              },
+                            ]
+                          : []),
+                        ...(cloud.active && cloud.isHost && !cloud.follow.active
+                          ? [
+                              {
+                                label: "集合をかけて発表",
+                                detail:
+                                  "全員をこのページに集めて、発表を始めます",
+                                action: () => gatherAndPresent(),
+                              },
+                            ]
+                          : []),
                         ...(actionScope.kind === "filter"
                           ? [
                               {
@@ -3477,6 +4382,8 @@ export default function App() {
                 </div>
               </div>
             </header>
+            {followHostBar}
+            {gatherBar}
             {cloud.active &&
               !cloud.recoveryOnly &&
               !(cloud.cacheRecovery && !cloud.cacheRecovery.stored) &&
@@ -3618,43 +4525,6 @@ export default function App() {
             )}
           </>
         )}
-        {help && view !== "present" && (
-          <aside
-            className="help-panel"
-            aria-label="使い方"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                closeHelp();
-              }
-            }}
-          >
-            <div>
-              <strong>よこに話題を、たてに発見を。</strong>
-              <p>
-                カードを押すと編集できます。右の＋で右に、下の＋で下にページを追加。
-                <br />
-                並べ替えはドラッグ、または「移動」→移動先をタップ。発表中は矢印キー・スワイプでも進めます。
-                <br />
-                マップはピンチで拡大すると編集画面へ、編集中はピンチインでマップへ戻ります。番号一覧や番号検索でも探せます。
-                <br />
-                編集中は文字・画像の上でも1本指でスワイプしてページを移動できます。タッチパッドは2本指で操作します。要素はタップして選び、選択枠の辺・四隅をドラッグしてサイズを変更します。Altキーを押しながら枠をドラッグすると移動できます。
-              </p>
-              <small>
-                データはこのブラウザに保存されます。授業の終わりにはJSONファイルも保存しましょう。
-              </small>
-            </div>
-            <button
-              className="icon-button"
-              ref={helpClose}
-              aria-label="使い方を閉じる"
-              onClick={closeHelp}
-            >
-              <X size={18} />
-            </button>
-          </aside>
-        )}
         {importChoice && (
           <ImportRowChoiceDialog
             pageCount={importChoice.slides.length}
@@ -3702,6 +4572,12 @@ export default function App() {
             workbook={workbook}
             cloud={cloud}
             initialSlideId={slide.id}
+            onOpenRecordSlide={(slideId) =>
+              switchWorkspace("editor", slideId)
+            }
+            onGuestPolicy={(patch) =>
+              commitWorkbook({ ...latestWorkbook.current, ...patch })
+            }
             onClose={() => setView("map")}
             onOpenGallery={() => setResponseGalleryOpen(true)}
             groupShow={groupShow}
@@ -3989,6 +4865,9 @@ export default function App() {
             onReplaceImage={(file, id) => {
               void addImage(file, id);
             }}
+            onBackgroundImage={(file) => {
+              void setSlideBackgroundImage(file);
+            }}
             onFooterChange={changeFooter}
             cloud={cloud.active ? cloud : undefined}
             deck={deck}
@@ -4098,6 +4977,10 @@ export default function App() {
               setPreferences((previous) => ({ ...previous, railScale }))
             }
             inspectorCollapsed={preferences.inspectorCollapsed}
+            inspectorScale={preferences.inspectorScale}
+            onInspectorScale={(inspectorScale) =>
+              setPreferences((previous) => ({ ...previous, inspectorScale }))
+            }
             onToggleRail={() =>
               setPreferences((previous) => ({
                 ...previous,
@@ -4145,6 +5028,20 @@ export default function App() {
               }
               onCancelLink={() => setPendingPresentationLink(undefined)}
             />
+          )}
+        {view === "present" &&
+          cloud.isHost &&
+          gatherRequests.length > 0 && (
+            <div
+              className="gather-request-popup"
+              role="dialog"
+              aria-label="集合をかけて発表の申請"
+            >
+              <p className="gather-request-popup-title">
+                発表の申請が届いています
+              </p>
+              {gatherRequests.map(gatherRequestRow)}
+            </div>
           )}
         {view !== "present" && view !== "console" && (
           <SheetTabs
@@ -4275,7 +5172,7 @@ export default function App() {
           <ThumbnailMenu
             deck={deck}
             readOnly={!!cloud.active && cloud.access.mode === "none"}
-            showColumnDelete={view === "editor"}
+            showColumnDelete={view === "editor" || view === "map"}
             canDeleteColumn={cloud.isHost}
             showHideActions={cloud.isHost || !cloud.active}
             menu={thumbnailMenu}
@@ -4313,6 +5210,13 @@ export default function App() {
         />
       )}
       <ActivitiesPanel
+        onOpenConsole={() => setView("console")}
+        hasSurveys={
+          surveyData.deckId === cloud.active?.id &&
+          surveyData.userId === cloud.user?.id
+            ? surveyData.surveys.some((s) => s.status !== "draft")
+            : false
+        }
         apps={
           <EmbedPanel
             signedIn={!!cloud.user}
@@ -4375,6 +5279,16 @@ export default function App() {
             }}
           />
         }
+        create={
+          cloud.isHost ? (
+            <QuestionCreate deckId={cloud.active?.id ?? ""} />
+          ) : null
+        }
+        results={
+          cloud.isHost ? (
+            <QuestionResults deckId={cloud.active?.id ?? ""} />
+          ) : null
+        }
         editslide={
           <EditSlidePanel
             currentSlide={() =>
@@ -4385,7 +5299,6 @@ export default function App() {
             slideExists={(id) =>
               latestWorkbook.current.slides.some((s) => s.id === id)
             }
-            onOpenConsole={() => setView("console")}
           />
         }
         prevanswer={
@@ -4416,7 +5329,7 @@ export default function App() {
             host={cloud.isHost}
             onEmbed={worksheetProps.onEmbed}
             onFormSaved={syncSavedForm}
-            onOpenConsole={() => setView("console")}
+            onWorksheetMerged={rebindMergedSheet}
           />
         }
         thinking={
@@ -4537,7 +5450,6 @@ export default function App() {
                 "ウェビングマップをスライドに配置しました。全員が同じマップに書き込めます。",
               );
             }}
-            onOpenConsole={() => setView("console")}
           />
         }
         survey={
@@ -4616,7 +5528,6 @@ export default function App() {
             }}
             host={cloud.isHost}
             blocked={cloud.viewingRevoked || cloud.recoveryOnly}
-            onOpenConsole={() => setView("console")}
           />
         }
       />
@@ -4626,6 +5537,13 @@ export default function App() {
           book={workbook}
           deckId={cloud.active.id}
           state={cloud.follow}
+          meId={cloud.user?.id ?? ""}
+          actions={{
+            request: () => cloud.requestPresent(),
+            cancelRequest: () => cloud.cancelPresentRequest(),
+            release: () => cloud.releasePresent(),
+            move: (target) => cloud.presentMove(target),
+          }}
         />
       )}
       {historyPending && (
@@ -4633,7 +5551,8 @@ export default function App() {
           削除前の版を保存しています…
         </div>
       )}
-      {updatesOpen && (
+      {introOpen && <IntroPage onOpen={openApp} />}
+      {updatesOpen && !introOpen && (
         <Suspense
           fallback={
             <div className="release-history" role="status">
@@ -4644,12 +5563,22 @@ export default function App() {
           <ReleaseHistory onClose={closeUpdates} />
         </Suspense>
       )}
+      {lessonImport && (
+        <LessonImportDialog
+          state={lessonImport}
+          onClose={() => setLessonImport(null)}
+          onOpen={(deck) => {
+            setLessonImport(null);
+            void openLessonDeck(deck);
+          }}
+        />
+      )}
       {deckSizeOpen && (
         <DeckSizeDialog deck={workbook} close={() => setDeckSizeOpen(false)} />
       )}
     </CloudDocument.Provider>,
   );
-  return createElement(AnswerProvider, {
+  const providers = createElement(AnswerProvider, {
     deckId: cloud.active?.id,
     userId: cloud.user?.id,
     enabled: !!cloud.active && !cloud.viewingRevoked && !cloud.recoveryOnly,
@@ -4708,5 +5637,9 @@ export default function App() {
         ),
       ),
     ),
+  });
+  return createElement(DisplayModeContext.Provider, {
+    value: displayMode,
+    children: providers,
   });
 }

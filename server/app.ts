@@ -1,3 +1,9 @@
+import { embedDoc, embedDocHeaders } from "../src/embedDocs.ts";
+import {
+  EMBED_BRIDGE_PATH,
+  EMBED_BRIDGE_SCRIPT,
+  embedBridgeHeaders,
+} from "../src/embedBridgeScript.ts";
 import {
   galleryCommand,
   ensureEditGallery,
@@ -8,6 +14,12 @@ import {
   worksheetList,
   worksheetCommand,
 } from "../src/worksheets.ts";
+import {
+  EMBED_STATE_SAVES_PER_MINUTE,
+  embedShareCommand,
+  embedStateCommand,
+  embedStateSchema,
+} from "../src/embedStates.ts";
 import {
   surveySchema,
   surveyList,
@@ -190,10 +202,17 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { resolve, join, extname } from "node:path";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { inlineScriptSources, resolveManual } from "./manual.ts";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { WebSocket, WebSocketServer } from "ws";
 import * as Y from "yjs";
-import { parseDeck, blank, MAX_FILE_BYTES } from "../src/model.ts";
+import {
+  parseDeck,
+  blank,
+  MAX_FILE_BYTES,
+  slideImageSources,
+} from "../src/model.ts";
+import { environmentDisplayMode } from "../src/displayMode.ts";
 import type { Deck } from "../src/model.ts";
 import {
   createSharedDeck,
@@ -214,6 +233,10 @@ interface Options {
   clientId: string;
   schoolClientId?: string;
   schoolDomain?: string;
+  /** Environment default of the students' wording mode (0.207.0). */
+  defaultDisplayMode?: string;
+  /** Introduction page for first-time visitors (1.4.0); on unless false. */
+  introPage?: boolean;
   /** Tests inject an identity verifier; production always verifies Google's signature. */
   verifyIdentity?: (credential: string) => Promise<User>;
   /** Operator routes require a fresh Google ID token and its nonce. */
@@ -468,6 +491,7 @@ export function createApplication(options: Options) {
   db.exec(editSlideSchema);
   ensureEditSlideShape((query, ...args) => db.prepare(query).all(...args));
   db.exec(worksheetSchema);
+  db.exec(embedStateSchema);
   db.exec(webbingSchema);
   db.exec(groupSchema);
   db.exec(thinkingSchema);
@@ -606,29 +630,28 @@ export function createApplication(options: Options) {
       "共有する作品の文字・図形が多すぎます。",
     );
     for (const slide of deck.slides)
-      for (const e of slide.elements)
-        if (e.type === "image") {
-          const asset = new RegExp(
-            `^/api/decks/${id}/assets/([a-f0-9-]{36})$`,
-          ).exec(e.src ?? "");
-          insist(
-            asset &&
-              db
-                .prepare("SELECT id FROM assets WHERE id=? AND deck=?")
-                .get(asset[1], id),
-            400,
-            "この作品の写真を使ってください。",
-          );
-          insist(
-            !db
-              .prepare(
-                "SELECT asset FROM restore_uploads WHERE asset=? AND ready=0",
-              )
-              .get(asset![1]),
-            400,
-            "写真の保存が未完了です。同じバックアップから再開してください。",
-          );
-        }
+      for (const src of slideImageSources(slide)) {
+        const asset = new RegExp(
+          `^/api/decks/${id}/assets/([a-f0-9-]{36})$`,
+        ).exec(src);
+        insist(
+          asset &&
+            db
+              .prepare("SELECT id FROM assets WHERE id=? AND deck=?")
+              .get(asset[1], id),
+          400,
+          "この作品の写真を使ってください。",
+        );
+        insist(
+          !db
+            .prepare(
+              "SELECT asset FROM restore_uploads WHERE asset=? AND ready=0",
+            )
+            .get(asset![1]),
+          400,
+          "写真の保存が未完了です。同じバックアップから再開してください。",
+        );
+      }
     return deck;
   }
   function currentMedia(id: string) {
@@ -907,6 +930,9 @@ export function createApplication(options: Options) {
   /** Remove a deck's edit-slide rows explicitly (used by the deck
    * deletion paths, inside their transaction). */
   function deleteEditSlideRows(id: string) {
+    // 埋め込みアプリの途中状態も、作品と一緒に消す（CASCADE と同じ結果を明示）。
+    db.prepare("DELETE FROM embed_states WHERE deck=?").run(id);
+    db.prepare("DELETE FROM embed_shares WHERE deck=?").run(id);
     db.prepare(
       "DELETE FROM edit_slide_share_assets WHERE share IN (SELECT id FROM edit_slide_shares WHERE deck=?)",
     ).run(id);
@@ -943,6 +969,18 @@ export function createApplication(options: Options) {
         );
       if (path === "/healthz" && method === "GET")
         return json(res, 200, { ok: true });
+      // The embed bridge for apps hosted elsewhere (docs/embed-apps.md):
+      // the same script the server injects into uploaded apps.
+      if (path === EMBED_BRIDGE_PATH && (method === "GET" || method === "HEAD")) {
+        res.writeHead(200, embedBridgeHeaders);
+        return res.end(method === "HEAD" ? undefined : EMBED_BRIDGE_SCRIPT);
+      }
+      const embedText =
+        method === "GET" || method === "HEAD" ? embedDoc(path, origin) : undefined;
+      if (embedText !== undefined) {
+        res.writeHead(200, embedDocHeaders);
+        return res.end(method === "HEAD" ? undefined : embedText);
+      }
       if (path === "/platform/apply" || path.startsWith("/admin/"))
         throw new HttpError(404, "見つかりません。");
       if (path.startsWith("/api/stage1/") && !stage1On)
@@ -952,6 +990,8 @@ export function createApplication(options: Options) {
           clientId: options.clientId,
           schoolClientId: options.schoolClientId || "",
           schoolDomain: options.schoolDomain || "",
+          displayMode: environmentDisplayMode(options.defaultDisplayMode),
+          introPage: options.introPage !== false,
           enabled: !!options.clientId,
         });
       if (path === "/api/session" && method === "GET") {
@@ -1976,6 +2016,20 @@ export function createApplication(options: Options) {
                     Buffer.from(e.src.slice(e.src.indexOf(",") + 1), "base64"),
                   );
                 }
+            for (const slide of deck.slides) {
+              const bg = slide.backgroundImage;
+              if (!bg) continue;
+              insist(
+                bg.src.startsWith("data:"),
+                400,
+                "写真を含むJSONを読み込んでから保存してください。",
+              );
+              bg.src = await saveAsset(
+                id,
+                u,
+                Buffer.from(bg.src.slice(bg.src.indexOf(",") + 1), "base64"),
+              );
+            }
             const doc = createSharedDeck(deck);
             validate(doc, id);
             db.prepare("UPDATE decks SET state=? WHERE id=?").run(
@@ -2195,6 +2249,72 @@ export function createApplication(options: Options) {
             throw error;
           }
         }
+        if (extra === "embed-states" || extra?.startsWith("embed-states/")) {
+          // 埋め込みアプリの途中状態（docs/embed-apps.md 第2段階）。
+          // 書けるのは本人、読めるのは本人と回答一覧を読める先生だけ。
+          const route = /^embed-states(?:\/([^/]+))?$/.exec(extra);
+          insist(route, 404, "見つかりません。");
+          insist(
+            method === "GET" || (method === "POST" && !!route[1]),
+            405,
+            "この操作には対応していません。",
+          );
+          if (method === "POST")
+            rateLimit(`embedstate:${u.id}`, EMBED_STATE_SAVES_PER_MINUTE);
+          const value =
+            method === "POST"
+              ? JSON.parse((await body(req, 600000)).toString())
+              : undefined;
+          db.exec("BEGIN IMMEDIATE");
+          try {
+            const current = member(id, u);
+            const result = embedStateCommand(
+              historySQL,
+              id,
+              u.id,
+              current.owner === u.id,
+              method,
+              route[1],
+              { respondent: url.searchParams.get("respondent"), value },
+            );
+            db.exec("COMMIT");
+            return json(res, 200, result);
+          } catch (error) {
+            db.exec("ROLLBACK");
+            throw error;
+          }
+        }
+        if (extra === "embed-shares" || extra?.startsWith("embed-shares/")) {
+          // 途中状態の生徒への共有設定（0.188.0）。変えられるのは先生だけ。
+          const route = /^embed-shares(?:\/([^/]+))?$/.exec(extra);
+          insist(route, 404, "見つかりません。");
+          insist(
+            method === "GET" || (method === "POST" && !!route[1]),
+            405,
+            "この操作には対応していません。",
+          );
+          const value =
+            method === "POST"
+              ? JSON.parse((await body(req, 65536)).toString())
+              : undefined;
+          db.exec("BEGIN IMMEDIATE");
+          try {
+            const current = member(id, u);
+            const result = embedShareCommand(
+              historySQL,
+              id,
+              current.owner === u.id,
+              method,
+              route[1],
+              { value },
+            );
+            db.exec("COMMIT");
+            return json(res, 200, result);
+          } catch (error) {
+            db.exec("ROLLBACK");
+            throw error;
+          }
+        }
         if (extra === "worksheets" || extra?.startsWith("worksheets/")) {
           insist(
             ["GET", "POST", "DELETE"].includes(method),
@@ -2215,9 +2335,12 @@ export function createApplication(options: Options) {
             404,
             "ワークシートの操作が見つかりません。",
           );
+          // 回答1件の上限（描画シーン全体で480,000文字）より送受信の上限が
+          // 小さいと、正しい回答が413で永久に保存できなくなる。JSON化の
+          // 膨らみを見込んで1,000,000バイトまで受ける（Cloudflare版と同値）。
           const value =
             method === "POST"
-              ? JSON.parse((await body(req, 300000)).toString())
+              ? JSON.parse((await body(req, 1000000)).toString())
               : {};
           db.exec("BEGIN IMMEDIATE");
           try {
@@ -3610,7 +3733,16 @@ export function createApplication(options: Options) {
         404,
         "見つかりません。",
       );
-      if (file === root || !extname(file)) file = join(root, "index.html");
+      const manual = resolveManual(root, decodeURIComponent(path));
+      if (manual && "redirect" in manual) {
+        res.writeHead(307, {
+          Location: encodeURI(manual.redirect) + url.search,
+          "Cache-Control": "no-store",
+        });
+        return res.end();
+      }
+      if (manual) file = manual.file;
+      else if (file === root || !extname(file)) file = join(root, "index.html");
       insist(
         statSync(file, { throwIfNoEntry: false })?.isFile(),
         404,
@@ -3623,15 +3755,30 @@ export function createApplication(options: Options) {
         ".svg": "image/svg+xml",
         ".png": "image/png",
         ".ico": "image/x-icon",
+        ".pdf": "application/pdf",
       };
+      const bytes = readFileSync(file);
+      // The manual's search page carries its index in an inline script; allow
+      // exactly that script instead of loosening the policy.
+      if (manual && extname(file) === ".html")
+        res.setHeader(
+          "Content-Security-Policy",
+          String(res.getHeader("Content-Security-Policy")).replace(
+            "script-src 'self'",
+            `script-src 'self'${inlineScriptSources(bytes.toString("utf8"))}`,
+          ),
+        );
       res.writeHead(200, {
         "Content-Type": mime[extname(file)] ?? "application/octet-stream",
         "Cache-Control":
           extname(file) === ".html"
             ? "no-store"
-            : "public, max-age=31536000, immutable",
+            : manual
+              ? // Manual file names carry no content hash, so always revalidate.
+                "public, max-age=0, must-revalidate"
+              : "public, max-age=31536000, immutable",
       });
-      res.end(method === "HEAD" ? undefined : readFileSync(file));
+      res.end(method === "HEAD" ? undefined : bytes);
     } catch (error) {
       if (res.headersSent) return res.end();
       const status =

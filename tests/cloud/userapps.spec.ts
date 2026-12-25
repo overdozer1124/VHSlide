@@ -66,37 +66,46 @@ test("host registers own apps (URL and HTML upload) and places an upload", async
     const appDialog = page.getByRole("dialog", { name: "アプリ", exact: true });
     await expect(appDialog).toContainText("自分のアプリ");
 
-    // Register by URL.
-    const linkBox = appDialog.locator(".embed-myapp-add", {
-      hasText: "URLで追加",
-    });
-    await linkBox.locator('input[type="text"]').fill("外部ツール");
-    await linkBox
-      .locator('input[type="url"]')
-      .fill("https://example.com/tool");
-    await linkBox.getByRole("button", { name: "URLを追加" }).click();
+    // Register by URL: the add view, URL mode.
+    await appDialog
+      .getByRole("button", { name: "アプリを追加", exact: true })
+      .click();
+    await appDialog
+      .locator(".embed-mode", { hasText: "Web上のアプリを埋め込む" })
+      .click();
+    await appDialog.getByLabel("アプリのURL", { exact: true }).fill("https://example.com/tool");
+    await appDialog
+      .getByLabel("名前（一覧に表示されます）", { exact: true })
+      .fill("外部ツール");
+    await appDialog.getByRole("button", { name: "追加する" }).click();
+    await expect(appDialog).toContainText(
+      "『外部ツール』を自分のアプリに追加しました",
+    );
     await expect(
-      appDialog.locator(".embed-myapp-row", { hasText: "外部ツール" }),
+      appDialog.locator(".embed-card", { hasText: "外部ツール" }),
     ).toBeVisible();
 
     // Register by uploading a single HTML file.
-    const uploadBox = appDialog.locator(".embed-myapp-add", {
-      hasText: "HTMLファイルで追加",
-    });
-    await uploadBox.locator('input[type="text"]').fill("自作ツール");
-    await uploadBox.locator('input[type="file"]').setInputFiles({
+    await appDialog
+      .getByRole("button", { name: "アプリを追加", exact: true })
+      .click();
+    await appDialog
+      .locator(".embed-mode", { hasText: "HTMLファイルを取り込む" })
+      .click();
+    await appDialog.locator('input[type="file"]').setInputFiles({
       name: "tool.html",
       mimeType: "text/html",
       buffer: Buffer.from(APP_HTML),
     });
-    await uploadBox
-      .getByRole("button", { name: "アップロードして追加" })
-      .click();
-    const uploadRow = appDialog.locator(".embed-myapp-row", {
+    await appDialog
+      .getByLabel("名前（一覧に表示されます）", { exact: true })
+      .fill("自作ツール");
+    await appDialog.getByRole("button", { name: "追加する" }).click();
+    const uploadRow = appDialog.locator(".embed-card", {
       hasText: "自作ツール",
     });
     await expect(uploadRow).toBeVisible();
-    await expect(uploadRow).toContainText("アップロード");
+    await expect(uploadRow).toContainText("HTMLファイル・");
 
     // Place the uploaded app: the frame points at the isolated pub URL.
     await uploadRow.getByRole("button", { name: "配置" }).click();
@@ -134,15 +143,20 @@ test("host registers own apps (URL and HTML upload) and places an upload", async
       guest.frameLocator(".slide-embed iframe").locator("#marker"),
     ).toHaveText("アップロード成功");
 
-    // Deleting the URL app removes its row.
+    // Deleting the URL app goes through the card menu with a confirm.
     await page
       .getByRole("button", { name: "フォーム", exact: true })
       .click();
     const again = page.getByRole("dialog", { name: "アプリ", exact: true });
-    const linkRow = again.locator(".embed-myapp-row", {
+    const linkRow = again.locator(".embed-card", {
       hasText: "外部ツール",
     });
-    await linkRow.getByRole("button", { name: "削除" }).click();
+    await linkRow
+      .getByRole("button", { name: "「外部ツール」のその他の操作" })
+      .click();
+    await linkRow.getByRole("menuitem", { name: "削除…" }).click();
+    await expect(linkRow).toContainText("元に戻せません。");
+    await linkRow.getByRole("button", { name: "削除する" }).click();
     await expect(linkRow).toHaveCount(0);
   } finally {
     await context.close();

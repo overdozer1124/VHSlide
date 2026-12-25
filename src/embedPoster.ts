@@ -70,32 +70,51 @@ async function loadImage(file: File): Promise<LoadedImage> {
 }
 
 /**
- * Encode the picked image as a poster data URL. Quality steps down
- * first, then the dimensions shrink, until the result fits the
- * poster cap; throws when even a small, coarse copy cannot fit.
+ * Encode a canvas as a poster data URL. The canvas is fitted into
+ * the poster box (never upscaled) over a white background; quality
+ * steps down first, then the dimensions shrink, until the result
+ * fits the poster cap. Throws when even a small, coarse copy
+ * cannot fit.
+ */
+export function canvasToEmbedPoster(source: HTMLCanvasElement): string {
+  let { width, height } = posterTargetSize(source.width, source.height);
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("画像を変換できませんでした。");
+  for (let round = 0; round < 5; round++) {
+    canvas.width = width;
+    canvas.height = height;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(source, 0, 0, width, height);
+    for (const quality of [0.82, 0.7, 0.58, 0.46, 0.34]) {
+      const url = canvas.toDataURL("image/jpeg", quality);
+      if (isEmbedPoster(url)) return url;
+    }
+    width = Math.max(1, Math.round(width * 0.7));
+    height = Math.max(1, Math.round(height * 0.7));
+    if (width < 120) break;
+  }
+  throw new Error("画像が大きすぎて、サムネイルにできませんでした。");
+}
+
+/**
+ * Encode the picked image as a poster data URL: load it, draw it
+ * onto a canvas at the poster box size, then encode that canvas.
  */
 export async function fileToEmbedPoster(file: File): Promise<string> {
   const loaded = await loadImage(file);
   try {
-    let { width, height } = posterTargetSize(loaded.width, loaded.height);
+    const { width, height } = posterTargetSize(loaded.width, loaded.height);
     const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("画像を変換できませんでした。");
-    for (let round = 0; round < 5; round++) {
-      canvas.width = width;
-      canvas.height = height;
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, width, height);
-      ctx.drawImage(loaded.source, 0, 0, width, height);
-      for (const quality of [0.82, 0.7, 0.58, 0.46, 0.34]) {
-        const url = canvas.toDataURL("image/jpeg", quality);
-        if (isEmbedPoster(url)) return url;
-      }
-      width = Math.max(1, Math.round(width * 0.7));
-      height = Math.max(1, Math.round(height * 0.7));
-      if (width < 120) break;
-    }
-    throw new Error("画像が大きすぎて、サムネイルにできませんでした。");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(loaded.source, 0, 0, width, height);
+    return canvasToEmbedPoster(canvas);
   } finally {
     loaded.close();
   }

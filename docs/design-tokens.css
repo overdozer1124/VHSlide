@@ -1,0 +1,47 @@
+/* VHSlide デザイントークン v1.0
+   基準: 本番 0.172.0 / 正規 head 9a4db8d9 の実コードから実測。
+   画面を作るときは色を直接書かず、必ずこの変数を使うこと。
+   変数にない色が必要な場合は design-system.md のトークン表への追加を提案してから使う。 */
+:root {
+  /* 操作UIの色 */
+  --color-primary: #315d4e;
+  --color-primary-ink: #173d38;
+  --color-text: #263d39;
+  --color-text-sub: #5c7263;
+  --color-text-faint: #789084;
+  --color-bg: #f7f8fa;
+  --color-surface: #ffffff;
+  --color-surface-tint: #eef3e9;
+  --color-surface-tint-strong: #e5f0dc;
+  --color-border: #dce4df;
+  --color-border-soft: #edf0ed;
+  --color-border-strong: #b9cdbd;
+  --color-focus: #7cad91;
+  --color-input-border: #519679;
+  --color-count: #4a7a54;
+  --color-chip-bg: #eef1ee;
+  --color-danger: #ad6760;
+  --color-danger-bg: #fbf0ed;
+  --color-error: #aa3333;
+  --color-overlay: rgba(23, 61, 56, 0.45);
+
+  /* データ表示の色（登録済みセットのみ） */
+  --data-series-1: #e2703a;
+  --data-series-2: #3a7bd5;
+  --data-series-3: #3aa655;
+  --data-gauge-low: #9fd3e8;
+  --data-gauge-high: #f6a8c6;
+
+  /* 形 */
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-small: 5px;
+  --radius-pill: 999px;
+  --shadow-menu: 0 12px 35px #193d3626;
+  --shadow-button: 0 2px 3px #244d3514;
+  --motion-button: background 0.16s, color 0.16s, box-shadow 0.16s;
+
+  /* 文字 */
+  --font-ui: Inter, "Noto Sans JP", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-size-base: 15px;
+}

@@ -6,22 +6,24 @@ import { ResponseFieldTools } from "./ResponseFieldTools";
 import type { PlacementInfo } from "./ResponseFieldTools";
 import { useWorksheets } from "./WorksheetContext";
 import { useActivityPanel } from "./ActivitiesPanel";
+import { useStudentText } from "./StudentTextContext";
 export function ResponseFieldLauncher({
   disabled = false,
 }: {
   disabled?: boolean;
 }) {
   const ctx = useWorksheets(),
-    activity = useActivityPanel();
+    activity = useActivityPanel(),
+    t = useStudentText();
   return (
     <button
       className="tool-button response-field-launch"
       disabled={disabled || (!!ctx.deckId && !ctx.enabled)}
-      title="フォーム：ワークシート・アンケート・ウェブマップ・思考ツール・回答欄の追加・前の回答・生徒の編集用・アプリ"
+      title={t("forms.buttonTitle")}
       onClick={(event) => activity.launch(activity.active, event.currentTarget)}
     >
       <ClipboardList size={20} />
-      フォーム
+      {t("forms.button")}
     </button>
   );
 }

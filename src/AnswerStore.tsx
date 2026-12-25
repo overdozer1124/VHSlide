@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { BACKGROUND_SAVE_EVENT } from "./backgroundSave";
 import type { ReactNode } from "react";
 import { api } from "./cloud";
 type Kind = "worksheet" | "survey";
@@ -125,13 +126,16 @@ function AnswerSession({
     )
       return;
     // Image answers can be much larger than text; send them one at a time so
-    // a batch of fields never exceeds the worksheet request limit.
+    // a batch of fields never exceeds the worksheet request limit. Drawing
+    // scenes are JSON strings (not data URLs) but can reach the per-answer
+    // maximum on their own, so any long string value goes alone too.
     const image =
       kind === "worksheet" &&
       Object.entries(e.pending).find(
         ([, value]) =>
           typeof value === "string" &&
-          value.startsWith("data:image/jpeg;base64,"),
+          (value.startsWith("data:image/jpeg;base64,") ||
+            value.length > 120_000),
       );
     const patch = structuredClone(image ? { [image[0]]: image[1] } : e.pending);
     e.running = true;
@@ -257,6 +261,20 @@ function AnswerSession({
       window.removeEventListener("online", online);
     };
   }, [active, storageKey]);
+  // 集合がかかった瞬間に、未送信の回答を裏で送り切る（変換中の欄は
+  // send 側が変換の終わりを待つ）。
+  useEffect(() => {
+    if (!active) return;
+    const all = () => {
+      for (const k of entries.current.keys()) {
+        const [kind, id] = k.split("/");
+        flush(kind as Kind, id);
+      }
+    };
+    window.addEventListener(BACKGROUND_SAVE_EVENT, all);
+    return () => window.removeEventListener(BACKGROUND_SAVE_EVENT, all);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
   const pending = [...entries.current.values()];
   const saving = pending.some((e) => e.running);
   const dirty = pending.some((e) => Object.keys(e.pending).length);

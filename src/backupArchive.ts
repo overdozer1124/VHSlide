@@ -12,6 +12,7 @@ import {
   parseBackupSnapshot,
 } from "./backupData";
 import type { BackupSnapshot } from "./backupData";
+import { slideImageSources } from "./model";
 export { MAX_BACKUP_BYTES } from "./backupData";
 const MAX_IMAGE_BYTES = 6_000_000;
 const MAX_FILES = 2002;
@@ -43,9 +44,7 @@ function validateImages(
   images: Map<string, Uint8Array>,
 ) {
   const used = new Set(
-    snapshot.deck.slides.flatMap((s) =>
-      s.elements.filter((e) => e.type === "image").map((e) => e.src!),
-    ),
+    snapshot.deck.slides.flatMap(slideImageSources),
   );
   if (used.size !== images.size || [...used].some((src) => !images.has(src)))
     throw new Error("写真が不足しているか、作品にない写真が含まれています。");
@@ -70,9 +69,7 @@ async function archiveEntries(
   let total = metadata.length;
   const sources = [
     ...new Set(
-      snapshot.deck.slides.flatMap((s) =>
-        s.elements.filter((e) => e.type === "image").map((e) => e.src!),
-      ),
+      snapshot.deck.slides.flatMap(slideImageSources),
     ),
   ];
   if (sources.length > MAX_FILES - 2)

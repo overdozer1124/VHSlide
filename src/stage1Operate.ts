@@ -36,7 +36,50 @@ export type ManagedSchool = {
   name: string;
   preregistration: boolean;
   membership: boolean;
+  /** Photo storage used by the school's active members, in bytes, counted
+   * the same way as each member's own quota (blobs plus pre-dedup assets). */
+  usageBytes: number;
+  /** Number of active members in the school. */
+  memberCount: number;
 };
+
+/** Total photo bytes owned by a school's active members. The blobs/assets
+ * tables belong to the deck store rather than the organization schema, so
+ * they are only read when they exist (older or partial databases). */
+function schoolUsage(
+  sql: OperateSql,
+  organizationId: string,
+): { usageBytes: number; memberCount: number } {
+  const memberCount = Number(
+    sql.one<{ n: number }>(
+      "SELECT COUNT(*) AS n FROM organization_members WHERE organization_id=? AND status='有効'",
+      organizationId,
+    )?.n ?? 0,
+  );
+  const members =
+    "(SELECT user_id FROM organization_members WHERE organization_id=? AND status='有効')";
+  const hasTable = (name: string) =>
+    !!sql.one(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+      name,
+    );
+  let usageBytes = 0;
+  if (hasTable("blobs"))
+    usageBytes += Number(
+      sql.one<{ n: number }>(
+        `SELECT COALESCE(SUM(bytes),0) AS n FROM blobs WHERE owner IN ${members}`,
+        organizationId,
+      )?.n ?? 0,
+    );
+  if (hasTable("assets"))
+    usageBytes += Number(
+      sql.one<{ n: number }>(
+        `SELECT COALESCE(SUM(bytes),0) AS n FROM assets WHERE hash IS NULL AND owner IN ${members}`,
+        organizationId,
+      )?.n ?? 0,
+    );
+  return { usageBytes, memberCount };
+}
 
 export type ConsoleView = {
   createSchool: boolean;
@@ -123,6 +166,7 @@ export function consoleView(
           name: school.name,
           preregistration: true,
           membership: true,
+          ...schoolUsage(sql, school.id),
         }))
     : sql
         .all<{ id: string; name: string }>(
@@ -142,6 +186,7 @@ export function consoleView(
           name: school.name,
           preregistration: true,
           membership: true,
+          ...schoolUsage(sql, school.id),
         }));
   const viewer = sql.one<{ email: string }>(
     "SELECT email FROM users WHERE id=?",

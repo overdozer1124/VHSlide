@@ -1,4 +1,9 @@
-import { exerciseWorksheets } from "../support/worksheets.ts";
+import { exerciseEmbedStates } from "../support/embedStates.ts";
+import { exerciseEmbedAnswers } from "../support/embedAnswers.ts";
+import {
+  exerciseWorksheets,
+  exerciseWorksheetBigAnswer,
+} from "../support/worksheets.ts";
 import { exerciseUserApps } from "../support/userApps.ts";
 import { exerciseWorksheetMerge } from "../support/worksheetMerge.ts";
 import { exercisePermissionOrder } from "../support/permission-order.ts";
@@ -41,7 +46,7 @@ import {
 const origin = "http://vhslide.test";
 let directory: string, base: string, app: ReturnType<typeof createApplication>;
 let alice: string, bob: string, eve: string;
-async function start() {
+async function start(options: { introPage?: boolean } = {}) {
   app = createApplication({
     directory,
     origin,
@@ -55,6 +60,7 @@ async function start() {
         email: `${credential}@example.test`,
       };
     },
+    ...options,
   });
   app.server.listen(0, "127.0.0.1");
   await once(app.server, "listening");
@@ -1719,10 +1725,66 @@ test("worksheets isolate accounts, enforce membership, validate fields and persi
   });
 });
 
+test("worksheet drawing answers near the per-answer maximum still save", async () => {
+  const id = await create();
+  await exerciseWorksheetBigAnswer(request, id, alice, async () => {
+    await app.close();
+    await start();
+  });
+});
+
 test("user apps register, upload, serve isolated and stay per-account", async () => {
   const appsOwner = await signIn("student-901");
   const appsOther = await signIn("student-902");
   await exerciseUserApps(request, appsOwner, appsOther);
+});
+
+test("embedded apps save into answer fields only through the existing answer path; bridge and docs are served", async () => {
+  const id = await create();
+  await invite(id, bob);
+  await exerciseEmbedAnswers(
+    request,
+    (path, method = "GET") => fetch(base + path, { method }),
+    origin,
+    id,
+    alice,
+    bob,
+    eve,
+  );
+});
+
+test("embedded apps' in-progress states are per respondent, readable only by them and the host", async () => {
+  const id = await create();
+  await invite(id, bob);
+  const classmate = await signIn("student-951");
+  await invite(id, classmate);
+  const other = await create();
+  await exerciseEmbedStates(request, id, other, alice, bob, classmate, eve);
+  // A permanent deletion removes the deck's states with it.
+  const { DatabaseSync } = await import("node:sqlite");
+  const count = () => {
+    const sql = new DatabaseSync(join(directory, "vhslide.sqlite"));
+    try {
+      return (
+        sql
+          .prepare("SELECT COUNT(*) AS n FROM embed_states WHERE deck=?")
+          .get(id) as { n: number }
+      ).n;
+    } finally {
+      sql.close();
+    }
+  };
+  assert.equal(count(), 1);
+  assert.equal(
+    (await request(`/api/decks/${id}`, "DELETE", undefined, alice)).status,
+    200,
+  );
+  assert.equal(count(), 0);
+  assert.equal(
+    (await request(`/api/decks/${id}/embed-states/app-1`, "GET", undefined, bob))
+      .status,
+    404,
+  );
 });
 
 test("worksheet copy and merge move fields and answers between sheets", async () => {
@@ -1755,4 +1817,14 @@ test("free-edit slides keep saves off the shared counter and the deck, and share
     };
   };
   await exerciseEditSlides(request, id, other, alice, bob, carol, usage, watch);
+});
+
+test("the config offers the introduction page unless the environment turns it off", async () => {
+  const config = async () => (await (await request("/api/config")).json()) as any;
+  assert.equal((await config()).introPage, true);
+  await app.close();
+  await start({ introPage: false });
+  assert.equal((await config()).introPage, false);
+  await app.close();
+  await start();
 });

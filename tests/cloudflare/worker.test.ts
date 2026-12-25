@@ -1,4 +1,9 @@
-import { exerciseWorksheets } from "../support/worksheets.ts";
+import { exerciseEmbedStates } from "../support/embedStates.ts";
+import { exerciseEmbedAnswers } from "../support/embedAnswers.ts";
+import {
+  exerciseWorksheets,
+  exerciseWorksheetBigAnswer,
+} from "../support/worksheets.ts";
 import { exerciseUserApps } from "../support/userApps.ts";
 import { exerciseWorksheetMerge } from "../support/worksheetMerge.ts";
 import { exercisePermissionOrder } from "../support/permission-order.ts";
@@ -143,10 +148,12 @@ test("both configured Google clients identify the same account and reject other 
     clientId: string;
     schoolClientId: string;
     schoolDomain: string;
+    introPage: boolean;
   };
   assert.equal(config.clientId, "test.apps.googleusercontent.com");
   assert.equal(config.schoolClientId, "school.apps.googleusercontent.com");
   assert.equal(config.schoolDomain, "kaga.ed.jp");
+  assert.equal(config.introPage, true);
   const general = await request(
     "/api/auth/google",
     "POST",
@@ -1742,10 +1749,94 @@ test("worksheets isolate accounts, enforce membership, validate fields and persi
   );
 });
 
+test("worksheet drawing answers near the per-answer maximum still save", async () => {
+  // Fresh identity: the shared worksheet rate budget is consumed by the
+  // worksheet exercises before this one.
+  const bigOwner = await login("big-answer-owner");
+  const id = await create(sample(), bigOwner);
+  await exerciseWorksheetBigAnswer(request, id, bigOwner, async () => {
+    await mf.dispose();
+    mf = fixture.start();
+  });
+});
+
 test("user apps register, upload, serve isolated and stay per-account", async () => {
   const appsOwner = await login("apps-owner");
   const appsOther = await login("apps-other");
   await exerciseUserApps(request, appsOwner, appsOther);
+});
+
+test("embedded apps save into answer fields only through the existing answer path; bridge and docs are served", async () => {
+  // Fresh identities, like the merge exercise: the shared worksheet
+  // rate budget is consumed by the exercises before this one.
+  const appOwner = await login("embed-owner");
+  const appStudent = await login("embed-student");
+  const appStranger = await login("embed-stranger");
+  const id = await create(sample(), appOwner);
+  const inviteResponse = await request(
+    `/api/decks/${id}/invite`,
+    "POST",
+    undefined,
+    appOwner,
+  );
+  assert.equal(inviteResponse.status, 200);
+  const token = new URL(((await inviteResponse.json()) as { url: string }).url)
+    .searchParams.get("join");
+  await acceptAndApprove(request, id, token, appStudent, appOwner);
+  await exerciseEmbedAnswers(
+    request,
+    (path, method = "GET") => mf.dispatchFetch(origin + path, { method }),
+    origin,
+    id,
+    appOwner,
+    appStudent,
+    appStranger,
+  );
+});
+
+test("embedded apps' in-progress states are per respondent, readable only by them and the host", async () => {
+  const stateOwner = await login("state-owner");
+  const stateStudent = await login("state-student");
+  const stateClassmate = await login("state-classmate");
+  const stateStranger = await login("state-stranger");
+  const id = await create(sample(), stateOwner);
+  for (const cookie of [stateStudent, stateClassmate]) {
+    const r = await request(`/api/decks/${id}/invite`, "POST", undefined, stateOwner);
+    assert.equal(r.status, 200);
+    const token = new URL(((await r.json()) as { url: string }).url)
+      .searchParams.get("join");
+    await acceptAndApprove(request, id, token, cookie, stateOwner);
+  }
+  const other = await create(sample(), stateOwner);
+  await exerciseEmbedStates(
+    request,
+    id,
+    other,
+    stateOwner,
+    stateStudent,
+    stateClassmate,
+    stateStranger,
+  );
+  // States survive a restart (Durable Object storage), and go with the deck.
+  await mf.dispose();
+  mf = fixture.start();
+  assert.equal(
+    (
+      (await (
+        await request(`/api/decks/${id}/embed-states/app-1`, "GET", undefined, stateStudent)
+      ).json()) as { state: string }
+    ).state,
+    "again",
+  );
+  assert.equal(
+    (await request(`/api/decks/${id}`, "DELETE", undefined, stateOwner)).status,
+    200,
+  );
+  assert.equal(
+    (await request(`/api/decks/${id}/embed-states/app-1`, "GET", undefined, stateStudent))
+      .status,
+    404,
+  );
 });
 
 test("worksheet copy and merge move fields and answers between sheets", async () => {

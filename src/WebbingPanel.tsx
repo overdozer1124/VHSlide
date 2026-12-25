@@ -3,6 +3,7 @@ import { ActivityStatusChip } from "./ActivityStatusChip";
 import { useActivityPanel } from "./ActivitiesPanel";
 import { useWebbing } from "./WebbingContext";
 import { useGroups } from "./GroupsContext";
+import { GroupsManager } from "./GroupsManager";
 import type { WebbingView } from "./webbing";
 import { usePageVisible } from "./usePageVisible";
 
@@ -68,24 +69,7 @@ export function WebbingPanel({
           {ctx.error}
         </p>
       )}
-      {host && groupsCtx.enabled && (
-        <div className="webbing-groups-summary">
-          {groupsCtx.groups.length ? (
-            <p>
-              この作品のグループ：
-              {groupsCtx.groups
-                .map((g) => `${g.name}（${g.memberCount}人）`)
-                .join("、")}
-              <br />
-              グループは作品全体で共通です。グループ分けを使う活動（ウェビングマップなど）すべてで、同じグループ・同じ参加者が使われます。
-            </p>
-          ) : (
-            <p>
-              この作品にはまだグループがありません。グループ分けのマップを作るときに設定できます。
-            </p>
-          )}
-        </div>
-      )}
+      {host && groupsCtx.enabled && <GroupsManager />}
       {host && !embedded && (
         <div className="webbing-create-stopped">
           <p>

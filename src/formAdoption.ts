@@ -281,6 +281,21 @@ export function rewriteFormBindings(
           slideChanged = true;
         }
       }
+      if (next.embed?.outputs) {
+        // App answer links follow the worksheet they point at when that
+        // worksheet is re-registered here (field ids are preserved).
+        let moved = false;
+        const outputs = next.embed.outputs.map((link) => {
+          const mapped = worksheetIds.get(keyOf(link.deckId, link.worksheetId));
+          if (!mapped) return link;
+          moved = true;
+          return { ...link, deckId: ownerDeckId, worksheetId: mapped };
+        });
+        if (moved) {
+          next = { ...next, embed: { ...next.embed, outputs } };
+          slideChanged = true;
+        }
+      }
       if (next.thinking) {
         const mapped = thinkingIds.get(
           keyOf(next.thinking.deckId, next.thinking.toolId),

@@ -2,6 +2,7 @@ import { useContext, useId } from "react";
 import type { SurveyAnswer, SurveyView } from "./surveys";
 import { SurveySlideContext } from "./SurveySlideContext";
 import { useAnswers } from "./AnswerStore";
+import { useStudentText } from "./StudentTextContext";
 export function SurveyAnswerForm({
   survey,
   embedded = false,
@@ -13,6 +14,7 @@ export function SurveyAnswerForm({
 }) {
   const ctx = useContext(SurveySlideContext);
   const answers = useAnswers();
+  const t = useStudentText();
   const id = useId();
   const value = {
     choices: [],
@@ -42,15 +44,19 @@ export function SurveyAnswerForm({
         <legend className="sr-only">あなたの回答</legend>
         <div className="slide-survey-inputs">
           {survey.kind === "text" ? (
-            <textarea
-              aria-label={
-                embedded ? "スライド内アンケートの回答" : "アンケートの回答"
-              }
-              rows={compact ? 2 : 4}
-              maxLength={2000}
-              value={value.text}
-              onChange={(e) => change({ choices: [], text: e.target.value })}
-            />
+            ctx.readOnly ? (
+              <div className="worksheet-preview-text">{value.text}</div>
+            ) : (
+              <textarea
+                aria-label={
+                  embedded ? "スライド内アンケートの回答" : "アンケートの回答"
+                }
+                rows={compact ? 2 : 4}
+                maxLength={2000}
+                value={value.text}
+                onChange={(e) => change({ choices: [], text: e.target.value })}
+              />
+            )
           ) : (
             survey.options.map((option, i) => (
               <label className="survey-choice" key={i}>
@@ -85,7 +91,7 @@ export function SurveyAnswerForm({
           className="answer-clear-choice"
           onClick={() => change({ text: "", choices: [] }, true)}
         >
-          選択を取り消す
+          {t("answer.clearChoice")}
         </button>
       )}
       {!ctx.readOnly && (status.error || !embedded) && (
@@ -94,24 +100,24 @@ export function SurveyAnswerForm({
           role={status.error ? "alert" : "status"}
         >
           {status.error ? (
-            `未保存：${status.error}`
+            t("save.unsaved", { error: status.error })
           ) : (
             <>
               {!status.saving && !status.dirty && survey.own && (
                 <span aria-hidden="true">✓ </span>
               )}
               {status.saving
-                ? "保存中…"
+                ? t("save.saving")
                 : status.dirty
-                  ? "入力を自動保存します…"
+                  ? t("answer.autosavePending")
                   : survey.own
-                    ? "回答は保存済みです。"
-                    : "入力すると自動保存します。"}
+                    ? t("survey.saved")
+                    : t("answer.autosaveHint")}
               {survey.status === "open"
-                ? " 受付が終わるまでは直せます。"
+                ? t("answer.openNote")
                 : survey.status === "draft"
-                  ? " 先生が受付を始めると入力できます。"
-                  : " 受付は終了しました。"}
+                  ? t("answer.draftNote")
+                  : t("answer.closedNote")}
             </>
           )}
         </p>

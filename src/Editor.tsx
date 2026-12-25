@@ -42,6 +42,12 @@ import type { Arrange } from "./objectEditing";
 import type { MatchSize } from "./structuredEditing";
 import { TableInsert, TableControls } from "./TableTools";
 import { useContext, useEffect, useRef, useState } from "react";
+import {
+  clampInspectorScale,
+  DEFAULT_INSPECTOR_SCALE,
+  MAX_INSPECTOR_SCALE,
+  MIN_INSPECTOR_SCALE,
+} from "./workspacePreferences";
 import type { ReactNode } from "react";
 import {
   NotebookPen,
@@ -60,9 +66,13 @@ import {
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
+  ChevronDown,
+  ChevronRight,
   Type,
   Users,
   EyeOff,
+  Minus,
+  Plus,
 } from "lucide-react";
 import type { Deck, Element, Shape, Slide } from "./model";
 import { Canvas } from "./Canvas";
@@ -76,6 +86,8 @@ import type { RailPageAddition } from "./SlideRail";
 import { SlideRail } from "./SlideRail";
 import type { RailDragSource } from "./RailDrag";
 import type { OpenThumbnailMenu } from "./ThumbnailMenu";
+import { BackgroundImageControls } from "./BackgroundImageControls";
+const ZOOM_RUNGS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5, 3];
 const colors = [
   "#ffffff",
   "#e5f0dc",
@@ -99,6 +111,8 @@ interface EditorProps {
   onUndo: () => void;
   onRedo: () => void;
   onReplaceImage: (file: File, id: string) => void;
+  /** Choose a background image for the current slide (App's image path). */
+  onBackgroundImage?: (file: File) => void;
   onFooterChange: (id: string, text: string) => void;
   cloud?: CloudWorkspace;
   deck: Deck;
@@ -167,6 +181,8 @@ interface EditorProps {
   onToggleRailNumbers: () => void;
   onRailScale: (scale: number) => void;
   inspectorCollapsed: boolean;
+  inspectorScale: number;
+  onInspectorScale: (scale: number) => void;
   onToggleRail: () => void;
   onToggleInspector: () => void;
 }
@@ -182,6 +198,7 @@ export function Editor({
   onUndo,
   onRedo,
   onReplaceImage,
+  onBackgroundImage,
   onFooterChange,
   cloud,
   deck,
@@ -230,6 +247,8 @@ export function Editor({
   onToggleRailNumbers,
   onRailScale,
   inspectorCollapsed,
+  inspectorScale,
+  onInspectorScale,
   onToggleRail,
   onToggleInspector,
 }: EditorProps) {
@@ -240,6 +259,47 @@ export function Editor({
   const [formSaving, setFormSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [separatingWorksheet, setSeparatingWorksheet] = useState(false);
+  const [inspectorDraft, setInspectorDraft] = useState<number>();
+  const [preludeOpen, setPreludeOpen] = useState(() => {
+    try {
+      return localStorage.getItem("vhslide-inspector-prelude-open") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const togglePrelude = () =>
+    setPreludeOpen((open) => {
+      try {
+        localStorage.setItem(
+          "vhslide-inspector-prelude-open",
+          open ? "0" : "1",
+        );
+      } catch {
+        /* The toggle still works for this session. */
+      }
+      return !open;
+    });
+  const inspectorResize = useRef<{
+    id: number;
+    x: number;
+    scale: number;
+    baseWidth: number;
+    next: number;
+  }>(undefined);
+  const inspectorRef = useRef<HTMLElement>(null);
+  const displayedInspectorScale = inspectorDraft ?? inspectorScale;
+  function finishInspectorResize(
+    event: React.PointerEvent<HTMLDivElement>,
+    cancel = false,
+  ) {
+    const drag = inspectorResize.current;
+    if (!drag || event.pointerId !== drag.id) return;
+    inspectorResize.current = undefined;
+    setInspectorDraft(undefined);
+    if (!cancel) onInspectorScale(drag.next);
+    if (event.currentTarget.hasPointerCapture(event.pointerId))
+      event.currentTarget.releasePointerCapture(event.pointerId);
+  }
   async function separateCurrentWorksheet(element: Element) {
     if (!element.worksheet || separatingWorksheet) return;
     setSeparatingWorksheet(true);
@@ -418,13 +478,49 @@ export function Editor({
   const [multiMode, setMultiMode] = useState(false);
   useEffect(() => setMultiMode(false), [slide.id]);
   const [gestureEpoch, setGestureEpoch] = useState(0);
+  // 開いたスライドは裏で生かし続け、別のページへ移って戻っても
+  // 埋め込みアプリの入力や作業の続きが残るようにする（最近開いた
+  // 8枚まで。古いものから破棄する）。全体マップへ戻ると破棄される。
+  const [visitedIds, setVisitedIds] = useState<string[]>(() => [slide.id]);
+  const lastVisitRef = useRef<Map<string, number>>(
+    new Map([[slide.id, Date.now()]]),
+  );
+  useEffect(() => {
+    lastVisitRef.current.set(slide.id, Date.now());
+    setVisitedIds((prev) => {
+      // 並び順は変えない。重ねた要素の DOM を動かすと、中のアプリが
+      // 読み込み直されて状態が消えてしまうため。
+      if (prev.includes(slide.id)) return prev;
+      const next = [...prev, slide.id];
+      if (next.length <= 8) return next;
+      const evict = next
+        .filter((id) => id !== slide.id)
+        .sort(
+          (a, b) =>
+            (lastVisitRef.current.get(a) ?? 0) -
+            (lastVisitRef.current.get(b) ?? 0),
+        )[0];
+      return next.filter((id) => id !== evict);
+    });
+  }, [slide.id]);
+  const visitedSlides = visitedIds
+    .map((id) =>
+      id === slide.id
+        ? slide
+        : navigationDeck.slides.find((s) => s.id === id),
+    )
+    .filter((s): s is Slide => !!s);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const focused = railCollapsed && inspectorCollapsed;
-  const zoom = useFitCanvas(
+  const fitZoom = useFitCanvas(
     workspaceRef,
     (focused ? 48 : 85) + (notesOpen ? 190 : 0),
     focused ? 16 : 48,
   );
+  // K7: the teacher can magnify the canvas on top of the fit size; the
+  // fit keeps tracking the workspace underneath the chosen factor.
+  const [zoomFactor, setZoomFactor] = useState(1);
+  const zoom = fitZoom * zoomFactor;
   const assignees = thumbnailAccountNames(
     slide,
     cloud?.accountLabels,
@@ -490,7 +586,7 @@ export function Editor({
       !!document.querySelector('[aria-modal="true"], [role="menu"]') ||
       (target instanceof HTMLElement &&
         !!target.closest(
-          "input,textarea,select,[contenteditable],[role=dialog],.inspector,.help-panel",
+          "input,textarea,select,[contenteditable],[role=dialog],.inspector",
         ) &&
         !target.closest(".slide-table"));
     const clear = (event: KeyboardEvent) => {
@@ -651,6 +747,22 @@ export function Editor({
       </button>
     );
   }
+
+  const hasPrelude = Boolean(
+    editable &&
+      (element?.responseField ||
+        (!formDraft && sidebarSheet) ||
+        (!formDraft && sidebarSurvey) ||
+        element?.embed),
+  );
+  const preludeLabel =
+    !formDraft && sidebarSheet
+      ? "ワークシートの設定"
+      : !formDraft && sidebarSurvey
+        ? "アンケートの設定"
+        : element?.embed
+          ? "埋め込みアプリ"
+          : "回答欄の見た目";
 
   return (
     <main
@@ -912,7 +1024,7 @@ export function Editor({
           />
         )}
         <div
-          className="editor-workspace"
+          className={`editor-workspace ${zoomFactor !== 1 ? "zoomed" : ""}`}
           ref={workspaceRef}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
@@ -964,6 +1076,49 @@ export function Editor({
                 {slide.hidden ? "生徒に非表示中" : "この段は生徒に非表示中"}
               </span>
             )}
+            <span className="canvas-zoom-controls">
+              <button
+                type="button"
+                aria-label="縮小"
+                title="縮小"
+                disabled={zoomFactor <= ZOOM_RUNGS[0]}
+                onClick={() =>
+                  setZoomFactor(
+                    (f) =>
+                      [...ZOOM_RUNGS].reverse().find((r) => r < f - 0.001) ??
+                      ZOOM_RUNGS[0],
+                  )
+                }
+              >
+                <Minus size={14} aria-hidden="true" />
+              </button>
+              <span className="canvas-zoom-value">
+                {Math.round(zoomFactor * 100)}%
+              </span>
+              <button
+                type="button"
+                aria-label="拡大"
+                title="拡大"
+                disabled={zoomFactor >= ZOOM_RUNGS[ZOOM_RUNGS.length - 1]}
+                onClick={() =>
+                  setZoomFactor(
+                    (f) =>
+                      ZOOM_RUNGS.find((r) => r > f + 0.001) ??
+                      ZOOM_RUNGS[ZOOM_RUNGS.length - 1],
+                  )
+                }
+              >
+                <Plus size={14} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="canvas-zoom-reset"
+                disabled={zoomFactor === 1}
+                onClick={() => setZoomFactor(1)}
+              >
+                全体に戻る
+              </button>
+            </span>
             <span className="canvas-page-position">
               {slide.y + 1}.{slide.x + 1} / 16:9
             </span>
@@ -977,52 +1132,78 @@ export function Editor({
             onPinchStart={() => setGestureEpoch((epoch) => epoch + 1)}
             surface={workspaceRef}
           >
-            <Canvas
-              surveyInteractive
-              formDraft={
-                editable &&
-                cloud?.isHost &&
-                cloud.active?.id === formDraft?.deckId
-                  ? formDraft
-                  : undefined
-              }
-              onFormDraftChange={formSaving ? undefined : setFormDraft}
-              slide={slide}
-              zoom={zoom}
-              editable={editable}
-              selected={selected}
-              selectedIds={selectedIds}
-              selectMultiple={multiMode}
-              onSelect={setSelected}
-              onSelectMany={setSelectedMany}
-              selectedInkIndex={inkIndex}
-              onSelectInk={selectInk}
-              onOpenLink={onOpenLink}
-              onDragExitToMap={onDragExitToMap}
-              touchNavigation
-              gestureEpoch={gestureEpoch}
-              onTextController={setTextController}
-              onUndo={onUndo}
-              onRedo={onRedo}
-              cellSelection={cellSelection}
-              onCellSelection={setCellSelection}
-              cellRangeMode={cellRangeMode}
-              onCropModeChange={setImageCropping}
-              onChangeMany={(values) =>
-                updateSlide({
-                  elements: slide.elements.map(
-                    (e) => values.find((v) => v.id === e.id) ?? e,
-                  ),
-                })
-              }
-              onChange={(e) =>
-                updateSlide({
-                  elements: slide.elements.map((original) =>
-                    original.id === e.id ? e : original,
-                  ),
-                })
-              }
-            />
+            <div className="editor-slide-stack">
+              {visitedSlides.map((s) =>
+                s.id === slide.id ? (
+                  <div key={s.id} className="editor-slide-layer is-current">
+                    <Canvas
+                      surveyInteractive
+                      embedsActive
+                      formDraft={
+                        editable &&
+                        cloud?.isHost &&
+                        cloud.active?.id === formDraft?.deckId
+                          ? formDraft
+                          : undefined
+                      }
+                      onFormDraftChange={
+                        formSaving ? undefined : setFormDraft
+                      }
+                      slide={slide}
+                      zoom={zoom}
+                      editable={editable}
+                      selected={selected}
+                      selectedIds={selectedIds}
+                      selectMultiple={multiMode}
+                      onSelect={setSelected}
+                      onSelectMany={setSelectedMany}
+                      selectedInkIndex={inkIndex}
+                      onSelectInk={selectInk}
+                      onOpenLink={onOpenLink}
+                      onDragExitToMap={onDragExitToMap}
+                      touchNavigation
+                      gestureEpoch={gestureEpoch}
+                      onTextController={setTextController}
+                      onUndo={onUndo}
+                      onRedo={onRedo}
+                      cellSelection={cellSelection}
+                      onCellSelection={setCellSelection}
+                      cellRangeMode={cellRangeMode}
+                      onCropModeChange={setImageCropping}
+                      onChangeMany={(values) =>
+                        updateSlide({
+                          elements: slide.elements.map(
+                            (e) => values.find((v) => v.id === e.id) ?? e,
+                          ),
+                        })
+                      }
+                      onChange={(e) =>
+                        updateSlide({
+                          elements: slide.elements.map((original) =>
+                            original.id === e.id ? e : original,
+                          ),
+                        })
+                      }
+                    />
+                  </div>
+                ) : (
+                  <div
+                    key={s.id}
+                    className="editor-slide-layer"
+                    aria-hidden="true"
+                    inert
+                  >
+                    <Canvas
+                      surveyInteractive
+                      embedsActive={false}
+                      slide={s}
+                      zoom={zoom}
+                      onOpenLink={onOpenLink}
+                    />
+                  </div>
+                ),
+              )}
+            </div>
             {cloud && (
               <SlideComments
                 key={`${cloud.active?.id}:${slide.id}`}
@@ -1081,8 +1262,99 @@ export function Editor({
             {panelToggle("inspector")}
           </aside>
         ) : (
-          <aside className="inspector" id="editor-inspector">
-            <div className="inspector-prelude">
+          <aside
+            className="inspector"
+            id="editor-inspector"
+            ref={inspectorRef}
+            style={
+              {
+                "--inspector-scale": displayedInspectorScale / 100,
+              } as React.CSSProperties
+            }
+            data-resizing={inspectorDraft !== undefined}
+          >
+            <div
+              className="inspector-resize-handle"
+              role="separator"
+              tabIndex={0}
+              aria-label="設定バーの幅"
+              aria-orientation="vertical"
+              aria-controls="editor-inspector"
+              aria-valuemin={MIN_INSPECTOR_SCALE}
+              aria-valuemax={MAX_INSPECTOR_SCALE}
+              aria-valuenow={displayedInspectorScale}
+              aria-valuetext={`${displayedInspectorScale}%`}
+              title={`幅 ${displayedInspectorScale}%：ドラッグで変更・ダブルクリックで${DEFAULT_INSPECTOR_SCALE}%に戻す`}
+              onPointerDown={(event) => {
+                if (!event.isPrimary || event.button !== 0) return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.currentTarget.focus({ preventScroll: true });
+                inspectorResize.current = {
+                  id: event.pointerId,
+                  x: event.clientX,
+                  scale: inspectorScale,
+                  baseWidth:
+                    inspectorRef.current!.getBoundingClientRect().width /
+                    (inspectorScale / 100),
+                  next: inspectorScale,
+                };
+                setInspectorDraft(inspectorScale);
+                event.currentTarget.setPointerCapture(event.pointerId);
+              }}
+              onPointerMove={(event) => {
+                const drag = inspectorResize.current;
+                if (!drag || event.pointerId !== drag.id) return;
+                drag.next = clampInspectorScale(
+                  drag.scale +
+                    ((drag.x - event.clientX) / drag.baseWidth) * 100,
+                );
+                setInspectorDraft(drag.next);
+              }}
+              onPointerUp={finishInspectorResize}
+              onPointerCancel={(event) => finishInspectorResize(event, true)}
+              onLostPointerCapture={(event) => finishInspectorResize(event)}
+              onDoubleClick={() => onInspectorScale(DEFAULT_INSPECTOR_SCALE)}
+              onKeyDown={(event) => {
+                const next =
+                  event.key === "ArrowLeft"
+                    ? displayedInspectorScale + 5
+                    : event.key === "ArrowRight"
+                      ? displayedInspectorScale - 5
+                      : event.key === "Home"
+                        ? MIN_INSPECTOR_SCALE
+                        : event.key === "End"
+                          ? MAX_INSPECTOR_SCALE
+                          : undefined;
+                if (next === undefined) return;
+                event.preventDefault();
+                event.stopPropagation();
+                onInspectorScale(clampInspectorScale(next));
+              }}
+            />
+            <div className="inspector-topbar">
+              {panelToggle("inspector")}
+              <span>設定</span>
+            </div>
+            {hasPrelude && (
+              <button
+                type="button"
+                className="inspector-section-toggle"
+                aria-expanded={preludeOpen}
+                onClick={togglePrelude}
+              >
+                {preludeOpen ? (
+                  <ChevronDown size={16} />
+                ) : (
+                  <ChevronRight size={16} />
+                )}
+                <span>{preludeLabel}</span>
+              </button>
+            )}
+            <div
+              className="inspector-prelude"
+              hidden={hasPrelude && !preludeOpen}
+            >
               {editable && element?.responseField && (
                 <ResponseFieldAppearance
                   element={element}
@@ -1122,7 +1394,6 @@ export function Editor({
               )}
             </div>
             <EditorInspector
-              headerAction={panelToggle("inspector")}
               pageKey={`${cloud?.active?.id ?? "local"}:${slide.id}`}
               pageElements={slide.elements}
               cellSelection={cellSelection}
@@ -1171,6 +1442,14 @@ export function Editor({
                         />
                       ))}
                     </div>
+                    <BackgroundImageControls
+                      image={slide.backgroundImage}
+                      disabled={!editable || !onBackgroundImage}
+                      onChoose={(file) => onBackgroundImage?.(file)}
+                      onChange={(backgroundImage) =>
+                        updateSlide({ backgroundImage })
+                      }
+                    />
                     <p className="inspector-note">
                       キャンバスの中の文字や図形をタップすると、色や大きさを変えられます。
                     </p>

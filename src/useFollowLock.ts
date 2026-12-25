@@ -60,10 +60,12 @@ function captureFocus() {
   };
 }
 /** Keep the original editor mounted; finish only composition that began before interruption. */
-export function useFollowLock(active: boolean) {
+export function useFollowLock(active: boolean, presenter = false) {
   const activeRef = useRef(active),
+    presenterRef = useRef(presenter),
     composing = useRef<EventTarget | null>(null);
   activeRef.current = active;
+  presenterRef.current = presenter;
   useEffect(() => {
     const start = (event: Event) => {
       if (!activeRef.current) composing.current = event.target;
@@ -117,6 +119,15 @@ export function useFollowLock(active: boolean) {
         event.key === "F5" ||
         ((event.ctrlKey || event.metaKey) &&
           ["r", "l", "w", "t", "n"].includes(event.key.toLowerCase()))
+      )
+        return;
+      // The presenter drives the class with the arrow keys: let them
+      // through to the follow view's own keyboard handler (which moves
+      // the shared page and marks the event handled). Native select
+      // behaviour in the presenter bar relies on this pass-through too.
+      if (
+        presenterRef.current &&
+        ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)
       )
         return;
       if (

@@ -34,7 +34,7 @@ import { AccessError, parseComment } from "../src/permissions.ts";
 import type { EditAccess, SlideComment } from "../src/permissions.ts";
 import { DurableObject } from "cloudflare:workers";
 import * as Y from "yjs";
-import { parseDeck } from "../src/model.ts";
+import { parseDeck, slideImageSources } from "../src/model.ts";
 import type { Deck } from "../src/model.ts";
 import {
   createSharedDeck,
@@ -46,7 +46,9 @@ import {
   body,
   HttpError,
   checked,
+  concatChunksToBase64,
   directory,
+  dumpSqlTables,
   failure,
   input,
   insist,
@@ -151,18 +153,17 @@ export class SlideRoom extends DurableObject<Env> {
     const deck = parseDeck(raw),
       id = this.id();
     for (const slide of deck.slides)
-      for (const e of slide.elements)
-        if (e.type === "image") {
-          const asset = new RegExp(
-            `^/api/decks/${id}/assets/([a-f0-9-]{36})$`,
-          ).exec(e.src ?? "");
-          insist(
-            asset &&
-              one(this.sql, "SELECT id FROM assets WHERE id=?", asset[1]),
-            400,
-            "この作品の写真を使ってください。",
-          );
-        }
+      for (const src of slideImageSources(slide)) {
+        const asset = new RegExp(
+          `^/api/decks/${id}/assets/([a-f0-9-]{36})$`,
+        ).exec(src);
+        insist(
+          asset &&
+            one(this.sql, "SELECT id FROM assets WHERE id=?", asset[1]),
+          400,
+          "この作品の写真を使ってください。",
+        );
+      }
     return deck;
   }
   private currentMedia() {
@@ -203,17 +204,27 @@ export class SlideRoom extends DurableObject<Env> {
       "SELECT value FROM meta WHERE key='host_follow'",
     );
     const state: FollowState = row ? JSON.parse(row.value) : idleFollow();
-    if (
-      state.active &&
-      (expireFollow(state) !== state ||
+    if (state.active) {
+      const expired = expireFollow(state);
+      if (!expired.active) {
+        const idle = idleFollow(state.revision + 1);
+        this.storeFollow(idle);
+        return idle;
+      }
+      // A lapsed presenter delegation ends on its own; the follow
+      // itself continues under the host.
+      if (expired !== state) this.storeFollow(expired);
+      if (
         !this.peers().some((ws) => {
           const p = ws.deserializeAttachment() as Peer;
           return p.connection === state.controller && p.expires > Date.now();
-        }))
-    ) {
-      const idle = idleFollow(state.revision + 1);
-      this.storeFollow(idle);
-      return idle;
+        })
+      ) {
+        const idle = idleFollow(expired.revision + 1);
+        this.storeFollow(idle);
+        return idle;
+      }
+      return expired;
     }
     return state;
   }
@@ -604,6 +615,43 @@ export class SlideRoom extends DurableObject<Env> {
       return json({ state: toBase64(Y.encodeStateAsUpdate(this.doc())) });
     if (path === "/deck-json" && request.method === "GET")
       return json(readSharedDeck(this.doc()));
+    if (path === "/internal/migration-export" && request.method === "GET") {
+      const dump = dumpSqlTables(this.sql);
+      // Asset bodies that live in this room (asset_chunks) travel one per
+      // request (the /assets/ route below): reassembling all of them into
+      // this single response exceeded the isolate limits on decks with
+      // many photos. Most deck assets are shared blobs whose bytes live
+      // in the directory (the room holds only the binding, no chunks);
+      // those are not listed here — their bodies ride in the directory
+      // part's blobData and the importer resolves them through the
+      // directory assets table. Downloaders merge the listed bodies back
+      // into assetData for the importer.
+      const assetIds = rows<{ id: string }>(
+        this.sql,
+        "SELECT id FROM assets WHERE EXISTS (SELECT 1 FROM asset_chunks WHERE asset = assets.id) ORDER BY id",
+      ).map((asset) => asset.id);
+      return json({ ...dump, assetIds });
+    }
+    const assetPart = /^\/internal\/migration-export\/assets\/(.+)$/.exec(path);
+    if (assetPart && request.method === "GET") {
+      let assetId = assetPart[1];
+      try {
+        assetId = decodeURIComponent(assetId);
+      } catch {
+        return json({ error: "アセットが見つかりません。" }, 404);
+      }
+      const parts = rows<{ data: ArrayBuffer }>(
+        this.sql,
+        "SELECT data FROM asset_chunks WHERE asset=? ORDER BY part",
+        assetId,
+      );
+      if (!parts.length)
+        return json({ error: "アセットが見つかりません。" }, 404);
+      return json({
+        assetId,
+        data: concatChunksToBase64(parts.map((p) => new Uint8Array(p.data))),
+      });
+    }
     // The chart the host is currently showing the class (stage 4c):
     // the directory builds the sanitized student payload from this,
     // so the share never leaves the server side anywhere else.
@@ -740,9 +788,13 @@ export class SlideRoom extends DurableObject<Env> {
             );
             this.storeFollow(next);
             if (next.active) {
+              const wake = Math.min(
+                next.expiresAt,
+                next.presenterUntil ?? Infinity,
+              );
               const alarm = await this.ctx.storage.getAlarm();
-              if (alarm === null || alarm > next.expiresAt)
-                await this.ctx.storage.setAlarm(next.expiresAt);
+              if (alarm === null || alarm > wake)
+                await this.ctx.storage.setAlarm(wake);
             }
             this.sendFollow(value.id);
           } catch (error) {
@@ -965,7 +1017,8 @@ export class SlideRoom extends DurableObject<Env> {
     }
     this.sendFollow();
     const follow = this.followState();
-    if (follow.active) next = Math.min(next, follow.expiresAt);
+    if (follow.active)
+      next = Math.min(next, follow.expiresAt, follow.presenterUntil ?? Infinity);
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
   }
 }

@@ -1,6 +1,8 @@
 import type { Deck, Element, Slide } from "./model.ts";
 import type { SurveyView } from "./surveys.ts";
 import { chartColors } from "./chartData.ts";
+import type { DisplayMode } from "./displayMode.ts";
+import { studentText } from "./studentText.ts";
 export type SurveyResultBinding = {
   deckId: string;
   surveyId: string;
@@ -24,9 +26,12 @@ export type SurveyResultData = {
   enabled: boolean;
   surveys: SurveyView[];
 };
+/** `mode` words the live caption for the viewer (0.208.0); stored
+ * snapshots always use the normal wording. */
 export function resolveSurveyResult(
   e: Element,
   data: SurveyResultData,
+  mode: DisplayMode = "normal",
 ): Element {
   const b = e.surveyResult;
   if (!b || !data.enabled || b.deckId !== data.deckId) return e;
@@ -50,7 +55,12 @@ export function resolveSurveyResult(
   if (b.part === "caption")
     return {
       ...e,
-      text: `${summary.count}人が回答${survey.kind === "multiple" ? "・複数選択（各項目の件数）" : ""} ／ アンケートと自動連動`,
+      text:
+        studentText(mode, "surveyResult.count", { n: summary.count }) +
+        (survey.kind === "multiple"
+          ? studentText(mode, "surveyResult.multiple")
+          : "") +
+        studentText(mode, "surveyResult.linked"),
       richText: undefined,
     };
   return e;

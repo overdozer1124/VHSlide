@@ -1,3 +1,4 @@
+import { EmbedStatesForSlide, keepStateApps } from "./EmbedStateReview";
 import {
   useEffect,
   useRef,
@@ -34,6 +35,7 @@ import { textMineTexts } from "./textMine";
 import { TextMinePanel } from "./TextMinePanel";
 import { worksheetCsv } from "./worksheetCsv";
 import { ResponseGalleryCard } from "./ResponseGalleryPanel";
+import { LearningRecord } from "./LearningRecord";
 import type { ResponseGallery } from "./responseGallery";
 import {
   consoleDefaultSheet,
@@ -44,8 +46,10 @@ import {
   consoleSlides,
   fieldAnswered,
 } from "./teacherConsole";
+import { parseDisplayMode } from "./displayMode";
+import type { DisplayMode } from "./displayMode";
 
-type ConsoleMode = "list" | "fields" | "slides" | "groups" | "thinking" | "surveys";
+type ConsoleMode = "list" | "fields" | "slides" | "groups" | "thinking" | "surveys" | "record";
 
 /**
  * Host-only monitoring view for use in a separate tab while another tab
@@ -69,10 +73,22 @@ export function TeacherConsole({
   onSurveyMutated,
   onEmbedWorksheetResult,
   initialSlideId,
+  onOpenRecordSlide,
+  onGuestPolicy,
 }: {
   workbook: Deck;
   cloud: CloudWorkspace;
   onClose: () => void;
+  /** A learning-record entry asked to open its slide in the editor. */
+  onOpenRecordSlide?: (slideId: string) => void;
+  /** Guest display policy (moved here from the header at the
+   * user's direction, 0.181.0). */
+  onGuestPolicy?: (patch: {
+    restrictGuests?: boolean;
+    guestPageCreation?: "none" | "append" | "insert";
+    displayMode?: DisplayMode;
+    teacherFollowsEasy?: boolean;
+  }) => void;
   /** The slide the editor had open when the console was opened: the
    * console starts there (unless a follow is live). */
   initialSlideId?: string;
@@ -389,7 +405,7 @@ export function TeacherConsole({
                         </span>
                         <span className="console-thumb-label">
                           <span>
-                            {s.x + 1}.{s.y + 1} {s.title}
+                            {s.y + 1}.{s.x + 1} {s.title}
                           </span>
                           {hasForm(s) && (
                             <span className="console-form-chip">回答欄</span>
@@ -440,6 +456,8 @@ export function TeacherConsole({
           onSurveyLink={onSurveyLink}
           onSurveyMutated={onSurveyMutated}
           onEmbedWorksheetResult={onEmbedWorksheetResult}
+          onOpenRecordSlide={onOpenRecordSlide}
+          onGuestPolicy={onGuestPolicy}
         />
       </div>
     </section>
@@ -463,12 +481,21 @@ function ConsoleMain({
   onSurveyLink,
   onSurveyMutated,
   onEmbedWorksheetResult,
+  onOpenRecordSlide,
+  onGuestPolicy,
 }: {
   cloud: CloudWorkspace;
   workbook: Deck;
   focus?: Slide;
   mode: ConsoleMode;
   setMode: (mode: ConsoleMode) => void;
+  onOpenRecordSlide?: (slideId: string) => void;
+  onGuestPolicy?: (patch: {
+    restrictGuests?: boolean;
+    guestPageCreation?: "none" | "append" | "insert";
+    displayMode?: DisplayMode;
+    teacherFollowsEasy?: boolean;
+  }) => void;
   onOpenGallery?: () => void;
   groupShow?: FollowTarget;
   onGroupShow?: (target?: FollowTarget) => void;
@@ -646,6 +673,7 @@ function ConsoleMain({
     ...(surveys.length
       ? [{ key: "surveys" as ConsoleMode, label: "アンケート" }]
       : []),
+    { key: "record" as ConsoleMode, label: "学びの記録" },
   ];
   const showHead =
     (mode === "list" || mode === "fields") && ctx.enabled && !!sheet;
@@ -666,6 +694,83 @@ function ConsoleMain({
             </button>
           ))}
         </div>
+        {onGuestPolicy && (
+          <div className="console-guest-settings">
+            <label className="guest-display-policy">
+              ゲストの表示
+              <select
+                aria-label="ゲストの表示範囲"
+                value={workbook.restrictGuests ? "assigned" : "all"}
+                onChange={(event) =>
+                  onGuestPolicy({
+                    restrictGuests: event.target.value === "assigned",
+                  })
+                }
+              >
+                <option value="all">全員のスライド</option>
+                <option value="assigned">自分の担当のみ</option>
+              </select>
+            </label>
+            {workbook.restrictGuests && (
+              <label
+                className="guest-display-policy guest-add-policy"
+                title="担当のみ表示中の追加方法。途中挿入はその担当行だけを右へずらします。"
+              >
+                追加方法
+                <select
+                  aria-label="ゲストのページ追加"
+                  value={workbook.guestPageCreation ?? "append"}
+                  onChange={(event) =>
+                    onGuestPolicy({
+                      guestPageCreation: event.target.value as
+                        | "none"
+                        | "append"
+                        | "insert",
+                    })
+                  }
+                >
+                  <option value="append">末尾のみ</option>
+                  <option value="insert">途中挿入可</option>
+                  <option value="none">追加不可</option>
+                </select>
+              </label>
+            )}
+            <label
+              className="guest-display-policy"
+              title="生徒の画面の言葉を選びます。「やさしい」は小学生向けの言葉で表示します。"
+            >
+              表示モード
+              <select
+                aria-label="表示モード"
+                value={workbook.displayMode ?? cloud.defaultDisplayMode}
+                onChange={(event) =>
+                  onGuestPolicy({
+                    displayMode:
+                      parseDisplayMode(event.target.value) ?? "normal",
+                  })
+                }
+              >
+                <option value="normal">ふつう</option>
+                <option value="easy">やさしい</option>
+              </select>
+            </label>
+            {(workbook.displayMode ?? cloud.defaultDisplayMode) === "easy" && (
+              <label
+                className="guest-display-policy"
+                title="先生の画面の、生徒向けの言葉を使う部分も「やさしい」で表示します。生徒に見えている言葉のまま指示できます。"
+              >
+                <input
+                  type="checkbox"
+                  checked={workbook.teacherFollowsEasy ?? false}
+                  onChange={(event) =>
+                    onGuestPolicy({ teacherFollowsEasy: event.target.checked })
+                  }
+                />
+                先生の画面も生徒に合わせる
+              </label>
+            )}
+          </div>
+        )}
         {showHead && (
           <div className="console-answer-head">
             {ctx.sheets.length > 1 && (
@@ -695,7 +800,11 @@ function ConsoleMain({
       </div>
       {mode === "slides" ? (
         <>
-          <ConsoleStudentSlides focus={focus} onOpenGallery={onOpenGallery} />
+          <ConsoleStudentSlides
+            workbook={workbook}
+            focus={focus}
+            onOpenGallery={onOpenGallery}
+          />
           <ConsoleEditSlides
             workbook={workbook}
             focus={focus}
@@ -756,6 +865,20 @@ function ConsoleMain({
             <p className="console-note">アンケートはまだありません。</p>
           )}
         </div>
+      ) : mode === "record" ? (
+        surveyDeckId ? (
+          <LearningRecord
+            deckId={surveyDeckId}
+            isHost
+            embedded
+            onClose={() => {}}
+            onOpenSlide={onOpenRecordSlide}
+          />
+        ) : (
+          <p className="console-note">
+            クラウドの作品を開くと、学びの記録がここに表示されます。
+          </p>
+        )
       ) : !ctx.enabled ? (
         <p className="console-note">
           クラウドの作品を開くと、ワークシートの回答がここに表示されます。
@@ -1336,9 +1459,11 @@ function ConsoleEditFeedback({
 }
 
 function ConsoleStudentSlides({
+  workbook,
   focus,
   onOpenGallery,
 }: {
+  workbook: Deck;
   focus?: Slide;
   onOpenGallery?: () => void;
 }) {
@@ -1348,7 +1473,7 @@ function ConsoleStudentSlides({
   const [error, setError] = useState("");
   const [enlargedId, setEnlargedId] = useState<string>();
   const [names, setNames] = useState(false);
-  const [live, setLive] = useState(false);
+  const [live, setLive] = useState(true);
   const [all, setAll] = useState(true);
   const [selected, setSelected] = useState<string[]>([]);
   const [compare, setCompare] = useState<string[]>([]);
@@ -1401,6 +1526,10 @@ function ConsoleStudentSlides({
       ),
     )
   );
+  const appsOnFocus = focus
+    ? keepStateApps(workbook).filter((a) => a.slideId === focus.id)
+    : [];
+  const hasApps = appsOnFocus.length > 0;
   useEffect(() => {
     if (!deckId || !visible) return;
     let stopped = false;
@@ -1508,14 +1637,19 @@ function ConsoleStudentSlides({
     <div className="console-students" ref={areaRef}>
       {!focus ? (
         <p className="console-note">スライドがありません。</p>
-      ) : !hasForm ? (
+      ) : !hasForm && !hasApps ? (
         <p className="console-note">
           「{focus.title}
-          」には回答欄がありません。左の一覧で、回答欄のあるスライド（「回答欄」の印つき）を選んでください。
+          」には回答欄も、途中状態を保存するアプリもありません。
         </p>
       ) : (
         <>
-          <div className="console-students-head">
+          {hasApps && deckId && (
+            <EmbedStatesForSlide deckId={deckId} apps={appsOnFocus} />
+          )}
+          {hasForm && (
+            <>
+              <div className="console-students-head">
             <p className="console-answer-status">
               「{focus.title}」への生徒の回答（{cards.length}人）
             </p>
@@ -1624,21 +1758,24 @@ function ConsoleStudentSlides({
             {publishedList.length > 0 && (
               <div className="console-published-list" aria-label="共有中のスライド">
                 {publishedList.map((item) => (
-                  <div key={item.slide.id} className="console-share-row">
-                    <span>
-                      {item.slide.title || "無題"}（{item.cards.length}人・
-                      {item.names ? "氏名あり" : "匿名"}・
-                      {item.live ? "自動更新" : "共有時点の回答"}）
+                  <span
+                    key={item.slide.id}
+                    className="published-chip"
+                    title={`${item.slide.title || "無題"}（${item.cards.length}人・${item.names ? "氏名あり" : "匿名"}・${item.live ? "自動更新" : "共有時点の回答"}）`}
+                  >
+                    <span className="published-chip-label">
+                      {item.slide.title || "無題"}（{item.cards.length}人）
                     </span>
                     <button
                       type="button"
-                      className="button outline"
+                      className="published-chip-stop"
                       disabled={shareBusy}
+                      aria-label={`「${item.slide.title || "無題"}」の共有を停止`}
                       onClick={() => void share("stop", item.slide.id)}
                     >
-                      このスライドの共有を停止
+                      停止
                     </button>
-                  </div>
+                  </span>
                 ))}
               </div>
             )}
@@ -1765,6 +1902,8 @@ function ConsoleStudentSlides({
           </div>
         </div>
       )}
+            </>
+          )}
         </>
       )}
     </div>

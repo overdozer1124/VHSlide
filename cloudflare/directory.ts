@@ -9,6 +9,12 @@ import {
   worksheetCommand,
 } from "../src/worksheets.ts";
 import {
+  EMBED_STATE_SAVES_PER_MINUTE,
+  embedShareCommand,
+  embedStateCommand,
+  embedStateSchema,
+} from "../src/embedStates.ts";
+import {
   surveySchema,
   surveyList,
   surveyCommand,
@@ -144,11 +150,15 @@ import {
 import { DurableObject } from "cloudflare:workers";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { parseDeck } from "../src/model.ts";
+import { environmentDisplayMode } from "../src/displayMode.ts";
+import { environmentIntroPage } from "../src/introPage.ts";
 import type { Deck } from "../src/model.ts";
 import { fromBase64 } from "../src/sharedDeck.ts";
 import {
   body,
   checked,
+  concatChunksToBase64,
+  dumpSqlTables,
   failure,
   HttpError,
   input,
@@ -221,6 +231,7 @@ export class Directory extends DurableObject<Env> {
     this.sql.exec(editSlideSchema);
     ensureEditSlideShape((query, ...args) => this.sql.exec(query, ...args));
     this.sql.exec(worksheetSchema);
+    this.sql.exec(embedStateSchema);
     this.sql.exec(webbingSchema);
     this.sql.exec(groupSchema);
     this.sql.exec(thinkingSchema);
@@ -445,6 +456,38 @@ export class Directory extends DurableObject<Env> {
     );
     this.sql.exec("DELETE FROM blobs WHERE owner=? AND hash=?", owner, hash);
   }
+  private migrationBlobKeys() {
+    return rows<{ owner: string; hash: string }>(
+      this.sql,
+      "SELECT owner, hash FROM blobs ORDER BY owner, hash",
+    ).map((blob) => `${blob.owner}/${blob.hash}`);
+  }
+  private migrationBlobBase64(owner: string, hash: string) {
+    const parts = rows<{ data: ArrayBuffer }>(
+      this.sql,
+      "SELECT data FROM blob_chunks WHERE owner=? AND hash=? ORDER BY part",
+      owner,
+      hash,
+    );
+    return parts.length
+      ? concatChunksToBase64(parts.map((p) => new Uint8Array(p.data)))
+      : null;
+  }
+  // Full directory dump for data migration, with blob bodies reassembled
+  // from blob_chunks so the importer never sees the chunking.
+  private migrationDirectoryDump() {
+    const dump = dumpSqlTables(this.sql);
+    const blobData: Record<string, string> = {};
+    for (const key of this.migrationBlobKeys()) {
+      const slash = key.lastIndexOf("/");
+      const data = this.migrationBlobBase64(
+        key.slice(0, slash),
+        key.slice(slash + 1),
+      );
+      if (data !== null) blobData[key] = data;
+    }
+    return { ...dump, blobData };
+  }
   private storeBlob(
     owner: string,
     hash: string,
@@ -568,6 +611,8 @@ export class Directory extends DurableObject<Env> {
       this.sql.exec("DELETE FROM grants WHERE deck=?", id);
       this.sql.exec("DELETE FROM members WHERE deck=?", id);
       this.sql.exec("DELETE FROM join_requests WHERE deck=?", id);
+      this.sql.exec("DELETE FROM embed_states WHERE deck=?", id);
+      this.sql.exec("DELETE FROM embed_shares WHERE deck=?", id);
       this.sql.exec("DELETE FROM work_trash WHERE deck=?", id);
       this.sql.exec("DELETE FROM decks WHERE id=?", id);
     });
@@ -820,11 +865,16 @@ export class Directory extends DurableObject<Env> {
       );
       return json({ ok: true });
     }
+    if (path === "/internal/migration-export" && method === "GET") {
+      return json(this.migrationDirectoryDump());
+    }
     if (path === "/api/config" && method === "GET")
       return json({
         clientId: this.env.GOOGLE_CLIENT_ID,
         schoolClientId: this.env.GOOGLE_SCHOOL_CLIENT_ID || "",
         schoolDomain: this.env.GOOGLE_SCHOOL_DOMAIN || "",
+        displayMode: environmentDisplayMode(this.env.DEFAULT_DISPLAY_MODE),
+        introPage: environmentIntroPage(this.env.INTRO_PAGE),
         enabled: !!this.env.GOOGLE_CLIENT_ID,
         syncIntervalMs: 1000,
         notice:
@@ -1188,6 +1238,114 @@ export class Directory extends DurableObject<Env> {
         operators: listOperators(durableOperatorSql(this.sql)),
         generation: Number(generation?.value ?? 0),
       });
+    }
+    if (
+      stage1FeaturesEnabled(this.env) &&
+      path.startsWith("/api/stage1/operators/migration-export") &&
+      method === "GET"
+    ) {
+      if (
+        !one(
+          this.sql,
+          "SELECT public_id FROM stage1_operators WHERE subject=?",
+          user.id,
+        )
+      )
+        throw new HttpError(403, "運営者として登録されていません。");
+      // The export is split into parts so no single response has to hold
+      // the whole dataset: a manifest, the directory, then one part per
+      // deck. migration-tools/download.mjs walks the parts in order.
+      const rest = path.slice("/api/stage1/operators/migration-export".length);
+      if (rest === "") {
+        const deckIds = rows<{ id: string }>(
+          this.sql,
+          "SELECT id FROM decks ORDER BY id",
+        ).map((d) => d.id);
+        return json({ version: 2, exportedAt: Date.now(), deckIds });
+      }
+      if (rest === "/directory") {
+        // Blob bodies travel one per request (the /blobs/ route below):
+        // the directory holds every work photo, and reassembling all of
+        // them into this single response exceeded the isolate limits on
+        // the production dataset. The part carries the tables plus the
+        // blob key list; downloaders merge the bodies back into
+        // directory.blobData.
+        return json({
+          version: 2,
+          part: "directory",
+          directory: dumpSqlTables(this.sql),
+          blobKeys: this.migrationBlobKeys(),
+        });
+      }
+      const blobPart = /^\/blobs\/(.+)$/.exec(rest);
+      if (blobPart) {
+        let key = blobPart[1];
+        try {
+          key = decodeURIComponent(key);
+        } catch {
+          throw new HttpError(404, "写真が見つかりません。");
+        }
+        const slash = key.lastIndexOf("/");
+        if (slash <= 0) throw new HttpError(404, "写真が見つかりません。");
+        const data = this.migrationBlobBase64(
+          key.slice(0, slash),
+          key.slice(slash + 1),
+        );
+        if (data === null) throw new HttpError(404, "写真が見つかりません。");
+        return json({ version: 2, part: "blob", key, data });
+      }
+      const deckPart = /^\/decks\/([a-f0-9-]{36})$/.exec(rest);
+      if (deckPart) {
+        const deckId = deckPart[1];
+        if (!one(this.sql, "SELECT id FROM decks WHERE id=?", deckId))
+          throw new HttpError(404, "作品が見つかりません。");
+        const response = await room(this.env, deckId).fetch(
+          internal("/internal/migration-export"),
+        );
+        // Wrap the room dump without parsing it: a large deck's dump
+        // parsed and re-serialized here doubled this isolate's memory
+        // and could push the export over the limit.
+        const roomText = await (await checked(response)).text();
+        return new Response(
+          `{"version":2,"part":"deck","deckId":"${deckId}","room":${roomText}}`,
+          {
+            headers: {
+              "Content-Type": "application/json",
+              "Cache-Control": "no-store",
+            },
+          },
+        );
+      }
+      const deckAssetPart = /^\/decks\/([a-f0-9-]{36})\/assets\/(.+)$/.exec(rest);
+      if (deckAssetPart) {
+        const deckId = deckAssetPart[1];
+        if (!one(this.sql, "SELECT id FROM decks WHERE id=?", deckId))
+          throw new HttpError(404, "作品が見つかりません。");
+        let assetId = deckAssetPart[2];
+        try {
+          assetId = decodeURIComponent(assetId);
+        } catch {
+          throw new HttpError(404, "写真が見つかりません。");
+        }
+        const response = await room(this.env, deckId).fetch(
+          internal(
+            `/internal/migration-export/assets/${encodeURIComponent(assetId)}`,
+          ),
+        );
+        const body = (await (await checked(response)).json()) as {
+          data?: unknown;
+        };
+        if (typeof body.data !== "string")
+          throw new HttpError(404, "写真が見つかりません。");
+        return json({
+          version: 2,
+          part: "deckAsset",
+          deckId,
+          assetId,
+          data: body.data,
+        });
+      }
+      throw new HttpError(404, "書き出しのパスが違います。");
     }
     if (
       stage1FeaturesEnabled(this.env) &&
@@ -1942,6 +2100,20 @@ export class Directory extends DurableObject<Env> {
                 user,
               );
             }
+        for (const slide of deck.slides) {
+          const bg = slide.backgroundImage;
+          if (!bg) continue;
+          insist(
+            bg.src.startsWith("data:"),
+            400,
+            "写真を含むJSONを読み込んでから保存してください。",
+          );
+          bg.src = await this.saveAsset(
+            work,
+            fromBase64(bg.src.slice(bg.src.indexOf(",") + 1)),
+            user,
+          );
+        }
         await checked(
           await room(this.env, work.id).fetch(
             internal("/init", { id: work.id, deck }),
@@ -2123,6 +2295,58 @@ export class Directory extends DurableObject<Env> {
         return json(out);
       });
     }
+    if (extra === "embed-states" || extra?.startsWith("embed-states/")) {
+      // 埋め込みアプリの途中状態（docs/embed-apps.md 第2段階）。Node と同じ規則。
+      const route = /^embed-states(?:\/([^/]+))?$/.exec(extra);
+      insist(route, 404, "見つかりません。");
+      insist(
+        method === "GET" || (method === "POST" && !!route[1]),
+        405,
+        "この操作には対応していません。",
+      );
+      const value = method === "POST" ? await input(request, 600000) : undefined;
+      const respondent = new URL(request.url).searchParams.get("respondent");
+      return this.ctx.storage.transactionSync(() => {
+        const current = this.access(id, user);
+        if (method === "POST")
+          this.rate(`embedstate:${user.id}`, EMBED_STATE_SAVES_PER_MINUTE);
+        return json(
+          embedStateCommand(
+            (query, ...args) => this.sql.exec(query, ...args),
+            id,
+            user.id,
+            current.owner === user.id,
+            method,
+            route[1],
+            { respondent, value },
+          ),
+        );
+      });
+    }
+    if (extra === "embed-shares" || extra?.startsWith("embed-shares/")) {
+      // 途中状態の生徒への共有設定（0.188.0）。Node と同じ規則。
+      const route = /^embed-shares(?:\/([^/]+))?$/.exec(extra);
+      insist(route, 404, "見つかりません。");
+      insist(
+        method === "GET" || (method === "POST" && !!route[1]),
+        405,
+        "この操作には対応していません。",
+      );
+      const value = method === "POST" ? await input(request, 65536) : undefined;
+      return this.ctx.storage.transactionSync(() => {
+        const current = this.access(id, user);
+        return json(
+          embedShareCommand(
+            (query, ...args) => this.sql.exec(query, ...args),
+            id,
+            current.owner === user.id,
+            method,
+            route[1],
+            { value },
+          ),
+        );
+      });
+    }
     if (extra === "worksheets" || extra?.startsWith("worksheets/")) {
       insist(
         ["GET", "POST", "DELETE"].includes(method),
@@ -2143,7 +2367,10 @@ export class Directory extends DurableObject<Env> {
         404,
         "ワークシートの操作が見つかりません。",
       );
-      const value = method === "POST" ? await input(request, 300000) : {};
+      // 回答1件の上限（描画シーン全体で480,000文字）より送受信の上限が
+      // 小さいと、正しい回答が413で永久に保存できなくなる。JSON化の
+      // 膨らみを見込んで1,000,000バイトまで受ける（Node版と同値）。
+      const value = method === "POST" ? await input(request, 1000000) : {};
       return this.ctx.storage.transactionSync(() => {
         const current = this.access(id, user);
         const host = current.owner === user.id;

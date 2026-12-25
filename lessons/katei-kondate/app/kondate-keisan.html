@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1日の献立 食品群計算</title>
+<style>
+/* 設計の大きさは 920×440（スライドの見出しの下に収まる横長）。
+   どの大きさの枠に置いても、縦横比を保ったまま枠いっぱいに拡大・縮小する。 */
+:root{--ink:#4a3322;--sub:#8a6a4a;--line:#e3d5c2;--bg:#fffaf3;--card:#ffffff;--acc:#d94a32;--ok:#3f8f3a;
+  --g1:#e2604a;--g2:#e98a6c;--g3:#4fa04a;--g4:#8cbf4a;--g5:#f2a541;--g6:#e0b13a;}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+  font-family:"BIZ UDPGothic","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI","Meiryo",sans-serif}
+#stage{position:absolute;left:0;top:0;width:920px;height:440px;transform-origin:0 0;display:flex;flex-direction:column;padding:8px 10px;gap:6px}
+button{font:inherit;cursor:pointer}
+input{font:inherit;color:inherit}
+/* ---- top bar ---- */
+#bar{display:flex;align-items:center;gap:6px;height:36px;flex:none}
+.tab{border:2px solid var(--line);background:#fff;border-radius:10px 10px 0 0;padding:4px 14px;font-size:16px;font-weight:700;color:var(--sub);height:36px}
+.tab.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.tab small{font-weight:400;font-size:12px;margin-left:4px;opacity:.9}
+#bar .sp{flex:1}
+.tool{border:1.5px solid var(--line);background:#fff;border-radius:8px;padding:4px 9px;font-size:13px;color:var(--ink);height:30px}
+.tool:hover{background:#fff1e3}
+/* ---- meal table ---- */
+.panel{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px}
+.hint{font-size:13px;color:var(--sub);height:20px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hint b{color:var(--acc)}
+.tblwrap{flex:1;min-height:0;overflow-y:auto;border:1.5px solid var(--line);border-radius:10px;background:var(--card)}
+table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:14px}
+th,td{border-bottom:1px solid var(--line);border-right:1px solid #f0e6d8;padding:0;height:30px;text-align:center}
+thead th{position:sticky;top:0;background:#fbf3e8;font-size:12.5px;line-height:1.15;height:40px;z-index:1;font-weight:700}
+thead th.g{color:#fff}
+thead th.g span{display:block;font-size:10.5px;font-weight:400;opacity:.95;white-space:nowrap;letter-spacing:-.03em}
+td input{width:100%;height:29px;border:0;background:transparent;padding:0 6px;font-size:14px;outline:none}
+td input:focus{background:#fff6d9;box-shadow:inset 0 0 0 2px #f2c14e}
+td.num input,td.gc input{text-align:right;padding-right:8px}
+td.gc input{background:var(--tint)}
+td.gc input:focus{background:#fff6d9}
+tr.bad td.amt input{background:#ffe2d9;color:#a33327;font-weight:700}
+td.del button{border:0;background:none;color:#b9a48c;font-size:16px;width:100%;height:29px}
+td.del button:hover{color:var(--acc)}
+tfoot td{position:sticky;bottom:0;background:#fdf0e1;font-weight:700;height:32px;font-size:15px}
+tfoot td.lbl{text-align:right;padding-right:10px}
+tfoot td.tgt{color:var(--sub);font-size:12px;font-weight:400;background:#fff7ea}
+.rowtools{display:flex;gap:8px;align-items:center;height:30px;flex:none}
+.rowtools .msg{font-size:13px;color:#a33327}
+.rowtools .ok{font-size:13px;color:var(--ok)}
+/* ---- summary ---- */
+#sum{display:grid;grid-template-columns:1fr 330px;gap:10px;flex:1;min-height:0}
+#sumtable table{font-size:14px}
+#sumtable td,#sumtable th{height:31px}
+#sumtable thead th.g span{display:none}
+#sumtable td.k{text-align:left;padding-left:8px;font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sumtable tr.calc td{background:#fff7ea}
+#sumtable tr.key td{background:#fde9e0;font-weight:700}
+#sumtable td.gc input{text-align:right;padding-right:8px;background:#fffbe6}
+#chart{border:1.5px solid var(--line);border-radius:10px;background:#fff;padding:8px 10px;display:flex;flex-direction:column;gap:5px;min-height:0}
+#chart h3{margin:0;font-size:14px}
+.bar{display:grid;grid-template-columns:34px 1fr 92px;align-items:center;gap:6px;font-size:13px;height:40px}
+.bar .lab{font-weight:700;color:#fff;border-radius:6px;text-align:center;padding:3px 0}
+.track{position:relative;height:18px;background:#f3ece2;border-radius:9px;overflow:visible}
+.fill{position:absolute;left:0;top:0;bottom:0;border-radius:9px}
+.mark{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.bar .v{text-align:right;line-height:1.15}
+.bar .v small{display:block;color:var(--sub);font-size:11.5px}
+#chart .note{font-size:11.5px;color:var(--sub);margin-top:auto}
+/* ---- dialog ---- */
+#dlg{position:absolute;inset:0;background:rgba(60,40,20,.35);display:none;align-items:center;justify-content:center;z-index:5}
+#dlg.on{display:flex}
+#dlg .box{background:#fff;border-radius:14px;padding:14px 16px;width:620px;display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 30px rgba(0,0,0,.2)}
+#dlg h2{margin:0;font-size:17px}
+#dlg p{margin:0;font-size:13px;color:var(--sub);line-height:1.5}
+#dlg textarea{width:100%;height:210px;font:13px/1.5 monospace;border:1.5px solid var(--line);border-radius:8px;padding:8px;resize:none}
+#dlg .btns{display:flex;gap:8px;justify-content:flex-end}
+#toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:var(--ink);color:#fff;font-size:13px;padding:6px 14px;border-radius:999px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:6}
+#toast.on{opacity:.92}
+#viewTag { background: #8a5a18; color: #fff; font-size: 14px; font-weight: bold; padding: 4px 10px; }
+body.view-only #bar .tool { display: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bar"></div>
+  <div class="panel" id="panel"></div>
+  <div id="dlg"><div class="box">
+    <h2 id="dlgTitle"></h2><p id="dlgText"></p>
+    <textarea id="dlgArea" readonly></textarea>
+    <div class="btns"><button class="tool" id="dlgCopy">コピーする</button><button class="tool" id="dlgClose">閉じる</button></div>
+  </div></div>
+  <input type="file" id="fileIn" accept=".json,application/json" hidden>
+  <div id="toast"></div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var W = 920, H = 440;
+  var GROUPS = [
+    { n: "1群", d: "魚・肉・卵・豆", c: "var(--g1)", t: "#fdecea" },
+    { n: "2群", d: "牛乳・海藻など", c: "var(--g2)", t: "#fdf0ec" },
+    { n: "3群", d: "緑黄色野菜", c: "var(--g3)", t: "#edf6ec" },
+    { n: "4群", d: "その他の野菜・果物", c: "var(--g4)", t: "#f3f8ea", w: 1 },
+    { n: "5群", d: "穀類・いも", c: "var(--g5)", t: "#fef5e8" },
+    { n: "6群", d: "油脂・種実", c: "var(--g6)", t: "#fdf7e3" }
+  ];
+  var MEALS = [
+    { id: "asa", name: "朝食" }, { id: "hiru", name: "昼食" },
+    { id: "yuu", name: "夕食" }, { id: "kan", name: "間食" }
+  ];
+  // 教科書p.50の例（分量g）。朝食は食品群の欄まで、昼食は材料と分量だけ（食品群は自分で入れる）。
+  var EXAMPLE = {
+    asa: [
+      ["さけの塩焼き", "さけ", 80, 1], ["米飯", "米（米飯）", 260, 5],
+      ["きゅうりとわかめの酢の物", "きゅうり", 50, 4], ["", "カットわかめ（水戻し）", 6, 2],
+      ["", "しょうが", 1, 4], ["", "砂糖", 2, 5],
+      ["みそ汁", "キャベツ", 30, 4], ["", "油揚げ", 10, 1], ["", "みそ", 15, 1], ["", "白ごま", 4, 6]
+    ],
+    hiru: [
+      ["チキンソテーサンドイッチ", "食パン2枚", 120], ["", "とり肉", 80], ["", "油", 4], ["", "トマト", 30], ["", "レタス", 50],
+      ["コーンスープ", "たまねぎ", 20], ["", "バター", 4], ["", "スイートコーン（クリーム）", 70], ["", "牛乳", 100],
+      ["フルーツヨーグルト", "ヨーグルト", 100], ["", "バナナ", 50], ["", "キウイフルーツ", 50], ["", "ジャム", 10]
+    ]
+  };
+
+  // ---------- state ----------
+  function blankRow() { return { dish: "", food: "", amt: "", g: ["", "", "", "", "", ""] }; }
+  function blankState() {
+    var s = { tab: "asa", target: ["", "", "", "", "", ""], meals: {} };
+    MEALS.forEach(function (m) { s.meals[m.id] = [blankRow(), blankRow(), blankRow(), blankRow(), blankRow()]; });
+    return s;
+  }
+  var KEY = "vhslide-kondate-keisan-v1";
+  var store = null;
+  try { store = window.localStorage; store.getItem(KEY); } catch (e) { store = null; } // VHSlideにアップロードしたアプリでは使えない
+  var S = load() || blankState();
+  function load() { try { var t = store && store.getItem(KEY); return t ? sanitize(JSON.parse(t)) : null; } catch (e) { return null; } }
+  function save() { try { if (store) store.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  function sanitize(o) {
+    if (!o || typeof o !== "object" || !o.meals) return null;
+    var s = blankState();
+    s.tab = typeof o.tab === "string" ? o.tab : "asa";
+    if (Array.isArray(o.target)) for (var i = 0; i < 6; i++) s.target[i] = str(o.target[i]);
+    MEALS.forEach(function (m) {
+      var rows = o.meals[m.id];
+      if (!Array.isArray(rows)) return;
+      s.meals[m.id] = rows.slice(0, 40).map(function (r) {
+        var g = Array.isArray(r && r.g) ? r.g : [];
+        return { dish: str(r && r.dish), food: str(r && r.food), amt: str(r && r.amt), g: [0, 1, 2, 3, 4, 5].map(function (k) { return str(g[k]); }) };
+      });
+      if (!s.meals[m.id].length) s.meals[m.id] = [blankRow()];
+    });
+    return s;
+  }
+  function str(v) { return v === undefined || v === null ? "" : String(v).slice(0, 60); }
+
+  // 全角数字・小数点も受け付ける
+  function num(v) {
+    if (v === undefined || v === null) return 0;
+    var t = String(v).replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+      .replace(/[．。]/g, ".").replace(/[，,\s]/g, "").replace(/[ｇg]$/i, "");
+    var n = parseFloat(t);
+    return isFinite(n) ? n : 0;
+  }
+  function has(v) { return String(v || "").trim() !== ""; }
+  function fmt(n) { var r = Math.round(n * 10) / 10; return (r % 1 ? r.toFixed(1) : String(r)); }
+  function mealTotals(id) {
+    var t = [0, 0, 0, 0, 0, 0];
+    S.meals[id].forEach(function (r) { for (var k = 0; k < 6; k++) t[k] += num(r.g[k]); });
+    return t;
+  }
+  function add(a, b) { return a.map(function (v, k) { return v + b[k]; }); }
+  function targetSet() { return S.target.some(has); }
+
+  // ---------- fit to frame ----------
+  var stage = document.getElementById("stage");
+  function fit() {
+    var w = window.innerWidth || W, h = window.innerHeight || H;
+    var s = Math.min(w / W, h / H);
+    stage.style.transform = "translate(" + Math.max(0, (w - W * s) / 2) + "px," + Math.max(0, (h - H * s) / 2) + "px) scale(" + s + ")";
+  }
+  window.addEventListener("resize", fit);
+
+  // ---------- rendering ----------
+  var bar = document.getElementById("bar"), panel = document.getElementById("panel");
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    if (attrs) for (var k in attrs) {
+      if (k === "text") e.textContent = attrs[k];
+      else if (k === "html") e.innerHTML = attrs[k];
+      else if (k.slice(0, 2) === "on") e.addEventListener(k.slice(2), attrs[k]);
+      else if (k === "style") e.style.cssText = attrs[k];
+      else e.setAttribute(k, attrs[k]);
+    }
+    (kids || []).forEach(function (c) { if (c) e.appendChild(c); });
+    return e;
+  }
+  function renderBar() {
+    bar.innerHTML = "";
+    MEALS.concat([{ id: "sum", name: "まとめ" }]).forEach(function (m) {
+      var b = el("button", { "class": "tab" + (S.tab === m.id ? " on" : ""), onclick: function () { S.tab = m.id; save(); render(); } });
+      b.appendChild(document.createTextNode(m.name));
+      if (m.id !== "sum") {
+        var n = S.meals[m.id].filter(function (r) { return has(r.food); }).length;
+        if (n) b.appendChild(el("small", { text: n + "品目" }));
+      }
+      bar.appendChild(b);
+    });
+    bar.appendChild(el("span", { "class": "sp" }));
+    bar.appendChild(el("button", { "class": "tool", text: "教科書の例", title: "教科書p.50の朝食・昼食を入れる", onclick: fillExample }));
+    bar.appendChild(el("button", { "class": "tool", text: "まとめをコピー", onclick: showSummaryText }));
+    bar.appendChild(el("button", { "class": "tool", text: "保存", title: "入力した内容をファイルに保存", onclick: saveFile }));
+    bar.appendChild(el("button", { "class": "tool", text: "開く", title: "保存したファイルを開く", onclick: function () { document.getElementById("fileIn").click(); } }));
+  }
+
+  function groupHead(g) {
+    return el("th", { "class": "g", style: "background:" + g.c }, [document.createTextNode(g.n), el("span", { text: g.d })]);
+  }
+  function cellInput(value, onInput, attrs) {
+    var i = el("input", attrs || {});
+    i.value = value;
+    i.addEventListener("input", function () { onInput(i.value); });
+    i.addEventListener("keydown", moveByArrow);
+    if (i.getAttribute("inputmode") === "decimal") i.addEventListener("blur", function () {
+      if (!has(i.value)) return;
+      var n = num(i.value), t = fmt(n);
+      if (t !== i.value) { i.value = n || /^[0０.．]+$/.test(i.value.trim()) ? t : i.value; onInput(i.value); }
+    });
+    return i;
+  }
+  // 上下の矢印・Enterで縦に移動（表のように入力できる）
+  function moveByArrow(ev) {
+    var k = ev.key;
+    if (k !== "ArrowUp" && k !== "ArrowDown" && k !== "Enter") return;
+    if (ev.isComposing) return;
+    var td = ev.target.parentNode, tr = td.parentNode, col = Array.prototype.indexOf.call(tr.children, td);
+    var next = (k === "ArrowUp") ? tr.previousElementSibling : tr.nextElementSibling;
+    if (next && next.children[col]) {
+      var inp = next.children[col].querySelector("input");
+      if (inp) { ev.preventDefault(); inp.focus(); inp.select(); }
+    }
+  }
+
+  function renderMeal(id) {
+    var rows = S.meals[id];
+    var meal = MEALS.filter(function (m) { return m.id === id; })[0];
+    var hint;
+    if (id === "yuu") {
+      var B = add(mealTotals("asa"), mealTotals("hiru"));
+      if (targetSet()) {
+        var parts = GROUPS.map(function (g, k) { return g.n + " " + fmt(Math.max(0, num(S.target[k]) - B[k])) + "g"; });
+        hint = el("div", { "class": "hint", html: "夕食の目標量 Ⓒ（Ⓐ−Ⓑ）：<b>" + parts.join("　") + "</b>" });
+      } else hint = el("div", { "class": "hint", html: "「まとめ」でⒶ（1日の目安）を入れると、ここに<b>夕食の目標量Ⓒ</b>が出ます。" });
+    } else if (id === "kan") hint = el("div", { "class": "hint", text: "朝・昼・夕の献立で各群の量を満たせないときは、間食も考えてみよう。" });
+    else hint = el("div", { "class": "hint", text: meal.name + "の献立と材料、分量（g）を入れ、その分量を当てはまる食品群の欄に書き入れよう。" });
+
+    var thead = el("thead", null, [el("tr", null, [
+      el("th", { text: "献立（料理）" }), el("th", { text: "材料（食品）" }), el("th", { text: "分量 g" })
+    ].concat(GROUPS.map(groupHead)).concat([el("th", { text: "" })]))]);
+
+    var tbody = el("tbody");
+    rows.forEach(function (r, i) {
+      var tr = el("tr");
+      function refreshRow() {
+        var sumG = r.g.reduce(function (a, v) { return a + num(v); }, 0);
+        var filled = r.g.some(has);
+        tr.className = (has(r.amt) && filled && Math.abs(sumG - num(r.amt)) > 0.05) ? "bad" : "";
+      }
+      tr.appendChild(el("td", null, [cellInput(r.dish, function (v) { r.dish = v; save(); }, { placeholder: i === 0 ? "例：みそ汁" : "", maxlength: 30 })]));
+      tr.appendChild(el("td", null, [cellInput(r.food, function (v) { r.food = v; save(); renderBar(); }, { placeholder: i === 0 ? "例：豆腐" : "", maxlength: 30 })]));
+      tr.appendChild(el("td", { "class": "num amt" }, [cellInput(r.amt, function (v) { r.amt = v; save(); refreshRow(); updateFoot(); }, { inputmode: "decimal", maxlength: 7 })]));
+      GROUPS.forEach(function (g, k) {
+        var td = el("td", { "class": "gc", style: "--tint:" + g.t });
+        td.appendChild(cellInput(r.g[k], function (v) { r.g[k] = v; save(); refreshRow(); updateFoot(); }, { inputmode: "decimal", maxlength: 7, "aria-label": g.n }));
+        tr.appendChild(td);
+      });
+      tr.appendChild(el("td", { "class": "del" }, [el("button", { text: "×", title: "この行を消す", onclick: function () {
+        rows.splice(i, 1); if (!rows.length) rows.push(blankRow()); save(); render();
+      } })]));
+      refreshRow();
+      tbody.appendChild(tr);
+    });
+
+    var footCells = [];
+    var footTgt = [];
+    var tfoot = el("tfoot");
+    var fr = el("tr", null, [el("td", { "class": "lbl", colspan: "3", text: meal.name + "の合計（g）" })]);
+    GROUPS.forEach(function () { var c = el("td"); footCells.push(c); fr.appendChild(c); });
+    fr.appendChild(el("td"));
+    tfoot.appendChild(fr);
+    if (id === "yuu" && targetSet()) {
+      var tr2 = el("tr", null, [el("td", { "class": "lbl tgt", colspan: "3", text: "Ⓒまで あと（g）" })]);
+      GROUPS.forEach(function () { var c = el("td", { "class": "tgt" }); footTgt.push(c); tr2.appendChild(c); });
+      tr2.appendChild(el("td", { "class": "tgt" }));
+      tfoot.appendChild(tr2);
+    }
+    var msg = el("span");
+    function updateFoot() {
+      var t = mealTotals(id);
+      footCells.forEach(function (c, k) { c.textContent = t[k] ? fmt(t[k]) : "0"; });
+      if (footTgt.length) {
+        var B = add(mealTotals("asa"), mealTotals("hiru"));
+        footTgt.forEach(function (c, k) {
+          var rest = Math.max(0, num(S.target[k]) - B[k]) - t[k];
+          c.textContent = rest > 0.05 ? fmt(rest) : (rest < -0.05 ? fmt(-rest) + "多い" : "OK");
+        });
+      }
+      var bad = S.meals[id].filter(function (r) {
+        var s = r.g.reduce(function (a, v) { return a + num(v); }, 0);
+        return has(r.amt) && r.g.some(has) && Math.abs(s - num(r.amt)) > 0.05;
+      }).length;
+      var missing = S.meals[id].filter(function (r) { return has(r.amt) && num(r.amt) > 0 && !r.g.some(has); }).length;
+      if (bad) { msg.className = "msg"; msg.textContent = "分量と食品群の欄の数が合わない行が" + bad + "つあります（赤い分量）。"; }
+      else if (missing) { msg.className = "msg"; msg.textContent = "食品群の欄がまだ空いている行が" + missing + "つあります。"; }
+      else if (S.meals[id].some(function (r) { return has(r.amt); })) { msg.className = "ok"; msg.textContent = "すべての材料を食品群に分けました。"; }
+      else { msg.className = ""; msg.textContent = ""; }
+    }
+
+    var table = el("table", null, [
+      el("colgroup", null, [el("col", { style: "width:168px" }), el("col", { style: "width:160px" }), el("col", { style: "width:60px" })]
+        .concat(GROUPS.map(function (g) { return el("col", { style: "width:" + (g.w ? 92 : 76) + "px" }); })).concat([el("col", { style: "width:28px" })])),
+      thead, tbody, tfoot]);
+    panel.appendChild(hint);
+    panel.appendChild(el("div", { "class": "tblwrap" }, [table]));
+    panel.appendChild(el("div", { "class": "rowtools" }, [
+      el("button", { "class": "tool", text: "＋ 行を追加", onclick: function () {
+        rows.push(blankRow()); save(); render();
+        var w = panel.querySelector(".tblwrap"); w.scrollTop = w.scrollHeight;
+        var ins = panel.querySelectorAll("tbody tr:last-child input"); if (ins[0]) ins[0].focus();
+      } }),
+      el("button", { "class": "tool", text: "この食事を空にする", onclick: function () {
+        if (!window.confirm || window.confirm(meal.name + "の入力をすべて消しますか？")) { S.meals[id] = [blankRow(), blankRow(), blankRow(), blankRow(), blankRow()]; save(); render(); }
+      } }),
+      msg]));
+    updateFoot();
+  }
+
+  function renderSummary() {
+    var A = S.target.map(num);
+    var asa = mealTotals("asa"), hiru = mealTotals("hiru"), yuu = mealTotals("yuu"), kan = mealTotals("kan");
+    var B = add(asa, hiru), C = A.map(function (v, k) { return Math.max(0, v - B[k]); });
+    var day = add(add(B, yuu), kan);
+    var tset = targetSet();
+
+    function row(label, vals, cls, show) {
+      return el("tr", { "class": cls || "" }, [el("td", { "class": "k", text: label })].concat(vals.map(function (v) {
+        return el("td", { text: show === false ? "—" : fmt(v) });
+      })));
+    }
+    var targetRow = el("tr", null, [el("td", { "class": "k", text: "Ⓐ 1日の目安（g）" })].concat(GROUPS.map(function (g, k) {
+      var td = el("td", { "class": "gc" });
+      td.appendChild(cellInput(S.target[k], function (v) { S.target[k] = v; save(); renderSummaryLater(); }, { inputmode: "decimal", maxlength: 7, placeholder: "記入", "aria-label": "Ⓐ " + g.n }));
+      return td;
+    })));
+    var table = el("table", null, [
+      el("colgroup", null, [el("col", { style: "width:168px" })].concat(GROUPS.map(function () { return el("col"); }))),
+      el("thead", null, [el("tr", null, [el("th", { text: "" })].concat(GROUPS.map(groupHead)))]),
+      el("tbody", null, [
+        targetRow,
+        row("朝食", asa), row("昼食", hiru),
+        row("Ⓑ 朝食＋昼食", B, "calc"),
+        row("Ⓒ 夕食の目標量 Ⓐ−Ⓑ", C, "key", tset),
+        row("夕食", yuu), row("間食", kan),
+        row("1日の合計", day, "calc")
+      ])]);
+    var left = el("div", { id: "sumtable", style: "display:flex;flex-direction:column;gap:6px;min-height:0" }, [
+      el("div", { "class": "hint", html: "Ⓐは<b>教科書p.41・p.43</b>を見て記入しよう。Ⓑ・Ⓒと1日の合計は自動で計算されます。" }),
+      el("div", { "class": "tblwrap" }, [table])]);
+
+    var chart = el("div", { id: "chart" }, [el("h3", { text: "1日の合計と目安（Ⓐ）" })]);
+    GROUPS.forEach(function (g, k) {
+      var pct = A[k] > 0 ? day[k] / A[k] : 0;
+      var scaleMax = 1.5; // 目安の1.5倍までを棒の長さで表す
+      var w = Math.min(pct, scaleMax) / scaleMax * 100;
+      var diff = day[k] - A[k];
+      var sub = !tset || !A[k] ? "目安を記入" : (Math.abs(diff) < 0.05 ? "目安どおり" : (diff < 0 ? "あと" + fmt(-diff) + "g" : fmt(diff) + "g多い"));
+      chart.appendChild(el("div", { "class": "bar" }, [
+        el("div", { "class": "lab", style: "background:" + g.c, text: g.n }),
+        el("div", { "class": "track" }, [
+          el("div", { "class": "fill", style: "width:" + w + "%;background:" + g.c + ";opacity:" + (A[k] ? .9 : .35) }),
+          A[k] ? el("div", { "class": "mark", style: "left:" + (100 / scaleMax) + "%", title: "目安" }) : null]),
+        el("div", { "class": "v", html: fmt(day[k]) + "g" + (A[k] ? "（" + Math.round(pct * 100) + "%）" : "") + "<small>" + sub + "</small>" })
+      ]));
+    });
+    chart.appendChild(el("div", { "class": "note", text: "黒い線が目安（Ⓐ）。足りない群は、夕食や間食で補おう。" }));
+    panel.appendChild(el("div", { id: "sum" }, [left, chart]));
+  }
+  var later = 0;
+  function renderSummaryLater() { // 入力中の欄を失わないよう、少し待ってから描き直す
+    clearTimeout(later);
+    later = setTimeout(function () {
+      var a = document.activeElement, label = a && a.getAttribute("aria-label"), pos = a && a.selectionStart;
+      render();
+      if (label) { var b = panel.querySelector('input[aria-label="' + label + '"]'); if (b) { b.focus(); try { b.setSelectionRange(pos, pos); } catch (e) {} } }
+    }, 350);
+  }
+
+  function render() {
+    renderBar();
+    panel.innerHTML = "";
+    if (S.tab === "sum") renderSummary(); else renderMeal(S.tab);
+  }
+
+  // ---------- actions ----------
+  function toast(t) { var e = document.getElementById("toast"); e.textContent = t; e.className = "on"; clearTimeout(toast.t); toast.t = setTimeout(function () { e.className = ""; }, 2200); }
+  function fillExample() {
+    var used = ["asa", "hiru"].some(function (id) { return S.meals[id].some(function (r) { return has(r.food) || has(r.amt); }); });
+    if (used && window.confirm && !window.confirm("朝食と昼食を、教科書p.50の例に置き換えますか？（いまの入力は消えます）")) return;
+    S.meals.asa = EXAMPLE.asa.map(function (e) { var r = blankRow(); r.dish = e[0]; r.food = e[1]; r.amt = String(e[2]); r.g[e[3] - 1] = String(e[2]); return r; });
+    S.meals.hiru = EXAMPLE.hiru.map(function (e) { var r = blankRow(); r.dish = e[0]; r.food = e[1]; r.amt = String(e[2]); return r; });
+    S.tab = "hiru"; save(); render();
+    toast("朝食は食品群の欄まで、昼食は分量まで入れました。昼食の食品群を入れよう。");
+  }
+  function summaryText() {
+    var A = S.target.map(num), B = add(mealTotals("asa"), mealTotals("hiru"));
+    var lines = [];
+    MEALS.forEach(function (m) {
+      var rows = S.meals[m.id].filter(function (r) { return has(r.food) || has(r.dish); });
+      if (!rows.length) return;
+      var dishes = [], seen = {};
+      rows.forEach(function (r) { var d = r.dish.trim(); if (d && !seen[d]) { seen[d] = 1; dishes.push(d); } });
+      lines.push("【" + m.name + "】" + (dishes.join("・") || "（料理名なし）"));
+      lines.push("　" + GROUPS.map(function (g, k) { return g.n + " " + fmt(mealTotals(m.id)[k]); }).join("　") + "（g）");
+    });
+    if (targetSet()) {
+      lines.push("【Ⓐ 1日の目安】" + GROUPS.map(function (g, k) { return g.n + " " + fmt(A[k]); }).join("　"));
+      lines.push("【Ⓑ 朝食＋昼食】" + GROUPS.map(function (g, k) { return g.n + " " + fmt(B[k]); }).join("　"));
+      lines.push("【Ⓒ 夕食の目標量】" + GROUPS.map(function (g, k) { return g.n + " " + fmt(Math.max(0, A[k] - B[k])); }).join("　"));
+      var day = add(add(B, mealTotals("yuu")), mealTotals("kan"));
+      lines.push("【1日の合計／目安】" + GROUPS.map(function (g, k) { return g.n + " " + fmt(day[k]) + "/" + fmt(A[k]); }).join("　"));
+    }
+    return lines.join("\n") || "まだ入力がありません。";
+  }
+  function showSummaryText() {
+    document.getElementById("dlgTitle").textContent = "まとめ（ワークシートに貼り付けられます）";
+    document.getElementById("dlgText").textContent = "「コピーする」を押してから、スライドの回答欄（Ⓐ・Ⓑ・Ⓒや夕食の献立の欄）に貼り付けよう。コピーできないときは、下の文字を選んでコピーしてね。";
+    var area = document.getElementById("dlgArea"); area.value = summaryText();
+    document.getElementById("dlg").className = "on";
+    area.focus(); area.select();
+  }
+  document.getElementById("dlgClose").onclick = function () { document.getElementById("dlg").className = ""; };
+  document.getElementById("dlgCopy").onclick = function () {
+    var area = document.getElementById("dlgArea"); area.focus(); area.select();
+    var done = function () { toast("コピーしました"); };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(area.value).then(done, function () { legacy(); });
+      else legacy();
+    } catch (e) { legacy(); }
+    function legacy() { try { if (document.execCommand("copy")) done(); else toast("文字を選んでコピーしてね"); } catch (e) { toast("文字を選んでコピーしてね"); } }
+  };
+  function saveFile() {
+    try {
+      var blob = new Blob([JSON.stringify({ app: "kondate-keisan", version: 1, data: S }, null, 1)], { type: "application/json" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = "献立の食品群計算.json";
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+      toast("ファイルに保存しました");
+    } catch (e) { toast("保存できませんでした"); }
+  }
+  document.getElementById("fileIn").addEventListener("change", function (ev) {
+    var f = ev.target.files && ev.target.files[0]; ev.target.value = "";
+    if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function () {
+      try { var o = JSON.parse(rd.result); var s = sanitize(o && o.data ? o.data : o); if (!s) throw 0; S = s; save(); render(); toast("ファイルを開きました"); }
+      catch (e) { toast("このファイルは開けません"); }
+    };
+    rd.readAsText(f);
+  });
+
+  // ---------- VHSlide の回答欄への保存（VHSlide の /v1/embed-apps.md の約束どおり） ----------
+  // 橋渡しスクリプト（VHSlideEmbed）は、VHSlide にアップロードすると自動で入る。
+  // 入っていないとき（このファイルを直接開いたときなど）は何もしない。
+  var embed = window.VHSlideEmbed;
+  var info = null, viewOnly = false;
+  function clip(t, max) { return t.length > max ? t.slice(0, max - 1) + "…" : t; }
+  function targetText() {
+    if (!targetSet()) return "";
+    var A = S.target.map(num), B = add(mealTotals("asa"), mealTotals("hiru"));
+    return "Ⓒ 夕食の目標量（g）：" + GROUPS.map(function (g, k) { return g.n + " " + fmt(Math.max(0, A[k] - B[k])); }).join("　");
+  }
+  function dinnerText() {
+    var rows = S.meals.yuu.filter(function (r) { return has(r.food) || has(r.dish); });
+    if (!rows.length) return "";
+    var lines = [], dish = "";
+    rows.forEach(function (r) {
+      if (has(r.dish)) dish = r.dish.trim();
+      lines.push((dish ? dish + "：" : "") + (r.food.trim() || "（材料なし）") + (has(r.amt) ? " " + fmt(num(r.amt)) + "g" : ""));
+    });
+    lines.push("合計（g）：" + GROUPS.map(function (g, k) { return g.n + " " + fmt(mealTotals("yuu")[k]); }).join("　"));
+    return lines.join("\n");
+  }
+  function chartImage() { // まとめタブの表とグラフを1枚の画像にする
+    var A = S.target.map(num), asa = mealTotals("asa"), hiru = mealTotals("hiru");
+    var B = add(asa, hiru), day = add(add(B, mealTotals("yuu")), mealTotals("kan"));
+    var C = A.map(function (v, k) { return Math.max(0, v - B[k]); }), tset = targetSet();
+    var cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    var x = cv.getContext("2d"), colors = ["#e57368", "#e8916f", "#6bab5f", "#9cc25a", "#f0a64a", "#e5c04a"];
+    x.fillStyle = "#ffffff"; x.fillRect(0, 0, W, H);
+    x.fillStyle = "#1d3530"; x.font = "bold 18px sans-serif"; x.fillText("1日の献立 食品群計算（まとめ）", 16, 28);
+    var rows = [["Ⓐ 1日の目安", A, tset], ["Ⓑ 朝食＋昼食", B, true], ["Ⓒ 夕食の目標量", C, tset], ["1日の合計", day, true]];
+    x.font = "14px sans-serif";
+    GROUPS.forEach(function (g, k) { x.fillStyle = colors[k]; x.fillRect(150 + k * 50, 44, 46, 22); x.fillStyle = "#fff"; x.fillText(g.n, 158 + k * 50, 60); });
+    rows.forEach(function (r, i) {
+      var y = 90 + i * 30; x.fillStyle = "#1d3530"; x.fillText(r[0], 12, y);
+      r[1].forEach(function (v, k) { x.fillText(r[2] ? fmt(v) : "—", 156 + k * 50, y); });
+    });
+    var top = 230; x.fillText("1日の合計と目安（黒い線が目安）", 470, 60);
+    GROUPS.forEach(function (g, k) {
+      var y = 76 + k * 34, pct = A[k] > 0 ? Math.min(day[k] / A[k], 1.5) / 1.5 : 0;
+      x.fillStyle = colors[k]; x.fillRect(470, y, 40, 24); x.fillStyle = "#fff"; x.fillText(g.n, 476, y + 17);
+      x.fillStyle = "#eef2ec"; x.fillRect(516, y, 300, 24);
+      x.fillStyle = colors[k]; x.fillRect(516, y, 300 * pct, 24);
+      if (A[k] > 0) { x.fillStyle = "#1d3530"; x.fillRect(516 + 200, y - 3, 2, 30); }
+      x.fillStyle = "#1d3530"; x.fillText(fmt(day[k]) + "g", 824, y + 17);
+    });
+    x.fillStyle = "#44645a"; x.fillText(tset ? "足りない群は、夕食や間食で補おう。" : "Ⓐ（1日の目安）を記入すると、Ⓒと目安との比較が出ます。", 12, top + 10);
+    return cv.toDataURL("image/png");
+  }
+  var sendTimer = 0;
+  function sendOutputs() { // 入力が変わるたびに呼ぶ。1.5秒まとめて送る
+    if (!embed || viewOnly) return;
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(function () {
+      if (!info || !info.writable) return;
+      var o = info.outputs || {};
+      if (o.summary && o.summary.linked) embed.send("summary", clip(summaryText(), 2000));
+      if (o.target && o.target.linked) embed.send("target", targetText());
+      if (o.dinner && o.dinner.linked) embed.send("dinner", clip(dinnerText(), 2000));
+      if (o.chart && o.chart.linked) embed.send("chart", chartImage());
+      if (info.stateSupported) embed.saveState(JSON.stringify(S));
+    }, 1500);
+  }
+  function setViewOnly(on, name) {
+    viewOnly = on;
+    document.body.classList.toggle("view-only", on);
+    document.getElementById("panel").inert = on; // 見るだけ：入力できない
+    var tag = document.getElementById("viewTag");
+    if (on && !tag) { tag = el("div", { id: "viewTag" }); document.getElementById("stage").insertBefore(tag, document.getElementById("bar")); }
+    if (tag) { tag.textContent = on ? (name ? name + "さんの入力（見るだけ）" : "入力（見るだけ）") : ""; tag.style.display = on ? "" : "none"; }
+  }
+  if (embed) {
+    var plainSave = save;
+    save = function () { plainSave(); sendOutputs(); };
+    embed.declare({
+      app: { name: "1日の献立 食品群計算" },
+      outputs: [
+        { key: "summary", label: "まとめ（文章）", type: "text" },
+        { key: "target", label: "Ⓒ夕食の目標量", type: "text" },
+        { key: "dinner", label: "夕食の献立", type: "text" },
+        { key: "chart", label: "まとめの表とグラフ（画像）", type: "image" }
+      ],
+      wantsState: true
+    });
+    var restored = false;
+    embed.onReady(function (r) {
+      info = r;
+      setViewOnly(r.readonly === true, r.subject && r.subject.name);
+      if (!restored && r.stateSupported && typeof r.state === "string" && r.state) {
+        try { var s2 = sanitize(JSON.parse(r.state)); if (s2) { S = s2; restored = true; render(); } } catch (e) {}
+      }
+    });
+  }
+
+  fit();
+  render();
+})();
+</script>
+</body>
+</html>

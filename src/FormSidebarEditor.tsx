@@ -17,8 +17,19 @@ import {
   embedHostName,
   normalizeEmbedUrl,
   parseEmbedBinding,
+  type EmbedOutputDecl,
+  type EmbedOutputLink,
 } from "./embedBinding";
+import {
+  embedDeclNeedsSetup,
+  fieldForEmbedOutput,
+} from "./embedFieldCreate";
+import { embedTypeFitsField, embedTypeLabel } from "./embedProtocol";
 import { fileToEmbedPoster } from "./embedPoster";
+import {
+  captureEmbedScreenPoster,
+  screenCaptureSupported,
+} from "./embedScreenCapture";
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
@@ -878,6 +889,7 @@ export function EmbedSidebarEditor({
   const current = element.embed?.url ?? "";
   const [url, setUrl] = useState(current);
   const [posterBusy, setPosterBusy] = useState(false);
+  const [captureBusy, setCaptureBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const savedRef = useRef(current);
@@ -953,7 +965,7 @@ export function EmbedSidebarEditor({
           accept="image/*"
           aria-label="サムネイルにする画像"
           hidden
-          disabled={posterBusy}
+          disabled={posterBusy || captureBusy}
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
@@ -962,7 +974,7 @@ export function EmbedSidebarEditor({
             setError("");
             void fileToEmbedPoster(file)
               .then((poster) => {
-                onChange({ embed: { url: current, poster } });
+                onChange({ embed: { ...element.embed!, poster } });
                 setMessage("サムネイルを設定しました。");
               })
               .catch((e: Error) => setError(e.message))
@@ -970,13 +982,49 @@ export function EmbedSidebarEditor({
           }}
         />
       </label>
+      {screenCaptureSupported() && (
+        <>
+          <button
+            type="button"
+            className="button outline"
+            disabled={posterBusy || captureBusy}
+            onClick={() => {
+              const target = document.querySelector<HTMLElement>(
+                `[data-embed-element="${element.id}"]`,
+              );
+              if (!target) {
+                setError(
+                  "スライド上のアプリが見えていません。アプリのあるページを開いてください。",
+                );
+                return;
+              }
+              setCaptureBusy(true);
+              setError("");
+              setMessage("");
+              void captureEmbedScreenPoster(target)
+                .then((poster) => {
+                  onChange({ embed: { ...element.embed!, poster } });
+                  setMessage("サムネイルを設定しました。");
+                })
+                .catch((e: Error) => setError(e.message))
+                .finally(() => setCaptureBusy(false));
+            }}
+          >
+            {captureBusy ? "撮影しています…" : "現在の画面をサムネイルにする"}
+          </button>
+          <p className="embed-panel-note">
+            アプリを「操作する」状態にして見せたい画面を出してから押してください。画面の共有では「このタブ」を選びます。撮影の間だけ、選択の枠やボタンは隠れます。
+          </p>
+        </>
+      )}
       {element.embed?.poster ? (
         <button
           type="button"
           className="button outline"
           onClick={() => {
             savedRef.current = current;
-            onChange({ embed: { url: current } });
+            const { poster: _poster, ...rest } = element.embed!;
+            onChange({ embed: rest });
             setMessage("サムネイルを消しました。開いたときに撮影し直します。");
           }}
         >
@@ -990,6 +1038,231 @@ export function EmbedSidebarEditor({
       <p className="embed-panel-note">
         埋め込みを禁止しているサイトは表示されません。
       </p>
+      <EmbedOutputsEditor element={element} onChange={onChange} />
     </section>
+  );
+}
+
+/**
+ * 「回答欄への保存」：アプリが宣言した出力ごとに、その出力専用の回答欄を
+ * ワークシートへ新規に追加して結びつける。既存の欄から選ぶ方式は、設問の
+ * 回答と混ざって分かりにくいため採らない（ODN 指示 2026-12-04）。
+ * 追加しなければ何も保存しない。作った欄は通常の回答欄として扱われる。
+ */
+function EmbedOutputsEditor({
+  element,
+  onChange,
+}: {
+  element: Element;
+  onChange: (patch: Partial<Element>) => void;
+}) {
+  const worksheets = useWorksheets();
+  const embed = element.embed!;
+  const declared = embed.declared ?? [];
+  const links = embed.outputs ?? [];
+  const deckId = worksheets.deckId;
+  const [targetId, setTargetId] = useState("");
+  const [busyKey, setBusyKey] = useState("");
+  const [error, setError] = useState("");
+  const target =
+    worksheets.sheets.find((s) => s.id === targetId) ?? worksheets.sheets[0];
+  const keys = [
+    ...declared.map((d) => d.key),
+    ...links.map((l) => l.key).filter((k) => !declared.some((d) => d.key === k)),
+  ];
+  const unlinked = declared.filter(
+    (d) => !links.some((l) => l.key === d.key),
+  );
+  function applyLinks(next: EmbedOutputLink[]) {
+    const { outputs: _old, ...base } = embed;
+    onChange({ embed: next.length ? { ...base, outputs: next } : base });
+  }
+  function unlink(key: string) {
+    applyLinks(links.filter((l) => l.key !== key));
+  }
+  async function createField(
+    decl: EmbedOutputDecl,
+    base: EmbedOutputLink[],
+  ): Promise<EmbedOutputLink[]> {
+    if (!deckId || !target) return base;
+    const field = fieldForEmbedOutput(decl, target);
+    const data = await api<{ worksheets: WorksheetView[] }>(
+      `/api/decks/${deckId}/worksheets/${target.id}/field`,
+      { method: "POST", body: JSON.stringify({ field }) },
+    );
+    worksheets.update(data.worksheets);
+    return [
+      ...base.filter((l) => l.key !== decl.key),
+      { key: decl.key, deckId, worksheetId: target.id, fieldId: field.id },
+    ];
+  }
+  async function createAndLink(decls: EmbedOutputDecl[]) {
+    if (busyKey || !deckId || !target) return;
+    setBusyKey(decls.length === 1 ? decls[0].key : "all");
+    setError("");
+    try {
+      let next = links;
+      for (const decl of decls) next = await createField(decl, next);
+      applyLinks(next);
+    } catch (e) {
+      setError(
+        e instanceof Error && e.message
+          ? e.message
+          : "回答欄を追加できませんでした。通信状態を確認して、もう一度お試しください。",
+      );
+    } finally {
+      setBusyKey("");
+    }
+  }
+  return (
+    <div className="embed-outputs" aria-label="回答欄への保存">
+      <h4>回答欄への保存</h4>
+      {!keys.length ? (
+        <p className="embed-panel-note">
+          このアプリは回答欄への保存に対応していません。対応したアプリは、スライドで開くと出力（保存できる結果）を知らせてきて、ここで出力専用の回答欄を追加できるようになります。
+          <a href="/v1/embed-apps.md" target="_blank" rel="noreferrer">
+            対応アプリの作り方（作者向けの説明）
+          </a>
+        </p>
+      ) : !worksheets.enabled || !deckId ? (
+        <p className="embed-panel-note">
+          回答欄の追加は、クラウドに保存した作品で行えます。
+        </p>
+      ) : (
+        <>
+          <p className="embed-panel-note">
+            出力ごとに「回答欄を追加して結びつける」を押すと、その出力専用の回答欄がワークシートに新しく作られ、生徒がアプリを操作した結果が自動で保存されます。追加しなければ保存しません。先生の画面では保存されません。
+          </p>
+          {unlinked.length > 0 &&
+            (worksheets.sheets.length === 0 ? (
+              <p className="embed-panel-note">
+                ワークシートがまだありません。先にワークシートを作ると、ここから回答欄を追加できます。
+              </p>
+            ) : worksheets.sheets.length > 1 ? (
+              <label className="embed-output-row">
+                <span>追加先のワークシート</span>
+                <select
+                  aria-label="追加先のワークシート"
+                  value={target?.id ?? ""}
+                  onChange={(event) => setTargetId(event.target.value)}
+                >
+                  {worksheets.sheets.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p className="embed-panel-note">
+                追加先のワークシート：{worksheets.sheets[0].title}
+              </p>
+            ))}
+          {unlinked.length >= 2 && target && (
+            <button
+              type="button"
+              className="button outline"
+              disabled={!!busyKey}
+              onClick={() => void createAndLink(unlinked)}
+            >
+              {busyKey === "all"
+                ? "追加しています…"
+                : "未結びつけの出力をすべて追加"}
+            </button>
+          )}
+          {keys.map((key) => {
+            const decl = declared.find((d) => d.key === key);
+            const link = links.find((l) => l.key === key);
+            const sheet =
+              link && link.deckId === deckId
+                ? worksheets.sheets.find((s) => s.id === link.worksheetId)
+                : undefined;
+            const field = sheet?.fields.find((f) => f.id === link?.fieldId);
+            const missing =
+              !!link &&
+              (!decl || !field || !embedTypeFitsField(decl.type, field));
+            const title = decl
+              ? `${decl.label}（${embedTypeLabel(decl.type)}）`
+              : key;
+            return (
+              <div key={key} className="embed-output-row">
+                <span>{title}</span>
+                {link && !missing ? (
+                  <>
+                    <span className="embed-output-linked">
+                      保存先：{sheet?.title}／{field?.label}
+                    </span>
+                    <button
+                      type="button"
+                      className="button outline"
+                      onClick={() => unlink(key)}
+                    >
+                      結びつけを外す
+                    </button>
+                  </>
+                ) : link ? (
+                  <>
+                    <span className="embed-output-missing" role="alert">
+                      回答欄が見つかりません。保存されません。
+                    </span>
+                    <button
+                      type="button"
+                      className="button outline"
+                      onClick={() => unlink(key)}
+                    >
+                      結びつけを外す
+                    </button>
+                  </>
+                ) : decl ? (
+                  <>
+                    <button
+                      type="button"
+                      className="button outline"
+                      disabled={!!busyKey || !target}
+                      onClick={() => void createAndLink([decl])}
+                    >
+                      {busyKey === decl.key
+                        ? "追加しています…"
+                        : "回答欄を追加して結びつける"}
+                    </button>
+                    {embedDeclNeedsSetup(decl) && (
+                      <span className="embed-panel-note">
+                        選択肢や項目は仮のものが入ります。アプリが送る内容に合わせて、ワークシートで編集してください。
+                      </span>
+                    )}
+                  </>
+                ) : null}
+              </div>
+            );
+          })}
+          {links.length > 0 && (
+            <p className="embed-panel-note">
+              結びつけを外しても、作った回答欄はワークシートに残ります（削除はワークシートの編集から行えます）。
+            </p>
+          )}
+          {error && (
+            <p className="embed-output-missing" role="alert">
+              {error}
+            </p>
+          )}
+        </>
+      )}
+      <label className="embed-keep-state">
+        <input
+          type="checkbox"
+          checked={embed.keepState === true}
+          onChange={(event) => {
+            const { keepState: _old, ...base } = embed;
+            onChange({
+              embed: event.target.checked ? { ...base, keepState: true } : base,
+            });
+          }}
+        />
+        途中状態を保存する
+      </label>
+      <p className="embed-panel-note">
+        オンにすると、対応したアプリの入力の途中を生徒ごとに保存し、ページを移って戻っても続きから使えます。保存した途中状態は、授業コンソールの「学びの記録」で生徒ごとに見るだけで開けます。生徒の画面には「このアプリの入力は保存され、先生も見ることができます」と表示されます。
+      </p>
+    </div>
   );
 }

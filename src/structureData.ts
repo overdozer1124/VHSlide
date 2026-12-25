@@ -19,7 +19,17 @@ export function anchorPoint(target: Element, side: AnchorSide) {
     y = side === "top" ? 0 : side === "bottom" ? 1 : 0.5;
   if (target.flipX) x = 1 - x;
   if (target.flipY) y = 1 - y;
-  for (let i = 0; i < (target.rotation ?? 0) / 90; i++) [x, y] = [1 - y, x];
+  // Rotate the anchor around the centre by the element's actual angle
+  // (the visual transform flips first, then rotates clockwise).
+  const rad = (((target.rotation ?? 0) % 360) * Math.PI) / 180;
+  if (rad) {
+    const cx = x - 0.5,
+      cy = y - 0.5,
+      cos = Math.cos(rad),
+      sin = Math.sin(rad);
+    x = cx * cos - cy * sin + 0.5;
+    y = cx * sin + cy * cos + 0.5;
+  }
   return { x: target.x + x * target.w, y: target.y + y * target.h };
 }
 export function endpoint(e: Element, which: "start" | "end") {
@@ -159,11 +169,18 @@ export function removeObjects(all: Element[], ids: string[]) {
     );
 }
 /** Clone an object set as a graph: references outside the copied set are detached. */
+/**
+ * Copies of elements with fresh ids. Embedded apps lose their answer
+ * links (embed.outputs) in a copy, so two apps never write into the
+ * same answer field; their declared outputs stay. Imports of another
+ * work's JSON keep them (keepEmbedLinks), to be re-pointed by adoption.
+ */
 export function copyElements(
   all: Element[],
   ids: string[],
   id: () => string,
   slides = new Map<string, string>(),
+  keepEmbedLinks = false,
 ) {
   const chosen = new Set(ids),
     source = resolveConnections(all).filter((e) => chosen.has(e.id)),
@@ -193,10 +210,15 @@ export function copyElements(
         ...structuredClone(e.chart),
         series: e.chart.series.map((p) => ({ ...p, id: id() })),
       };
+    if (next.embed?.outputs && !keepEmbedLinks) delete next.embed.outputs;
     return next;
   });
 }
-export function copyPages(source: Slide[], id: () => string) {
+export function copyPages(
+  source: Slide[],
+  id: () => string,
+  keepEmbedLinks = false,
+) {
   const slides = new Map(source.map((s) => [s.id, id()]));
   return source.map((s) => ({
     ...structuredClone(s),
@@ -206,6 +228,7 @@ export function copyPages(source: Slide[], id: () => string) {
       s.elements.map((e) => e.id),
       id,
       slides,
+      keepEmbedLinks,
     ),
   }));
 }

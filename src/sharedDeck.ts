@@ -4,6 +4,7 @@ import { parseRichText, richPlain, textDelta } from "./richText.ts";
 import { CELL_STYLE_KEYS } from "./tableData.ts";
 import type { TableData } from "./tableData.ts";
 import * as Y from "yjs";
+import { parseDisplayMode } from "./displayMode.ts";
 import type { Deck, Element, Slide, Sheet } from "./model.ts";
 
 export const LOCAL_CHANGE = "vhslide-local";
@@ -48,6 +49,17 @@ export function applyDeckChange(doc: Y.Doc, before: Deck, after: Deck) {
       const settings = doc.getMap("settings");
       if (after.restrictGuests === undefined) settings.delete("restrictGuests");
       else settings.set("restrictGuests", after.restrictGuests);
+    }
+    if (before.displayMode !== after.displayMode) {
+      const settings = doc.getMap("settings");
+      if (after.displayMode === undefined) settings.delete("displayMode");
+      else settings.set("displayMode", after.displayMode);
+    }
+    if (before.teacherFollowsEasy !== after.teacherFollowsEasy) {
+      const settings = doc.getMap("settings");
+      if (after.teacherFollowsEasy === undefined)
+        settings.delete("teacherFollowsEasy");
+      else settings.set("teacherFollowsEasy", after.teacherFollowsEasy);
     }
     if (before.guestPageCreation !== after.guestPageCreation) {
       const settings = doc.getMap("settings");
@@ -139,6 +151,14 @@ export function applyDeckChange(doc: Y.Doc, before: Deck, after: Deck) {
       }
       if (!old || old.background !== slide.background)
         target.set("background", slide.background);
+      if (
+        JSON.stringify(old?.backgroundImage ?? null) !==
+        JSON.stringify(slide.backgroundImage ?? null)
+      ) {
+        if (slide.backgroundImage === undefined)
+          target.delete("backgroundImage");
+        else target.set("backgroundImage", { ...slide.backgroundImage });
+      }
       const elements = fields(target.get("elements"));
       for (const previous of old?.elements ?? [])
         if (!slide.elements.some((e) => e.id === previous.id))
@@ -442,6 +462,7 @@ export function readSharedDeck(doc: Y.Doc): Deck {
         ? { speakerNotes: (s.get("speakerNotes") as Y.Text).toString() }
         : {}),
       background: s.get("background") as string,
+      ...readBackgroundImage(s.get("backgroundImage")),
       elements,
     });
   }
@@ -481,6 +502,20 @@ export function readSharedDeck(doc: Y.Doc): Deck {
             .get("restrictGuests") as boolean,
         }
       : {}),
+    ...(parseDisplayMode(doc.getMap("settings").get("displayMode"))
+      ? {
+          displayMode: parseDisplayMode(
+            doc.getMap("settings").get("displayMode"),
+          ),
+        }
+      : {}),
+    ...(doc.getMap("settings").has("teacherFollowsEasy")
+      ? {
+          teacherFollowsEasy: !!doc
+            .getMap("settings")
+            .get("teacherFollowsEasy"),
+        }
+      : {}),
     ...(doc.getMap("settings").has("guestPageCreation")
       ? {
           guestPageCreation: doc
@@ -516,3 +551,18 @@ export function toBase64(bytes: Uint8Array): string {
 }
 export const fromBase64 = (value: string): Uint8Array =>
   Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+/** A background image as stored in the shared map (a plain object).
+ * Only the known fields are carried over; parseDeck does the checks. */
+function readBackgroundImage(raw: unknown): { backgroundImage?: Slide["backgroundImage"] } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const b = raw as Record<string, unknown>;
+  if (typeof b.src !== "string") return {};
+  return {
+    backgroundImage: {
+      src: b.src,
+      layout: b.layout as NonNullable<Slide["backgroundImage"]>["layout"],
+      opacity: b.opacity as number,
+      ...(b.tileSize === undefined ? {} : { tileSize: b.tileSize as number }),
+    },
+  };
+}

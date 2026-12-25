@@ -1,5 +1,9 @@
+import {
+  mergedFieldMap,
+  type WorksheetMergeInfo,
+} from "./worksheetMerge";
 import { useActivityPanel } from "./ActivitiesPanel";
-import { ConsoleGuide } from "./ConsoleGuide";
+import { useStudentText } from "./StudentTextContext";
 import { ActivityStatusChip } from "./ActivityStatusChip";
 import { useEffect, useRef, useState } from "react";
 import { useWorksheets } from "./WorksheetContext";
@@ -24,21 +28,27 @@ import {
   sectionWorksheet,
   worksheetScoreFieldsForLayout,
 } from "./worksheetSections";
-import { parseWorksheet, TEXT_PLACEHOLDER_DEFAULT } from "./worksheets";
+import {
+  parseWorksheet,
+  TEXT_PLACEHOLDER_DEFAULT,
+  WORKSHEET_FIELD_MAX,
+} from "./worksheets";
 import type { FormDraft } from "./formEditing";
 export function WorksheetPanel({
   host,
   onEmbed,
   onFormSaved,
-  onOpenConsole,
+  onWorksheetMerged,
 }: {
   host: boolean;
   onEmbed: (sheet: WorksheetView) => void;
   onFormSaved: (draft: FormDraft) => boolean;
-  onOpenConsole?: () => void;
+  /** 統合元を指していたスライド上の結びつけを、統合先へ付け替える。 */
+  onWorksheetMerged?: (info: WorksheetMergeInfo) => void;
 }) {
   const ctx = useWorksheets();
   const activity = useActivityPanel();
+  const t = useStudentText();
   const open = activity.open && activity.active === "worksheet";
   const visible = usePageVisible();
   const connectionError = ctx.error;
@@ -174,7 +184,12 @@ export function WorksheetPanel({
     set: (v: string[]) => void,
     key: string,
   ) => set(list.includes(key) ? list.filter((x) => x !== key) : [...list, key]);
-  async function command(path: string, value?: unknown, method = "POST") {
+  async function command(
+    path: string,
+    value?: unknown,
+    method = "POST",
+  ): Promise<{ worksheets: WorksheetView[] } | undefined> {
+    let result: { worksheets: WorksheetView[] } | undefined;
     if (busy || !ctx.enabled) return;
     setBusy(true);
     setError("");
@@ -228,6 +243,7 @@ export function WorksheetPanel({
         setSelectedId(data.worksheets[0]?.id ?? "");
       }
       if (method === "DELETE") setSelectedId("");
+      result = data;
       setMessage(
         path === ""
           ? "下書きを作成しました。クラウドに保存しました。「受付を開始」で公開できます。"
@@ -245,6 +261,7 @@ export function WorksheetPanel({
     } finally {
       if (alive.current) setBusy(false);
     }
+    return result;
   }
   function editField(id: string, patch: Partial<WorksheetField>) {
     setDefinition((d) => ({
@@ -340,16 +357,11 @@ export function WorksheetPanel({
           )}
         </div>
       )}
-      {host && <ConsoleGuide onOpenConsole={onOpenConsole} />}
       {!ctx.enabled ? (
-        <p>
-          クラウドの共有作品で利用できます。作品を共有して開くと、ホストがワークシートを作成し、参加者が自分のアカウントで入力できます。
-        </p>
+        <p>{t("ws.needWork")}</p>
       ) : (
         <>
-          <p>
-            ホストは名前・メールアドレスと最新の保存内容を確認できます。ホストが共有した回答・氏名は他の参加者にも表示されます。メールアドレスは共有されません。
-          </p>
+          <p>{t("ws.privacyNote")}</p>
           <div className="survey-layout">
             <aside>
               {host && (
@@ -389,7 +401,7 @@ export function WorksheetPanel({
                   <ActivityStatusChip status={s.status} student={!host} />
                 </button>
               ))}
-              {!ctx.sheets.length && <p>まだワークシートがありません。</p>}
+              {!ctx.sheets.length && <p>{t("ws.none")}</p>}
             </aside>
             <main ref={content}>
               {host && layoutEditing ? (
@@ -552,7 +564,7 @@ export function WorksheetPanel({
                   <p>
                     {editing
                       ? "既存の回答を引き継ぎながら、項目の並べ替え・編集・追加ができます。"
-                      : "入力欄は1〜40項目、ワークシートは1作品30件までです。"}
+                      : `入力欄は1〜${WORKSHEET_FIELD_MAX}項目、ワークシートは1作品30件までです。`}
                   </p>
                   {definition.sections?.map((section, sectionIndex) => (
                     <section
@@ -1187,7 +1199,9 @@ export function WorksheetPanel({
                           type="button"
                           aria-label={`セクション${sectionIndex + 1}に入力欄を追加`}
                           className="button outline worksheet-add-field"
-                          disabled={definition.fields.length >= 40}
+                          disabled={
+                            definition.fields.length >= WORKSHEET_FIELD_MAX
+                          }
                           onClick={() =>
                             setDefinition((d) => {
                               const fields = [...d.fields];
@@ -1642,8 +1656,26 @@ export function WorksheetPanel({
                                   (s) => s.id === mergeSourceId,
                                 );
                                 if (source) {
+                                  const target = selected;
+                                  const deckId = ctx.deckId;
                                   void command(`/${selected.id}/merge`, {
                                     sourceId: source.id,
+                                  }).then((data) => {
+                                    const after = data?.worksheets.find(
+                                      (s) => s.id === target.id,
+                                    );
+                                    if (!after || !deckId) return;
+                                    onWorksheetMerged?.({
+                                      deckId,
+                                      sourceId: source.id,
+                                      targetId: target.id,
+                                      fieldMap: mergedFieldMap(
+                                        target,
+                                        source,
+                                        after,
+                                      ),
+                                      fields: after.fields,
+                                    });
                                   });
                                   setMergeSourceId("");
                                 }
@@ -1663,7 +1695,7 @@ export function WorksheetPanel({
                   </div>
                 </>
               ) : (
-                <p>ワークシートを選択してください。</p>
+                <p>{t("ws.pick")}</p>
               )}
             </main>
           </div>

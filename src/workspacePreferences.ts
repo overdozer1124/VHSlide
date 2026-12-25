@@ -5,12 +5,32 @@ export const MIN_RAIL_SCALE = 80;
 export const MAX_RAIL_SCALE = 150;
 export const clampRailScale = (value: number) =>
   Math.max(MIN_RAIL_SCALE, Math.min(MAX_RAIL_SCALE, Math.round(value)));
+export const MIN_INSPECTOR_SCALE = 80;
+export const MAX_INSPECTOR_SCALE = 200;
+export const DEFAULT_INSPECTOR_SCALE = 130;
+/** The default before 0.205.0; a stored value equal to it means the user
+ *  never chose a width, so it follows the new default instead. */
+export const PREVIOUS_DEFAULT_INSPECTOR_SCALE = 115;
+export const normalizeInspectorScale = (value: unknown): number =>
+  typeof value === "number" && Number.isFinite(value)
+    ? clampInspectorScale(
+        value === PREVIOUS_DEFAULT_INSPECTOR_SCALE
+          ? DEFAULT_INSPECTOR_SCALE
+          : value,
+      )
+    : DEFAULT_INSPECTOR_SCALE;
+export const clampInspectorScale = (value: number) =>
+  Math.max(
+    MIN_INSPECTOR_SCALE,
+    Math.min(MAX_INSPECTOR_SCALE, Math.round(value)),
+  );
 const KEY = "vhslide-workspace-preferences-v1";
 type Preferences = {
   zoomSteps: number[];
   railCollapsed: boolean;
   inspectorCollapsed: boolean;
   railScale: number;
+  inspectorScale: number;
   railNumbers: boolean;
 };
 export function parseZoomSteps(text: string): number[] {
@@ -41,6 +61,7 @@ function initial(): Preferences {
     railCollapsed: false,
     inspectorCollapsed: false,
     railScale: 100,
+    inspectorScale: DEFAULT_INSPECTOR_SCALE,
     railNumbers: false,
   };
   try {
@@ -61,6 +82,7 @@ function initial(): Preferences {
         Number.isFinite(stored.railScale)
           ? clampRailScale(stored.railScale)
           : 100,
+      inspectorScale: normalizeInspectorScale(stored.inspectorScale),
     };
   } catch {
     return fallback;

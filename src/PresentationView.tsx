@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Keyboard,
   Maximize,
   NotebookPen,
   X,
@@ -58,6 +59,50 @@ export function PresentationView({
     touch = useRef<{ x: number; y: number } | null>(null);
   const zoom = useFitCanvas(presentRef, 0, 0);
   const [controlsVisible, setControlsVisible] = useState(true);
+  // 埋め込みのあるスライドでのキー操作の届け先。true=アプリ（開いた
+  // 直後の状態で、そのまま操作できる）、false=スライド（アプリに覆い
+  // をかけ、矢印キー・Escを発表側に戻す）。発表の間は維持される。
+  const [keyToApp, setKeyToApp] = useState(true);
+  const hasEmbed = slide.elements.some((e) => !!e.embed);
+  // 開いたスライドは裏で生かし続け、戻ったときにアプリの入力や作業の
+  // 続きがそのまま残るようにする（最近開いた8枚まで。古いものから
+  // 破棄する）。裏のスライドの動画は SlideEmbed 側で一時停止する。
+  const [visitedIds, setVisitedIds] = useState<string[]>(() => [slide.id]);
+  const lastVisitRef = useRef<Map<string, number>>(
+    new Map([[slide.id, Date.now()]]),
+  );
+  useEffect(() => {
+    lastVisitRef.current.set(slide.id, Date.now());
+    setVisitedIds((prev) => {
+      // 並び順は変えない。重ねた要素の DOM を動かすと、中のアプリが
+      // 読み込み直されて状態が消えてしまうため。
+      if (prev.includes(slide.id)) return prev;
+      const next = [...prev, slide.id];
+      if (next.length <= 8) return next;
+      const evict = next
+        .filter((id) => id !== slide.id)
+        .sort(
+          (a, b) =>
+            (lastVisitRef.current.get(a) ?? 0) -
+            (lastVisitRef.current.get(b) ?? 0),
+        )[0];
+      return next.filter((id) => id !== evict);
+    });
+  }, [slide.id]);
+  const visitedSlides = visitedIds
+    .map((id) =>
+      id === slide.id ? slide : deck.slides.find((s) => s.id === id),
+    )
+    .filter((s): s is Slide => !!s);
+  const toggleKeyTarget = () => {
+    if (keyToApp) {
+      // スライド操作へ戻すときは、アプリが持っているキーボードの
+      // 受け手を明示的に外す（覆いだけでは受け手は戻らない）。
+      const active = document.activeElement as HTMLElement | null;
+      if (active?.tagName === "IFRAME") active.blur();
+    }
+    setKeyToApp(!keyToApp);
+  };
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const nearEdge = useRef(false);
   const currentCell = useRef<HTMLSpanElement>(null);
@@ -227,14 +272,29 @@ export function PresentationView({
           </button>
         </div>
       </div>
-      <div className={`present-slide enter-${direction}`} key={slide.id}>
-        <Canvas
-          surveyInteractive
-          slide={slide}
-          zoom={zoom}
-          onOpenLink={onOpenLink}
-        />
-      </div>
+      {visitedSlides.map((s) => {
+        const isCurrent = s.id === slide.id;
+        return (
+          <div
+            key={s.id}
+            className={
+              isCurrent
+                ? `present-slide present-slide-layer enter-${direction}`
+                : "present-slide present-slide-layer present-slide-kept"
+            }
+            aria-hidden={!isCurrent || undefined}
+          >
+            <Canvas
+              surveyInteractive
+              embedShielded={isCurrent && hasEmbed && !keyToApp}
+              embedsActive={isCurrent}
+              slide={s}
+              zoom={zoom}
+              onOpenLink={onOpenLink}
+            />
+          </div>
+        );
+      })}
       <div className="present-bottom">
         {external ? (
           <span>発表対象外 · {pageOrigin(deck, slide)}</span>
@@ -308,6 +368,22 @@ export function PresentationView({
           </div>
         </div>
       </div>
+      {hasEmbed && (
+        <button
+          type="button"
+          className="present-key-toggle"
+          aria-pressed={!keyToApp}
+          onClick={toggleKeyTarget}
+          title={
+            keyToApp
+              ? "キー操作はアプリに届いています。押すとスライド操作に戻ります"
+              : "キー操作はスライドに届いています。押すとアプリを操作できます"
+          }
+        >
+          <Keyboard size={16} aria-hidden="true" />
+          キー：{keyToApp ? "アプリ" : "スライド"}
+        </button>
+      )}
       {pendingLink && (
         <div
           className="present-link-prompt"

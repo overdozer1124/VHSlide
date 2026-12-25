@@ -151,8 +151,10 @@ test("sidebar retains the chosen section across selection; keyboard tabs and ins
     .locator(".editor-toolbar")
     .getByRole("button", { name: "文字", exact: true })
     .click();
+  // K6 (trial #6): inserting an element keeps the previously chosen tab
+  // instead of snapping back to 見た目.
   await expect(
-    tabs.getByRole("tab", { name: "見た目", exact: true }),
+    tabs.getByRole("tab", { name: "配置", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await page.screenshot({ path: info.outputPath("contextual-inspector.png") });
 });

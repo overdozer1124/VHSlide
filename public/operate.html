@@ -110,6 +110,7 @@
       .card-head { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
       .card-head .grow { flex: 1 1 auto; }
       .lead { color: var(--muted); margin: 0.4rem 0 0.2rem; }
+      .school-usage { color: var(--muted); margin: 0.4rem 0 0.2rem; font-size: 0.92rem; }
       .section-label {
         font-size: 0.8rem; font-weight: bold; letter-spacing: 0.06em;
         color: var(--muted); margin: 1.8rem 0 -0.3rem 0.2rem;
@@ -658,6 +659,13 @@ function applyCard(view) {
 const ROLE_LABEL = { teacher: "教師", student: "生徒" };
 const roleLabel = (r) => ROLE_LABEL[r] || r || "";
 
+function fmtBytes(bytes) {
+  if (bytes >= 1_000_000_000) { const gb = bytes / 1_000_000_000; return `${Number.isInteger(gb) ? gb : gb.toFixed(1)}GB`; }
+  if (bytes >= 1_000_000) { const mb = bytes / 1_000_000; return `${Number.isInteger(mb) ? mb : mb.toFixed(1)}MB`; }
+  if (bytes <= 0) return "0KB";
+  return `${Math.max(1, Math.round(bytes / 1_000))}KB`;
+}
+
 function schoolsCard(view) {
   const panel = h("div", null);
   const state = { schoolId: view.schools[0].id, tab: null, data: null };
@@ -684,9 +692,18 @@ function schoolsCard(view) {
   } else {
     card.append(h("h3", null, view.schools[0].name));
   }
-  card.append(panel, result.el);
+  const usageEl = h("p", { class: "school-usage" }, "");
+  const showUsage = () => {
+    const s = view.schools.find((x) => x.id === state.schoolId);
+    usageEl.textContent = s
+      ? `写真の保存容量（この学校の所属者の合計）：${fmtBytes(s.usageBytes)} ・ 所属 ${s.memberCount}人`
+      : "";
+  };
+  showUsage();
+  card.append(usageEl, panel, result.el);
 
   async function load() {
+    showUsage();
     panel.replaceChildren(h("p", { class: "loading" }, "読み込んでいます…"));
     const id = state.schoolId;
     try {

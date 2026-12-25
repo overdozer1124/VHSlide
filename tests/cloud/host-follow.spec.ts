@@ -84,7 +84,7 @@ test("step 2 receives page and map targets without replacing the guest editor", 
     await guest.locator(".thumbnail").first().click();
     await expect(guest.locator(".workspace-flight")).toHaveCount(0);
     const before = await guest
-      .locator(".editor-workspace .slide-canvas")
+      .locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")
       .elementHandle();
     const running = await host.send("start", {
       mode: "page",
@@ -211,7 +211,7 @@ test("guests stay on the followed page when follow ends", async ({
       "2.2",
     );
     await expect(
-      guest.locator(".editor-workspace .slide-canvas"),
+      guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas"),
     ).toContainText("S2.2");
     // A follow onto another sheet also lands the guest on that sheet's page.
     const second = await host.send("start", {
@@ -226,7 +226,7 @@ test("guests stay on the followed page when follow ends", async ({
     await host.send("stop", undefined, second.sessionId);
     await expect(guest.locator(".host-follow-overlay")).toHaveCount(0);
     await expect(
-      guest.locator(".editor-workspace .slide-canvas"),
+      guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas"),
     ).toContainText("OTHER");
   } finally {
     host.close();
@@ -272,7 +272,7 @@ test("step 3 host toggles once and guests cannot navigate, edit or leave followi
     await guest.locator(".thumbnail").first().click();
     await expect(guest.locator(".workspace-flight")).toHaveCount(0);
     const original = await guest
-      .locator(".editor-workspace .slide-canvas")
+      .locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")
       .elementHandle();
     const toggle = page.getByRole("button", {
       name: "全員の画面を同期",
@@ -328,7 +328,7 @@ test("step 3 host toggles once and guests cannot navigate, edit or leave followi
   }
 });
 
-test("step 4 preserves the live text editor, selected text and caret across interruption", async ({
+test("step 4 saves in-progress text in the background when follow starts, and the guest stays on the followed page when it ends", async ({
   page,
   browser,
 }, info) => {
@@ -368,23 +368,6 @@ test("step 4 preserves the live text editor, selected text and caret across inte
     await guest.locator(".editor-workspace .element").first().click();
     const input = guest.locator(".editor-workspace .ql-editor");
     await input.fill("編集中の内容を保持します");
-    await input.evaluate((n) => {
-      (n as HTMLElement).focus();
-      const t = n.querySelector("p")!.firstChild!,
-        r = document.createRange();
-      r.setStart(t, 2);
-      r.setEnd(t, 5);
-      const s = window.getSelection()!;
-      s.removeAllRanges();
-      s.addRange(r);
-    });
-    await expect
-      .poll(() => input.evaluate(() => window.getSelection()?.toString()))
-      .not.toBe("");
-    const before = await input.evaluate(() =>
-        window.getSelection()!.toString(),
-      ),
-      editor = await input.elementHandle();
     await guest.evaluate(() => {
       const v = { notice: 0, page: 0 };
       (window as any).__followTiming = v;
@@ -407,25 +390,39 @@ test("step 4 preserves the live text editor, selected text and caret across inte
     );
     await expect(
       guest.getByText(
-        "ホストが集合をかけました。編集中の内容はそのまま保持されています。",
+        "ホストが集合をかけました。入力中だった内容は保存されています。",
         { exact: true },
       ),
     ).toBeVisible();
-    expect(await editor!.evaluate((n) => n.isConnected)).toBe(true);
-    await expect(input).toHaveText("編集中の内容を保持します");
+    // The in-progress edit was committed and closed in the background:
+    // the guest's own page underneath now shows the saved text as a
+    // finished element, and no live editor remains.
+    await expect(guest.locator(".editor-workspace .editing-element")).toHaveCount(0);
+    await expect(guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")).toContainText(
+      "編集中の内容を保持します",
+    );
     await guest.keyboard.type("変更されない");
-    await expect(input).toHaveText("編集中の内容を保持します");
+    await expect(guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")).toContainText(
+      "編集中の内容を保持します",
+    );
+    await expect(guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")).not.toContainText(
+      "変更されない",
+    );
     await toggle.click();
     await expect(guest.locator(".host-follow-overlay")).toHaveCount(0);
-    await expect(input).toBeFocused();
-    expect(await editor!.evaluate((n) => n.isConnected)).toBe(true);
-    await expect
-      .poll(() => input.evaluate(() => window.getSelection()?.toString()))
-      .toBe(before);
+    // The guest stays on the followed page; they are not returned to
+    // the page they were editing, and no editor reopens.
+    await expect(guest.locator(".canvas-page-position")).toContainText("2.2");
+    await expect(guest.locator(".editor-workspace .editing-element")).toHaveCount(0);
     const timing = await guest.evaluate(() => (window as any).__followTiming);
     expect(timing.notice).toBeGreaterThan(0);
     expect(timing.page).toBeGreaterThan(timing.notice);
-    await expect(guest.locator(".canvas-page-position")).toContainText("1.1");
+    // The saved text is still there when the guest goes back to the page.
+    await guest.getByRole("button", { name: "全体マップへ", exact: true }).click();
+    await guest.locator(".slide-card").first().click();
+    await expect(guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")).toContainText(
+      "編集中の内容を保持します",
+    );
   } finally {
     await context.close();
   }
@@ -490,11 +487,21 @@ test("step 4 Chromium IME composition begun before following can commit without 
       "p11",
     );
     await cdp.send("Input.insertText", { text: "日本" });
-    await expect(input).toHaveText("最初の文日本");
+    // The composition commits and the text is saved in the background;
+    // the guest's own page underneath shows the finished text.
+    await expect(guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")).toContainText(
+      "最初の文日本",
+    );
     await toggle.click();
     await expect(guest.locator(".host-follow-overlay")).toHaveCount(0);
-    await expect(input).toBeFocused();
-    await expect(input).toHaveText("最初の文日本");
+    // The guest stays on the followed page instead of returning to the
+    // editor, and the committed text survives on their own page.
+    await expect(guest.locator(".canvas-page-position")).toContainText("2.2");
+    await guest.getByRole("button", { name: "全体マップへ", exact: true }).click();
+    await guest.locator(".slide-card").first().click();
+    await expect(guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")).toContainText(
+      "最初の文日本",
+    );
     await cdp.detach();
   } finally {
     await context.close();
@@ -550,7 +557,7 @@ test("step 5 temporarily shows unassigned pages and maps without changing saved 
     await guest.locator(".thumbnail").first().click();
     await expect(guest.locator(".workspace-flight")).toHaveCount(0);
     const before = await guest
-      .locator(".editor-workspace .slide-canvas")
+      .locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas")
       .elementHandle();
     const cache = () =>
       guest.evaluate(
@@ -837,5 +844,610 @@ test("step 7 presenting strips the guest follow view down to the slide", async (
     await expect(guest.locator(".host-follow-overlay")).toHaveCount(0);
   } finally {
     await context.close();
+  }
+});
+
+test("presenter delegation: a guest presents pages to the class, the host takes back by moving", async ({
+  page,
+  browser,
+}, info) => {
+  const id = await scopeFixture(page, `${info.project.name}-presenter`),
+    presenterName = `${info.project.name}-presenter-guest`,
+    watcherName = `${info.project.name}-watcher-guest`;
+  for (const name of [presenterName, watcherName]) {
+    expect(
+      (
+        await page.request.post(`/api/decks/${id}/recipients`, {
+          headers: { Origin: scopeOrigin },
+          data: {
+            recipients: [
+              {
+                email: `${name}@example.test`,
+                access: {
+                  mode: "all",
+                  comment: true,
+                  rows: [],
+                  columns: [],
+                  slides: [],
+                },
+              },
+            ],
+          },
+        })
+      ).status(),
+    ).toBe(200);
+  }
+  const presenterContext = await browser.newContext({ baseURL: scopeOrigin }),
+    watcherContext = await browser.newContext({ baseURL: scopeOrigin }),
+    presenter = await presenterContext.newPage(),
+    watcher = await watcherContext.newPage();
+  try {
+    await scopeLogin(presenter, presenterName);
+    await scopeLogin(watcher, watcherName);
+    await presenter.goto(`/?room=${id}`);
+    await watcher.goto(`/?room=${id}`);
+    // The host opens a page and starts following in page mode.
+    await page.locator(".thumbnail").nth(4).click();
+    // The host writes speaker notes on this page; the presenter
+    // reads them on their own device while presenting.
+    await page
+      .getByRole("button", { name: "スピーカーノート", exact: true })
+      .click();
+    await page
+      .getByLabel("このスライドのスピーカーノート", { exact: true })
+      .fill("発表のメモ：要点を話す");
+    const toggle = page.getByRole("button", {
+      name: "全員の画面を同期",
+      exact: true,
+    });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(presenter.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p11",
+      { timeout: 20_000 },
+    );
+    await expect(watcher.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p11",
+      { timeout: 20_000 },
+    );
+    // The guest asks to present; the host approves on their screen.
+    await presenter
+      .getByRole("button", { name: "発表する（先生に許可をもらう）", exact: true })
+      .click();
+    await expect(page.locator(".host-follow-request")).toContainText(
+      "発表を希望しています",
+      { timeout: 20_000 },
+    );
+    await page
+      .getByRole("button", { name: "承認して発表してもらう", exact: true })
+      .click();
+    await expect(presenter.locator(".host-follow-overlay")).toContainText(
+      "あなたが発表中です",
+      { timeout: 20_000 },
+    );
+    await expect(watcher.locator(".host-follow-overlay")).toContainText(
+      "さんが発表中",
+      { timeout: 20_000 },
+    );
+    await expect(page.locator(".host-follow-presenter-controls")).toContainText(
+      "さんが発表中",
+    );
+    // The host machine enters the full-screen presentation on its
+    // own when a student starts presenting.
+    await expect(page.locator(".present-mode")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
+      "S2.2",
+    );
+    // The presenter can read this page's speaker notes on their
+    // own device.
+    await presenter
+      .getByRole("button", { name: "ノートを見る", exact: true })
+      .click();
+    await expect(
+      presenter.locator(".host-follow-presenter-notes"),
+    ).toContainText("発表のメモ：要点を話す");
+    // The presenter moves the class to the next page.
+    await presenter
+      .getByRole("button", { name: "次のページ", exact: true })
+      .click();
+    const moved = await presenter
+      .locator(".host-follow-page")
+      .getAttribute("data-follow-page");
+    expect(moved).not.toBe("p11");
+    await expect(watcher.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      moved!,
+      { timeout: 20_000 },
+    );
+    // The notes panel follows the page: the next page has no notes.
+    await expect(
+      presenter.locator(".host-follow-presenter-notes"),
+    ).toContainText("このページにノートはありません");
+    await presenter
+      .getByRole("button", { name: "ノートを閉じる", exact: true })
+      .click();
+    // The host's own screen tracks the presenter's page too: the host
+    // machine feeds the room monitor, so it must show S2.3 (p21) now.
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText("S2.3", {
+      timeout: 20_000,
+    });
+    // The presenter can also move with the arrow keys.
+    await presenter.keyboard.press("ArrowRight");
+    await expect(presenter.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p02",
+      { timeout: 20_000 },
+    );
+    await expect(watcher.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p02",
+      { timeout: 20_000 },
+    );
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText("S3.1", {
+      timeout: 20_000,
+    });
+    // The host leaves the presentation, then takes control back
+    // simply by moving themselves. The presentation controls
+    // auto-hide while the pointer rests mid-screen, so reveal
+    // them first (a slow run can otherwise race the hide timer).
+    await page.mouse.move(640, 10);
+    await expect(page.locator(".present-mode")).toHaveAttribute(
+      "data-controls-visible",
+      "true",
+      { timeout: 20_000 },
+    );
+    await page
+      .getByRole("button", { name: "発表をおわる", exact: true })
+      .click();
+    await expect(page.locator(".present-mode")).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "全体マップへ", exact: true })
+      .click();
+    await page.locator(".thumbnail").nth(0).click();
+    await expect(presenter.locator(".host-follow-overlay")).toContainText(
+      "さんの画面を表示中",
+      { timeout: 20_000 },
+    );
+    await expect(
+      presenter.getByRole("button", {
+        name: "発表する（先生に許可をもらう）",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.locator(".host-follow-presenter-controls"),
+    ).not.toContainText("さんが発表中");
+    await toggle.click();
+    await expect(presenter.locator(".host-follow-overlay")).toHaveCount(0);
+  } finally {
+    await presenterContext.close();
+    await watcherContext.close();
+  }
+});
+
+test("presenter delegation from the map: the presenter picks a page on the shared map", async ({
+  page,
+  browser,
+}, info) => {
+  const id = await scopeFixture(page, `${info.project.name}-map-presenter`),
+    presenterName = `${info.project.name}-map-presenter-guest`,
+    watcherName = `${info.project.name}-map-watcher-guest`;
+  for (const name of [presenterName, watcherName]) {
+    expect(
+      (
+        await page.request.post(`/api/decks/${id}/recipients`, {
+          headers: { Origin: scopeOrigin },
+          data: {
+            recipients: [
+              {
+                email: `${name}@example.test`,
+                access: {
+                  mode: "all",
+                  comment: true,
+                  rows: [],
+                  columns: [],
+                  slides: [],
+                },
+              },
+            ],
+          },
+        })
+      ).status(),
+    ).toBe(200);
+  }
+  const presenterContext = await browser.newContext({ baseURL: scopeOrigin }),
+    watcherContext = await browser.newContext({ baseURL: scopeOrigin }),
+    presenter = await presenterContext.newPage(),
+    watcher = await watcherContext.newPage();
+  try {
+    await scopeLogin(presenter, presenterName);
+    await scopeLogin(watcher, watcherName);
+    await presenter.goto(`/?room=${id}`);
+    await watcher.goto(`/?room=${id}`);
+    // The host starts follow straight from the map view (no page open).
+    const toggle = page.getByRole("button", {
+      name: "全員の画面を同期",
+      exact: true,
+    });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(presenter.locator(".host-follow-map")).toBeVisible({
+      timeout: 20_000,
+    });
+    await presenter
+      .getByRole("button", { name: "発表する（先生に許可をもらう）", exact: true })
+      .click();
+    await expect(page.locator(".host-follow-request")).toContainText(
+      "発表を希望しています",
+      { timeout: 20_000 },
+    );
+    await page
+      .getByRole("button", { name: "承認して発表してもらう", exact: true })
+      .click();
+    await expect(presenter.locator(".host-follow-presenter-bar")).toContainText(
+      "マップのページを選ぶと",
+      { timeout: 20_000 },
+    );
+    // The presenter picks the S2.3 page on the shared map.
+    await presenter
+      .locator('.follow-map-card[data-follow-page="p21"]')
+      .click();
+    await expect(presenter.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p21",
+      { timeout: 20_000 },
+    );
+    await expect(watcher.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p21",
+      { timeout: 20_000 },
+    );
+    // The host machine is in the full-screen presentation (it
+    // entered when the student started presenting) and shows the
+    // picked page.
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
+      "S2.3",
+      { timeout: 20_000 },
+    );
+    await toggle.click();
+    await expect(presenter.locator(".host-follow-overlay")).toHaveCount(0);
+  } finally {
+    await presenterContext.close();
+    await watcherContext.close();
+  }
+});
+
+test("gather-and-present: a guest asks, the host approves, follow and presentation start together", async ({
+  page,
+  browser,
+}, info) => {
+  const id = await scopeFixture(page, `${info.project.name}-gather`),
+    presenterName = `${info.project.name}-gather-guest`,
+    watcherName = `${info.project.name}-gather-watcher`;
+  for (const name of [presenterName, watcherName]) {
+    expect(
+      (
+        await page.request.post(`/api/decks/${id}/recipients`, {
+          headers: { Origin: scopeOrigin },
+          data: {
+            recipients: [
+              {
+                email: `${name}@example.test`,
+                access: {
+                  mode: "all",
+                  comment: true,
+                  rows: [],
+                  columns: [],
+                  slides: [],
+                },
+              },
+            ],
+          },
+        })
+      ).status(),
+    ).toBe(200);
+  }
+  const presenterContext = await browser.newContext({ baseURL: scopeOrigin }),
+    watcherContext = await browser.newContext({ baseURL: scopeOrigin }),
+    presenter = await presenterContext.newPage(),
+    watcher = await watcherContext.newPage();
+  try {
+    await scopeLogin(presenter, presenterName);
+    await scopeLogin(watcher, watcherName);
+    await presenter.goto(`/?room=${id}`);
+    await watcher.goto(`/?room=${id}`);
+    // No follow is running. The guest opens the page they want to
+    // present and asks for a gather-and-present from the present
+    // menu.
+    await presenter.locator(".thumbnail").nth(4).click();
+    await expect(
+      presenter.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas"),
+    ).toContainText("S2.2", { timeout: 20_000 });
+    await presenter
+      .getByRole("button", { name: "発表方法を選ぶ", exact: true })
+      .click();
+    await presenter
+      .getByRole("menuitem", { name: /^集合をかけて発表/ })
+      .click();
+    // The guest waits; the host sees the request with its buttons.
+    await expect(presenter.locator(".gather-request-bar")).toContainText(
+      "許可を求めています",
+      { timeout: 20_000 },
+    );
+    await expect(page.locator(".gather-request-bar")).toContainText(
+      "さんが集合をかけて発表を求めています",
+      { timeout: 20_000 },
+    );
+    await page
+      .getByRole("button", { name: "承認して集合・発表を開始", exact: true })
+      .click();
+    // The follow and the delegation start together at the guest's
+    // page, and the host machine enters the full-screen
+    // presentation on its own.
+    await expect(page.locator(".present-mode")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
+      "S2.2",
+    );
+    await expect(presenter.locator(".host-follow-overlay")).toContainText(
+      "あなたが発表中です",
+      { timeout: 20_000 },
+    );
+    await expect(watcher.locator(".host-follow-overlay")).toContainText(
+      "さんが発表中",
+      { timeout: 20_000 },
+    );
+    await expect(watcher.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p11",
+      { timeout: 20_000 },
+    );
+    // The presenter's connection drops and reconnects (a reload
+    // here): they must land back in their own presentation and
+    // keep driving, never locked out by the earlier connection.
+    await presenter.reload();
+    await expect(presenter.locator(".host-follow-overlay")).toContainText(
+      "あなたが発表中です",
+      { timeout: 20_000 },
+    );
+    // The presenter drives the class from there.
+    await presenter
+      .getByRole("button", { name: "次のページ", exact: true })
+      .click();
+    await expect(watcher.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p21",
+      { timeout: 20_000 },
+    );
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
+      "S2.3",
+      { timeout: 20_000 },
+    );
+    // The presenter finishing ends the gathering too: everyone is
+    // released — but the host STAYS in the presentation view, on
+    // the slide that was being shown, now presenting on their own.
+    await presenter
+      .getByRole("button", { name: "発表を終える", exact: true })
+      .click();
+    await expect(presenter.locator(".host-follow-overlay")).toHaveCount(0, {
+      timeout: 20_000,
+    });
+    await expect(watcher.locator(".host-follow-overlay")).toHaveCount(0, {
+      timeout: 20_000,
+    });
+    await expect(page.locator(".present-mode")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
+      "S2.3",
+      { timeout: 20_000 },
+    );
+    // The next student can ask right away: the watcher stayed on
+    // the shown page, asks from there, and the request pops up
+    // over the host's ongoing presentation; the host approves
+    // from the popup.
+    await watcher
+      .getByRole("button", { name: "発表方法を選ぶ", exact: true })
+      .click();
+    await watcher
+      .getByRole("menuitem", { name: /^集合をかけて発表/ })
+      .click();
+    const popup = page.locator(".gather-request-popup");
+    await expect(popup).toContainText(
+      "さんが集合をかけて発表を求めています",
+      { timeout: 20_000 },
+    );
+    await popup
+      .getByRole("button", { name: "承認して集合・発表を開始", exact: true })
+      .click();
+    await expect(watcher.locator(".host-follow-overlay")).toContainText(
+      "あなたが発表中です",
+      { timeout: 20_000 },
+    );
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
+      "S2.3",
+      { timeout: 20_000 },
+    );
+  } finally {
+    await presenterContext.close();
+    await watcherContext.close();
+  }
+});
+
+test("gather requests reach the host over the presentation view", async ({
+  page,
+  browser,
+}, info) => {
+  const id = await scopeFixture(page, `${info.project.name}-gather-popup`),
+    guestName = `${info.project.name}-gather-popup-guest`;
+  expect(
+    (
+      await page.request.post(`/api/decks/${id}/recipients`, {
+        headers: { Origin: scopeOrigin },
+        data: {
+          recipients: [
+            {
+              email: `${guestName}@example.test`,
+              access: {
+                mode: "all",
+                comment: true,
+                rows: [],
+                columns: [],
+                slides: [],
+              },
+            },
+          ],
+        },
+      })
+    ).status(),
+  ).toBe(200);
+  const guestContext = await browser.newContext({ baseURL: scopeOrigin }),
+    guest = await guestContext.newPage();
+  try {
+    await scopeLogin(guest, guestName);
+    await guest.goto(`/?room=${id}`);
+    await guest.locator(".thumbnail").nth(4).click();
+    await expect(
+      guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas"),
+    ).toContainText("S2.2", { timeout: 20_000 });
+    // The host starts their own presentation first.
+    await page.locator(".thumbnail").nth(0).click();
+    await page
+      .getByRole("button", { name: "発表する", exact: true })
+      .click();
+    await expect(page.locator(".present-mode")).toBeVisible({
+      timeout: 20_000,
+    });
+    // The guest asks; the request pops up over the presentation.
+    await guest
+      .getByRole("button", { name: "発表方法を選ぶ", exact: true })
+      .click();
+    await guest
+      .getByRole("menuitem", { name: /^集合をかけて発表/ })
+      .click();
+    const popup = page.locator(".gather-request-popup");
+    await expect(popup).toContainText(
+      "さんが集合をかけて発表を求めています",
+      { timeout: 20_000 },
+    );
+    // Denying clears the popup; the host keeps presenting and no
+    // follow starts.
+    await popup
+      .getByRole("button", { name: "却下", exact: true })
+      .click();
+    await expect(popup).toHaveCount(0, { timeout: 20_000 });
+    await expect(page.locator(".present-mode")).toBeVisible();
+    await expect(guest.locator(".host-follow-overlay")).toHaveCount(0);
+    // The guest asks again; approving from the popup starts the
+    // follow and the delegation at the guest's page, and the
+    // host's presentation shows that page.
+    await guest
+      .getByRole("button", { name: "発表方法を選ぶ", exact: true })
+      .click();
+    await guest
+      .getByRole("menuitem", { name: /^集合をかけて発表/ })
+      .click();
+    await expect(popup).toContainText(
+      "さんが集合をかけて発表を求めています",
+      { timeout: 20_000 },
+    );
+    await popup
+      .getByRole("button", { name: "承認して集合・発表を開始", exact: true })
+      .click();
+    await expect(guest.locator(".host-follow-overlay")).toContainText(
+      "あなたが発表中です",
+      { timeout: 20_000 },
+    );
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
+      "S2.2",
+      { timeout: 20_000 },
+    );
+  } finally {
+    await guestContext.close();
+  }
+});
+
+test("host gather-and-present: one action starts the follow and the presentation together", async ({
+  page,
+  browser,
+}, info) => {
+  const id = await scopeFixture(page, `${info.project.name}-host-gather`),
+    guestName = `${info.project.name}-host-gather-guest`;
+  expect(
+    (
+      await page.request.post(`/api/decks/${id}/recipients`, {
+        headers: { Origin: scopeOrigin },
+        data: {
+          recipients: [
+            {
+              email: `${guestName}@example.test`,
+              access: {
+                mode: "all",
+                comment: true,
+                rows: [],
+                columns: [],
+                slides: [],
+              },
+            },
+          ],
+        },
+      })
+    ).status(),
+  ).toBe(200);
+  const guestContext = await browser.newContext({ baseURL: scopeOrigin }),
+    guest = await guestContext.newPage();
+  try {
+    await scopeLogin(guest, guestName);
+    await guest.goto(`/?room=${id}`);
+    await expect(guest.locator(".thumbnail").first()).toBeVisible({
+      timeout: 20_000,
+    });
+    // The host opens the page to start from and picks
+    // "gather-and-present" from the presentation menu.
+    await page.locator(".thumbnail").nth(4).click();
+    await expect(
+      page.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas"),
+    ).toContainText("S2.2", { timeout: 20_000 });
+    await page
+      .getByRole("button", { name: "発表方法を選ぶ", exact: true })
+      .click();
+    await page
+      .getByRole("menuitem", { name: /^集合をかけて発表/ })
+      .click();
+    // The host is presenting that page full-screen, and the
+    // guest is gathered onto it in the slide-only view.
+    await expect(page.locator(".present-mode")).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
+      "S2.2",
+      { timeout: 20_000 },
+    );
+    await expect(
+      guest.locator(".host-follow-overlay.is-presenting"),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(guest.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p11",
+      { timeout: 20_000 },
+    );
+    // The class follows the host's presentation as it advances.
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator(".present-mode .present-slide-layer:not(.present-slide-kept) .slide-canvas")).toContainText(
+      "S2.3",
+      { timeout: 20_000 },
+    );
+    await expect(guest.locator(".host-follow-page")).toHaveAttribute(
+      "data-follow-page",
+      "p21",
+      { timeout: 20_000 },
+    );
+  } finally {
+    await guestContext.close();
   }
 });

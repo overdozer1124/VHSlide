@@ -482,7 +482,7 @@ test("free-edit shares: gallery publishing and follow showing", async ({
     .getByRole("button", { name: "フォーム", exact: true })
     .click();
   const panel2 = student2.locator(".activity-panel");
-  await panel2.getByRole("tab", { name: "回答スライド" }).click();
+  await panel2.getByRole("tab", { name: "みんなの回答" }).click();
   await panel2
     .getByRole("button", { name: "共有された回答を開く" })
     .click();
@@ -715,7 +715,10 @@ test("group definition: two members editing at once get the conflict choice", as
   const two = await openStudio(guest2Name);
   // Member two makes an unsaved edit (a rectangle).
   await two.studio.getByRole("button", { name: "四角" }).click();
-  await expect(two.studio.getByText("未保存")).toBeVisible({
+  // K4 (trial #6): the not-yet-delivered state says what to do next.
+  await expect(
+    two.studio.getByText("まだ届いていません。画面を閉じないでください"),
+  ).toBeVisible({
     timeout: 15_000,
   });
   // Member one adds text and saves first.

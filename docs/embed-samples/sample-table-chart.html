@@ -1,0 +1,120 @@
+<!doctype html>
+<!--
+  VHSlide 埋め込みアプリの見本A：表とグラフ（文章＋画像の出力）
+  - 出力 summary（まとめ・text）と chart（グラフ・image）を宣言し、入力が変わるたびに送る
+  - 本人の保存済みのまとめを ready で受け取り、表を復元する
+  VHSlide の「アプリを追加」からアップロードすると、橋渡しスクリプトは自動で入ります。
+  別の場所に置くときは、アプリのスクリプトより前に次の1行を入れてください。
+    <script src="https://（VHSlide のアドレス）/v1/embed-bridge.js"></script>
+  仕様: VHSlide の /v1/embed-apps.md
+-->
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>見本A 表とグラフ</title>
+    <style>
+      body { margin: 0; font-family: sans-serif; color: #1d3530; background: #fbfdf9; }
+      main { display: flex; gap: 16px; padding: 14px; flex-wrap: wrap; }
+      h1 { font-size: 18px; margin: 0; padding: 10px 14px; background: #2f6a45; color: #fff; }
+      table { border-collapse: collapse; }
+      td, th { border: 1px solid #b9cbb5; padding: 4px 8px; }
+      input[type="number"] { width: 64px; font-size: 16px; }
+      #status { font-size: 13px; color: #44645a; padding: 0 14px 10px; min-height: 1em; }
+    </style>
+  </head>
+  <body>
+    <h1>表とグラフ</h1>
+    <main>
+      <table aria-label="記録の表">
+        <thead><tr><th>項目</th><th>数</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <canvas id="chart" width="360" height="220" aria-label="棒グラフ"></canvas>
+    </main>
+    <p id="status" role="status"></p>
+    <script>
+      var ITEMS = ["月", "火", "水", "木", "金"];
+      var rows = document.getElementById("rows");
+      var inputs = ITEMS.map(function (name) {
+        var tr = document.createElement("tr");
+        var th = document.createElement("th");
+        th.textContent = name;
+        var td = document.createElement("td");
+        var input = document.createElement("input");
+        input.type = "number";
+        input.min = "0";
+        input.max = "99";
+        input.setAttribute("aria-label", name + "の数");
+        td.appendChild(input);
+        tr.appendChild(th);
+        tr.appendChild(td);
+        rows.appendChild(tr);
+        return input;
+      });
+      var canvas = document.getElementById("chart");
+      var statusLine = document.getElementById("status");
+
+      function values() {
+        return inputs.map(function (i) {
+          var n = Number(i.value);
+          return isFinite(n) && n > 0 ? Math.min(99, Math.round(n)) : 0;
+        });
+      }
+      function summary(v) {
+        var total = v.reduce(function (a, b) { return a + b; }, 0);
+        if (!total) return "";
+        return ITEMS.map(function (name, i) { return name + "：" + v[i]; }).join("、") + "（合計 " + total + "）";
+      }
+      function draw(v) {
+        var ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        var max = Math.max(5, Math.max.apply(null, v));
+        var w = canvas.width / ITEMS.length;
+        ctx.font = "14px sans-serif";
+        ctx.textAlign = "center";
+        for (var i = 0; i < ITEMS.length; i++) {
+          var h = (canvas.height - 40) * (v[i] / max);
+          ctx.fillStyle = "#4f8f62";
+          ctx.fillRect(i * w + 12, canvas.height - 24 - h, w - 24, h);
+          ctx.fillStyle = "#1d3530";
+          ctx.fillText(ITEMS[i], i * w + w / 2, canvas.height - 6);
+          ctx.fillText(String(v[i]), i * w + w / 2, canvas.height - 30 - h);
+        }
+      }
+      function update() {
+        var v = values();
+        draw(v);
+        VHSlideEmbed.send("summary", summary(v));
+        VHSlideEmbed.send("chart", canvas.toDataURL("image/png"));
+      }
+      inputs.forEach(function (i) { i.addEventListener("input", update); });
+      draw(values());
+
+      // 1) 出力の宣言
+      VHSlideEmbed.declare({
+        app: { name: "見本A 表とグラフ" },
+        outputs: [
+          { key: "summary", label: "まとめ（文章）", type: "text" },
+          { key: "chart", label: "グラフの画像", type: "image" },
+        ],
+      });
+      // 2) 本人の保存済みのまとめから、表を戻す（表がまだ空のときだけ）
+      VHSlideEmbed.onReady(function (info) {
+        var o = info.outputs.summary;
+        var empty = values().every(function (n) { return n === 0; });
+        if (o && o.linked && typeof o.value === "string" && o.value && empty) {
+          ITEMS.forEach(function (name, i) {
+            var m = new RegExp(name + "：(\\d+)").exec(o.value);
+            if (m) inputs[i].value = m[1];
+          });
+          draw(values());
+        }
+        inputs.forEach(function (i) { i.disabled = info.readonly === true; });
+        statusLine.textContent = info.writable ? "入力は回答欄に自動で保存されます。" : "";
+      });
+      VHSlideEmbed.onSaved(function () { statusLine.textContent = "保存しました。"; });
+    </script>
+  </body>
+</html>

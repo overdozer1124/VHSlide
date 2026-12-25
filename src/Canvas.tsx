@@ -1,4 +1,6 @@
 import { createPortal } from "react-dom";
+import { onBackgroundSave } from "./backgroundSave";
+import { Move, RotateCw } from "lucide-react";
 import type { FormDraft } from "./formEditing";
 import { additiveSelectionIntent } from "./formDrag";
 import { ResponseField } from "./ResponseField";
@@ -43,6 +45,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import type { Element, Slide } from "./model";
 import { W, H } from "./model";
 import { InlineText } from "./InlineText";
+import { SlideBackground } from "./SlideBackground";
 export function ElementView({ element: e }: { element: Element }) {
   if (e.responseField) return <ResponseField element={e} />;
   if (e.worksheet) return <SlideWorksheet element={e} />;
@@ -109,6 +112,8 @@ export function DragGhost({
 export function Canvas({
   slide,
   surveyInteractive = false,
+  embedShielded = false,
+  embedsActive = true,
   selected,
   selectedIds,
   selectMultiple = false,
@@ -138,6 +143,14 @@ export function Canvas({
   formDraft?: FormDraft;
   onFormDraftChange?: (draft: FormDraft) => void;
   surveyInteractive?: boolean;
+  /** 発表画面：埋め込みアプリに覆いをかけ、キー操作を発表側に残す。 */
+  embedShielded?: boolean;
+  /**
+   * このスライドが今見えているか。開いたスライドを裏で生かし続ける
+   * 画面（発表・編集）で、裏のスライドには false を渡し、動画を
+   * 一時停止させる。
+   */
+  embedsActive?: boolean;
   selected?: string;
   selectedIds?: string[];
   selectMultiple?: boolean;
@@ -295,6 +308,33 @@ export function Canvas({
   }
   const activeIds = selectedIds ?? (selected ? [selected] : []);
   const [editingId, setEditingId] = useState<string>();
+  const editingIdRef = useRef<string | undefined>(undefined);
+  editingIdRef.current = editingId;
+  // 集合がかかったら、入力中の文字は裏で保存して編集を閉じる
+  // （解除時に生徒は表示されていたスライドに留まるため、編集には戻らない）。
+  // IMEの変換が始まっているときは、変換が確定してから閉じる。
+  useEffect(
+    () =>
+      onBackgroundSave(() => {
+        if (!editingIdRef.current) return;
+        const composing = document.querySelector(
+          ".editing-element [data-composing]",
+        );
+        if (!composing) {
+          setEditingId(undefined);
+          return;
+        }
+        // 変換の確定が共有文書へ行き渡ってから閉じる（行き渡る前に
+        // 編集を畳むと、確定した文字が取り残されることがある）。
+        const onEnd = () =>
+          window.setTimeout(() => setEditingId(undefined), 300);
+        window.addEventListener("compositionend", onEnd, {
+          capture: true,
+          once: true,
+        });
+      }),
+    [],
+  );
   const previousSelection = useRef(selected);
   useEffect(() => {
     if (!editable) return;
@@ -397,6 +437,11 @@ export function Canvas({
     groupResize?: boolean;
     direction: ResizeDirection;
     aspectLocked: boolean;
+    rotate?: boolean;
+    cx?: number;
+    cy?: number;
+    startAngle?: number;
+    initialRotation?: number;
   } | null>(null);
   const dwellTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastOutsidePoint = useRef({ x: 0, y: 0 });
@@ -515,11 +560,46 @@ export function Canvas({
     setDrafts(drag.current.group);
     event.currentTarget.setPointerCapture(event.pointerId);
   }
+  function startRotate(event: React.PointerEvent, element: Element) {
+    if (!editable || event.button !== 0) return;
+    if (cropEdit) return;
+    event.stopPropagation();
+    event.preventDefault();
+    touchTap.current = null;
+    setEditingId(undefined);
+    if (!activeIds.includes(element.id)) selectElement(element.id);
+    const box = ref.current!.getBoundingClientRect(),
+      scale = box.width / W,
+      cx = element.x + element.w / 2,
+      cy = element.y + element.h / 2;
+    drag.current = {
+      element,
+      px: event.clientX,
+      py: event.clientY,
+      resize: false,
+      scale,
+      allowTyping: false,
+      group: [element],
+      direction: "se",
+      aspectLocked: false,
+      rotate: true,
+      cx,
+      cy,
+      startAngle: Math.atan2(
+        (event.clientY - box.top) / scale - cy,
+        (event.clientX - box.left) / scale - cx,
+      ),
+      initialRotation: element.rotation ?? 0,
+    };
+    setDrafts([element]);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
   function move(event: React.PointerEvent) {
     if (updateSelection(event)) return;
     const d = drag.current;
     if (!d) return;
-    if (!d.resize && !d.endpoint && !d.groupResize) trackDwell(event);
+    if (!d.resize && !d.endpoint && !d.groupResize && !d.rotate)
+      trackDwell(event);
     const dx = (event.clientX - d.px) / d.scale,
       dy = (event.clientY - d.py) / d.scale;
     if (d.endpoint) {
@@ -543,6 +623,23 @@ export function Canvas({
           [d.endpoint === "start" ? "startAnchor" : "endAnchor"]: anchor,
         },
       ]);
+      return;
+    }
+    if (d.rotate) {
+      const box = ref.current!.getBoundingClientRect(),
+        x = (event.clientX - box.left) / d.scale,
+        y = (event.clientY - box.top) / d.scale;
+      let deg =
+        d.initialRotation! +
+        ((Math.atan2(y - d.cy!, x - d.cx!) - d.startAngle!) * 180) / Math.PI;
+      deg = ((deg % 360) + 360) % 360;
+      if (event.shiftKey) deg = (Math.round(deg / 15) * 15) % 360;
+      else {
+        const right = (Math.round(deg / 90) * 90) % 360,
+          dist = Math.min(Math.abs(deg - right), 360 - Math.abs(deg - right));
+        if (dist <= 4) deg = right;
+      }
+      setDrafts([{ ...d.element, rotation: Math.round(deg * 10) / 10 }]);
       return;
     }
     if (d.groupResize) {
@@ -638,6 +735,7 @@ export function Canvas({
           "y",
           "w",
           "h",
+          "rotation",
           "lineStart",
           "lineEnd",
           "startAnchor",
@@ -655,6 +753,7 @@ export function Canvas({
           y: e.y,
           w: e.w,
           h: e.h,
+          ...(e.type !== "line" ? { rotation: e.rotation } : {}),
           ...(e.type === "line"
             ? {
                 lineStart: e.lineStart,
@@ -705,6 +804,7 @@ export function Canvas({
       <div
         ref={ref}
         data-selection-mode={selectMultiple}
+        data-dragging={drafts.length > 0 || undefined}
         className={`slide-canvas ${editable ? "editable" : ""}`}
         style={
           {
@@ -844,8 +944,9 @@ export function Canvas({
           if (marquee.current) cancelSelection();
         }}
       >
+        <SlideBackground image={slide.backgroundImage} />
         {rendered.map((e, layer) => {
-          const quarter = (e.rotation ?? 0) % 180 !== 0,
+          const quarter = ((e.rotation ?? 0) % 180) === 90,
             vw = quarter ? e.h : e.w,
             vh = quarter ? e.w : e.h;
           const croppingThis = cropEdit?.id === e.id,
@@ -1056,6 +1157,8 @@ export function Canvas({
                   <SlideEmbed
                     element={e}
                     interactive={surveyInteractive}
+                    shielded={embedShielded}
+                    active={embedsActive}
                     onMoveStart={
                       editable
                         ? (event) => start(event, e, false, false)
@@ -1068,6 +1171,19 @@ export function Canvas({
                               ...e,
                               embed: { ...e.embed!, poster: image },
                             })
+                        : undefined
+                    }
+                    onDeclared={
+                      editable && onChange
+                        ? (declared) => {
+                            const { declared: _old, ...rest } = e.embed!;
+                            onChange({
+                              ...e,
+                              embed: declared.length
+                                ? { ...rest, declared }
+                                : rest,
+                            });
+                          }
                         : undefined
                     }
                   />
@@ -1166,6 +1282,32 @@ export function Canvas({
                     onPointerDown={(event) => start(event, e, false, false)}
                   />
                 ))}
+              {editable && editingId === e.id && (
+                <button
+                  type="button"
+                  className={`edit-drag-handle ${e.writingMode === "vertical-rl" ? "vertical" : ""}`}
+                  aria-label="ドラッグして移動"
+                  title="ドラッグして移動"
+                  onPointerDown={(event) => start(event, e, false, false)}
+                >
+                  <Move size={13} aria-hidden="true" />
+                </button>
+              )}
+              {editable &&
+                selected === e.id &&
+                activeIds.length <= 1 &&
+                e.type !== "line" &&
+                !croppingThis && (
+                  <button
+                    type="button"
+                    className="rotate-handle"
+                    aria-label="ドラッグして回転"
+                    title="ドラッグして回転（Shiftキーで15度ごと）"
+                    onPointerDown={(event) => startRotate(event, e)}
+                  >
+                    <RotateCw size={13} aria-hidden="true" />
+                  </button>
+                )}
               {editable &&
                 selected === e.id &&
                 activeIds.length <= 1 &&

@@ -4,9 +4,21 @@ import {
   useState,
   type PointerEvent,
 } from "react";
-import { AppWindow, MousePointer2, Move } from "lucide-react";
+import { AppWindow, MousePointer2, Move, Users } from "lucide-react";
 import type { Element } from "./model";
-import { embedHostName, isEmbedPoster } from "./embedBinding";
+import {
+  embedDisplayUrl,
+  embedHostName,
+  isEmbedPoster,
+  pauseEmbedCommand,
+  type EmbedOutputDecl,
+} from "./embedBinding";
+import {
+  useEmbedAnswerBridge,
+  type EmbedReview,
+} from "./useEmbedAnswerBridge";
+import { useWorksheets } from "./WorksheetContext";
+import { EmbedShareGallery, useEmbedShared } from "./EmbedShareGallery";
 
 /**
  * スライドに埋め込んだWebアプリ。
@@ -18,25 +30,51 @@ import { embedHostName, isEmbedPoster } from "./embedBinding";
  *   その画像をサムネイルにする
  * - 撮影画像がまだ無い場合、編集画面で読み込んだタイミングで
  *   アプリ側へ撮影を求める（届いた画像は onPoster で保存される）
+ * - アプリが出力を宣言（hello）すると、先生が結びつけた回答欄へ
+ *   アプリの結果を保存する（useEmbedAnswerBridge、docs/embed-apps.md）。
+ *   編集画面では宣言を onDeclared で要素に控える
  */
 export function SlideEmbed({
   element,
   interactive = false,
+  shielded = false,
+  active = true,
   onMoveStart,
   onPoster,
+  onDeclared,
+  review,
 }: {
   element: Element;
   interactive?: boolean;
+  /**
+   * このスライドが今見えているかどうか。開いたスライドを裏で生かし
+   * 続ける画面（発表・編集）から渡される。裏へ回ったときに、動画へ
+   * 一時停止の指示を送る（YouTube・Vimeo のみ。手段のない埋め込みは
+   * そのまま再生が続く）。
+   */
+  active?: boolean;
+  /**
+   * 発表画面でキー操作をスライド側に戻しているとき。アプリの上に
+   * 透明な覆いをかけ、クリック・キー入力がアプリへ届かないように
+   * する（アプリの状態はそのまま保たれる）。
+   */
+  shielded?: boolean;
+  /** 先生が生徒の状態を見るだけで開くとき（授業コンソール）。 */
+  review?: EmbedReview;
   onMoveStart?: (event: PointerEvent<HTMLElement>) => void;
   onPoster?: (image: string) => void;
+  onDeclared?: (declared: EmbedOutputDecl[]) => void;
 }) {
   const [operating, setOperating] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   // 再描画のたびに撮影要求を繰り返さないよう、要求回数は部品の生存期間で数える
   const asksRef = useRef(0);
   const asksUrlRef = useRef("");
   const url = element.embed?.url ?? "";
+  // 保存済みの共有リンク等も表示時に埋め込み可能な形へ直す（YouTube）。
+  const frameUrl = embedDisplayUrl(url);
   const poster = element.embed?.poster;
   const host = embedHostName(url) || "Webアプリ";
   // Apps uploaded to VHSlide itself are served from /api/pub/apps
@@ -55,6 +93,41 @@ export function SlideEmbed({
       return false;
     }
   })();
+
+  const bridge = useEmbedAnswerBridge({
+    iframeRef,
+    url,
+    uploaded,
+    embed: element.embed,
+    elementId: element.id,
+    interactive,
+    editing: !!onMoveStart,
+    review,
+    onDeclared,
+  });
+
+  // 裏へ回ったら、止める手段のある動画は一時停止する（音が漏れない
+  // ように）。アプリ自体は生かし続けるので、戻れば続きから使える。
+  useEffect(() => {
+    if (active) return;
+    const command = pauseEmbedCommand(frameUrl);
+    const target = iframeRef.current?.contentWindow;
+    if (!command || !target) return;
+    try {
+      target.postMessage(command.message, command.origin);
+    } catch {
+      /* 届かなくても表示側の都合で止めない。 */
+    }
+  }, [active, frameUrl]);
+
+  // 途中状態の生徒への一覧共有（0.188.0）：先生が共有中のアプリでは、
+  // 回答者に「みんなの画面を見る」入口を出す。
+  const worksheets = useWorksheets();
+  const shared = useEmbedShared(
+    worksheets.deckId ?? "",
+    element.id,
+    interactive && !review && bridge.role === "respondent",
+  );
 
   useEffect(() => {
     if (!interactive || !onPoster || poster || !loaded) return;
@@ -126,16 +199,51 @@ export function SlideEmbed({
   }
   const editing = !!onMoveStart;
   return (
-    <div className="slide-embed" data-slide-embed={interactive}>
+    <div
+      className="slide-embed"
+      data-slide-embed={interactive}
+      data-embed-element={element.id}
+    >
       <iframe
         ref={iframeRef}
-        src={url}
+        src={frameUrl}
         title={`埋め込みアプリ（${host}）`}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-pointer-lock"
         allow="autoplay; fullscreen; camera; microphone; encrypted-media; picture-in-picture"
+        referrerPolicy="strict-origin-when-cross-origin"
         loading="lazy"
         onLoad={() => setLoaded(true)}
       />
+      {bridge.keepsState && (
+        <span className="slide-embed-state-note">
+          このアプリの入力は保存され、先生も見ることができます
+        </span>
+      )}
+      {bridge.saved && (
+        <span className="slide-embed-saved" role="status">
+          アプリの結果を回答欄に保存しました
+        </span>
+      )}
+      {shielded && (
+        <div className="slide-embed-shield is-key-shield" aria-hidden="true" />
+      )}
+      {shared && (
+        <button
+          type="button"
+          className="slide-embed-share-open"
+          onClick={() => setGalleryOpen(true)}
+        >
+          <Users size={14} aria-hidden="true" />
+          みんなの画面を見る
+        </button>
+      )}
+      {galleryOpen && worksheets.deckId && (
+        <EmbedShareGallery
+          deckId={worksheets.deckId}
+          element={element}
+          onClose={() => setGalleryOpen(false)}
+        />
+      )}
       {editing && !operating && (
         <>
           <div

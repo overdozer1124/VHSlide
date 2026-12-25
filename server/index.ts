@@ -1,4 +1,5 @@
 import { createApplication } from "./app.ts";
+import { environmentIntroPage } from "../src/introPage.ts";
 
 const port = Number(process.env.PORT || 3000);
 const clientId = process.env.GOOGLE_CLIENT_ID || "";
@@ -15,6 +16,8 @@ const app = createApplication({
   clientId,
   schoolClientId: process.env.GOOGLE_SCHOOL_CLIENT_ID || "",
   schoolDomain: process.env.GOOGLE_SCHOOL_DOMAIN || "",
+  defaultDisplayMode: process.env.DEFAULT_DISPLAY_MODE || "",
+  introPage: environmentIntroPage(process.env.INTRO_PAGE),
 });
 app.server.listen(port, "0.0.0.0", () =>
   console.log(

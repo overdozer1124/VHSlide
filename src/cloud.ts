@@ -1,4 +1,5 @@
 import { idleFollow, isPublicFollowState } from "./hostFollow";
+import { saveLocalDeckCopy } from "./localDeckCache";
 import type {
   PublicFollowState,
   FollowTarget,
@@ -20,7 +21,9 @@ import type { EditAccess, SlideComment } from "./permissions";
 import * as Y from "yjs";
 import { QuillBinding } from "y-quill";
 import type { Deck, Slide } from "./model";
-import { serializeDeck } from "./model";
+import { serializeDeck, slideImageSources } from "./model";
+import { environmentDisplayMode } from "./displayMode";
+import type { DisplayMode } from "./displayMode";
 import {
   cacheDocument,
   cachedDocument,
@@ -106,9 +109,8 @@ export async function portableDeck(
   const next = structuredClone(deck);
   const sources = new Set<string>();
   for (const slide of next.slides)
-    for (const e of slide.elements)
-      if (e.type === "image" && e.src?.startsWith("/api/decks/"))
-        sources.add(e.src);
+    for (const src of slideImageSources(slide))
+      if (src.startsWith("/api/decks/")) sources.add(src);
   const embedded = new Map<string, string>();
   await Promise.all(
     [...sources].map(async (src) => {
@@ -131,13 +133,20 @@ export async function portableDeck(
     }),
   );
   let missingPhotos = 0;
-  for (const slide of next.slides)
+  for (const slide of next.slides) {
     for (const e of slide.elements)
       if (e.type === "image" && e.src?.startsWith("/api/decks/")) {
         const data = embedded.get(e.src);
         if (data) e.src = data;
         else missingPhotos++;
       }
+    const bg = slide.backgroundImage;
+    if (bg?.src.startsWith("/api/decks/")) {
+      const data = embedded.get(bg.src);
+      if (data) bg.src = data;
+      else missingPhotos++;
+    }
+  }
   serializeDeck(next);
   return { deck: next, missingPhotos };
 }
@@ -176,7 +185,21 @@ export class CloudWorkspace {
       clearInterval(this.followHeartbeat);
       this.followHeartbeat = undefined;
     }
+    // The presenter keeps the delegation alive the same way: a
+    // heartbeat from their own connection. It also binds that
+    // connection on the first beat after a nomination.
+    if (this.amPresenter && !this.presenterHeartbeat) {
+      this.presenterHeartbeat = setInterval(() => {
+        if (this.amPresenter && this.followConnected)
+          void this.guestFollowCommand("present-heartbeat").catch(() => {});
+      }, 15_000);
+      void this.guestFollowCommand("present-heartbeat").catch(() => {});
+    } else if (!this.amPresenter) {
+      clearInterval(this.presenterHeartbeat);
+      this.presenterHeartbeat = undefined;
+    }
   }
+  private presenterHeartbeat?: ReturnType<typeof setInterval>;
   private followRequests = new Map<
     string,
     {
@@ -203,8 +226,10 @@ export class CloudWorkspace {
   }
   private resetFollow() {
     clearInterval(this.followHeartbeat);
+    clearInterval(this.presenterHeartbeat);
     clearTimeout(this.followWatchdog);
     this.followHeartbeat = undefined;
+    this.presenterHeartbeat = undefined;
     this.follow = idleFollow();
     this.followDriver = undefined;
     for (const r of this.followRequests.values()) {
@@ -214,9 +239,22 @@ export class CloudWorkspace {
     this.followRequests.clear();
   }
   private followCommand(
-    action: "start" | "move" | "stop" | "heartbeat" | "pin" | "resume",
+    action:
+      | "start"
+      | "move"
+      | "stop"
+      | "heartbeat"
+      | "pin"
+      | "resume"
+      | "present-approve"
+      | "present-deny"
+      | "present-nominate"
+      | "present-revoke"
+      | "gather-approve"
+      | "gather-deny",
     target?: FollowTarget,
     share?: FollowShare,
+    presenter?: { id: string; name?: string },
   ): Promise<void> {
     if (
       !this.isHost ||
@@ -224,6 +262,31 @@ export class CloudWorkspace {
       this.socket.readyState !== WebSocket.OPEN
     )
       return Promise.reject(new Error("ホストの接続を確認してください。"));
+    return this.dispatchFollow(action, target, share, presenter);
+  }
+  /** Guest-side follow commands (the presenter delegation). The
+   * server decides what each guest may do; this only sends. */
+  private guestFollowCommand(
+    action:
+      | "present-request"
+      | "present-cancel"
+      | "present-release"
+      | "present-heartbeat"
+      | "gather-request"
+      | "gather-cancel"
+      | "move",
+    target?: FollowTarget,
+  ): Promise<void> {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN)
+      return Promise.reject(new Error("接続を確認してください。"));
+    return this.dispatchFollow(action, target);
+  }
+  private dispatchFollow(
+    action: string,
+    target?: FollowTarget,
+    share?: FollowShare,
+    presenter?: { id: string; name?: string },
+  ): Promise<void> {
     this.flush();
     const id = crypto.randomUUID();
     this.followError = "";
@@ -244,6 +307,8 @@ export class CloudWorkspace {
           ...(this.follow.active ? { sessionId: this.follow.sessionId } : {}),
           ...(target ? { target } : {}),
           ...(share ? { share } : {}),
+          ...(presenter ? { presenterId: presenter.id } : {}),
+          ...(presenter?.name ? { presenterName: presenter.name } : {}),
           presenting: this.followPresenting,
         }),
       );
@@ -275,10 +340,84 @@ export class CloudWorkspace {
   resumeFollow(target: FollowTarget, share?: FollowShare) {
     return this.followCommand("resume", target, share);
   }
+  /** Host: hand page movement to the guest who asked for it. */
+  presentApprove(userId: string) {
+    return this.followCommand("present-approve", undefined, undefined, {
+      id: userId,
+    });
+  }
+  /** Host: turn down a guest's request to present. */
+  presentDeny(userId: string) {
+    return this.followCommand("present-deny", undefined, undefined, {
+      id: userId,
+    });
+  }
+  /** Host: name a participant as presenter directly. */
+  presentNominate(userId: string, name: string) {
+    return this.followCommand("present-nominate", undefined, undefined, {
+      id: userId,
+      name,
+    });
+  }
+  /** Host: take page movement back from the presenter. */
+  presentRevoke() {
+    return this.followCommand("present-revoke");
+  }
+  /** Host: approve a gather-and-present request — the follow and
+   * the delegation start together at the page the guest chose. */
+  gatherApprove(userId: string) {
+    return this.followCommand("gather-approve", undefined, undefined, {
+      id: userId,
+    });
+  }
+  /** Host: turn down a gather-and-present request. */
+  gatherDeny(userId: string) {
+    return this.followCommand("gather-deny", undefined, undefined, {
+      id: userId,
+    });
+  }
+  /** Guest: ask the host to gather everyone and let me present. */
+  requestGather(target: FollowTarget) {
+    return this.guestFollowCommand("gather-request", target);
+  }
+  /** Guest: withdraw my gather-and-present request. */
+  cancelGatherRequest() {
+    return this.guestFollowCommand("gather-cancel");
+  }
+  /** Guest: ask the host to present. */
+  requestPresent() {
+    return this.guestFollowCommand("present-request");
+  }
+  /** Guest: withdraw my request to present. */
+  cancelPresentRequest() {
+    return this.guestFollowCommand("present-cancel");
+  }
+  /** Guest (presenter): hand the role back to the host. */
+  releasePresent() {
+    return this.guestFollowCommand("present-release");
+  }
+  /** Guest (presenter): move the class to another page. */
+  presentMove(target: FollowTarget) {
+    return this.guestFollowCommand("move", target);
+  }
+  /** Whether this client is the current presenter. */
+  get amPresenter() {
+    return (
+      this.follow.active &&
+      !!this.user &&
+      this.follow.presenter?.id === this.user.id
+    );
+  }
   available = false;
   clientId = "";
   schoolClientId = "";
   schoolDomain = "";
+  /** The environment default of the students' wording mode (/api/config). */
+  defaultDisplayMode: DisplayMode = "normal";
+  /** Whether this environment has the introduction page (/api/config). */
+  introPage = false;
+  /** The first session lookup has answered: `user` is now meaningful. */
+  sessionChecked = false;
   user: CloudUser | null = null;
   decks: CloudDeck[] = [];
   active?: { id: string; owner: string };
@@ -761,6 +900,8 @@ export class CloudWorkspace {
       this.clientId = config.clientId || "";
       this.schoolClientId = config.schoolClientId || "";
       this.schoolDomain = config.schoolDomain || "";
+      this.defaultDisplayMode = environmentDisplayMode(config.displayMode);
+      this.introPage = config.introPage === true;
       this.notice = typeof config.notice === "string" ? config.notice : "";
       if (Number.isFinite(config.syncIntervalMs))
         this.syncIntervalMs = Math.max(
@@ -769,6 +910,7 @@ export class CloudWorkspace {
         );
       this.user = (await api<{ user: CloudUser | null }>("/api/session")).user;
       if (generation !== this.generation) return;
+      this.sessionChecked = true;
       await this.refresh();
       const params = new URLSearchParams(location.search);
       if (params.has("join") || params.has("room") || params.has("request")) {
@@ -919,7 +1061,13 @@ export class CloudWorkspace {
         throw new Error(
           "現在の作品の保存が完了してからコピーを作ってください。",
         );
-      const { deck: portable, missingPhotos } = await portableDeck(deck);
+      // A new work starts in the environment's default wording mode; a
+      // "normal" environment leaves the setting unset (same data as before).
+      const { deck: portable, missingPhotos } = await portableDeck(
+        deck.displayMode === undefined && this.defaultDisplayMode !== "normal"
+          ? { ...deck, displayMode: this.defaultDisplayMode }
+          : deck,
+      );
       if (missingPhotos)
         throw new Error(
           "写真を取得できませんでした。接続と参加権限を確認してください。",
@@ -1076,14 +1224,13 @@ export class CloudWorkspace {
         }
         finalDeck = rewriteImageSources(finalDeck, uploaded).deck;
       }
-      try {
-        localStorage.setItem(
-          `vhslide-cloud-deck:${result.id}`,
-          JSON.stringify(finalDeck),
-        );
-      } catch {
-        /* The document still lives on the server. */
-      }
+      // The document still lives on the server even if the local copy
+      // cannot be kept; saveLocalDeckCopy makes room by clearing other
+      // decks' cached copies before giving up.
+      saveLocalDeckCopy(
+        `vhslide-cloud-deck:${result.id}`,
+        JSON.stringify(finalDeck),
+      );
       await this.open(result.id);
       if (finalDeck !== portable && this.doc)
         this.apply(readSharedDeck(this.doc), finalDeck);
@@ -1349,7 +1496,11 @@ export class CloudWorkspace {
             if (request) {
               clearTimeout(request.timer);
               this.followRequests.delete(message.requestId);
-              if (request.action === "start" && message.state.active)
+              if (
+                (request.action === "start" ||
+                  request.action === "gather-approve") &&
+                message.state.active
+              )
                 this.followDriver = message.state.sessionId;
               if (request.action === "stop") this.followDriver = undefined;
               request.resolve();
@@ -1509,7 +1660,7 @@ export class CloudWorkspace {
         ? "再接続中・端末に一時保存"
         : this.pending.size || this.buffer.length
           ? "クラウドに保存中"
-          : "クラウドに保存済み";
+          : "クラウドに保存済み（自動保存）";
     this.emit();
   }
   async upload(file: File, roomId: string) {

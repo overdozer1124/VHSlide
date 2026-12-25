@@ -3,7 +3,6 @@ import { ActivityStatusChip } from "./ActivityStatusChip";
 import type { ReactNode } from "react";
 import { useActivityPanel } from "./ActivitiesPanel";
 import { useThinking } from "./ThinkingContext";
-import { ConsoleGuide } from "./ConsoleGuide";
 import { WebbingPanel } from "./WebbingPanel";
 import type { WebbingView } from "./webbing";
 import { ThinkingBoardArtShapes } from "./ThinkingBoardArt";
@@ -674,12 +673,10 @@ export function ThinkingPanel({
   host,
   onEmbed,
   onEmbedWebbing,
-  onOpenConsole,
 }: {
   host: boolean;
   onEmbed?: (tool: ThinkingView) => void;
   onEmbedWebbing?: (map: WebbingView) => void;
-  onOpenConsole?: () => void;
 }) {
   const ctx = useThinking();
   const activity = useActivityPanel();
@@ -733,7 +730,6 @@ export function ThinkingPanel({
           手順：1 作る → 2 受付を開始 → 3 スライドに配置（受付を開始しないと配置できません）
         </p>
       )}
-      {host && <ConsoleGuide onOpenConsole={onOpenConsole} />}
       {ctx.error && (
         <p role="alert" className="webbing-panel-error">
           {ctx.error}

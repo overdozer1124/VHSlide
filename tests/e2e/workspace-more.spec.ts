@@ -2,6 +2,17 @@ import { test, expect, type Page } from "@playwright/test";
 const more = (p: Page) =>
   p.getByRole("button", { name: "ヘルプ", exact: true });
 const menu = (p: Page) => p.getByRole("menu", { name: "ヘルプ", exact: true });
+/** Chooses 「使い方」 from the open help menu; the manual comes up in a new tab. */
+async function openManual(page: Page) {
+  const opened = page.context().waitForEvent("page");
+  await page.getByRole("menuitem", { name: "使い方", exact: true }).click();
+  const manual = await opened;
+  await expect(manual).toHaveURL(/\/manual\/$/);
+  await expect(
+    manual.getByRole("heading", { name: "VHSlide マニュアル", exact: true }),
+  ).toBeVisible();
+  await manual.close();
+}
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
@@ -22,7 +33,7 @@ test("map keeps primary actions, exposes labeled secondary actions and restores 
     await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
   await more(page).click();
   await expect(menu(page)).toBeVisible();
-  await expect(menu(page).getByRole("menuitem")).toHaveCount(2);
+  await expect(menu(page).getByRole("menuitem")).toHaveCount(3);
   await page.getByRole("menuitem", { name: "更新履歴", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "更新履歴", exact: true }),
@@ -33,14 +44,7 @@ test("map keeps primary actions, exposes labeled secondary actions and restores 
     await page.evaluate(() => localStorage.getItem("vhslide-deck-v1")),
   ).toBe(before);
   await more(page).click();
-  await page.getByRole("menuitem", { name: "使い方", exact: true }).click();
-  const help = page.getByRole("complementary", { name: "使い方", exact: true });
-  await expect(help).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "使い方を閉じる", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(help).toHaveCount(0);
+  await openManual(page);
   await expect(more(page)).toBeFocused();
 });
 test("menu keyboard navigation, outside dismissal and history browser-back preserve the workspace", async ({
@@ -53,7 +57,7 @@ test("menu keyboard navigation, outside dismissal and history browser-back prese
   ).toBeFocused();
   await page.keyboard.press("End");
   await expect(
-    menu(page).getByRole("menuitem", { name: "使い方", exact: true }),
+    menu(page).getByRole("menuitem", { name: "ファイルサイズ", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Home");
   await page.keyboard.press("Escape");
@@ -106,13 +110,7 @@ test("editor menu is not clipped by the scrolling toolbar and fits Chromebook an
     await page.screenshot({
       path: info.outputPath(`more-editor-${size.width}.png`),
     });
-    await page.getByRole("menuitem", { name: "使い方", exact: true }).click();
-    await expect(
-      page.getByRole("complementary", { name: "使い方", exact: true }),
-    ).toBeVisible();
-    await page
-      .getByRole("button", { name: "使い方を閉じる", exact: true })
-      .click();
+    await openManual(page);
     await expect(more(page)).toBeFocused();
     if (info.project.name === "desktop")
       expect(
@@ -134,9 +132,7 @@ test("direct history links close back to the secondary-menu trigger", async ({
   await expect(more(page)).toBeFocused();
 });
 
-test("help keyboard focus does not delete the selected object", async ({
-  page,
-}) => {
+test("opening the manual keeps the selected object", async ({ page }) => {
   await page.locator(".thumbnail").first().click();
   await expect(page.locator(".workspace-flight")).toHaveCount(0);
   const id = await page.evaluate(
@@ -152,13 +148,10 @@ test("help keyboard focus does not delete the selected object", async ({
     localStorage.getItem("vhslide-deck-v1"),
   );
   await more(page).click();
-  await page.getByRole("menuitem", { name: "使い方", exact: true }).click();
-  await page.keyboard.press("Delete");
-  await page.keyboard.press("Backspace");
+  await openManual(page);
   expect(
     await page.evaluate(() => localStorage.getItem("vhslide-deck-v1")),
   ).toBe(before);
-  await page.keyboard.press("Escape");
   await expect(more(page)).toBeFocused();
   await expect(
     page.locator(`.editor-page-current .element[data-element-id="${id}"]`),

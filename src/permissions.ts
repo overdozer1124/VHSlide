@@ -129,6 +129,8 @@ export function assertDeckAccess(
     before.title !== after.title ||
     before.guestPageCreation !== after.guestPageCreation ||
     !!before.restrictGuests !== !!after.restrictGuests ||
+    before.displayMode !== after.displayMode ||
+    !!before.teacherFollowsEasy !== !!after.teacherFollowsEasy ||
     !sameData(before.routes ?? [], after.routes ?? []) ||
     !sameData(before.sheets, after.sheets)
   )

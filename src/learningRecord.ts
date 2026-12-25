@@ -1,9 +1,15 @@
 import type { HistorySQL } from "./historyStore.ts";
 import type { Deck } from "./model.ts";
 import { parseThinkingDefinition } from "./thinkingTools.ts";
-import type { ThinkingPointValue } from "./thinkingTools.ts";
+import type {
+  ThinkingDefinition,
+  ThinkingPointValue,
+} from "./thinkingTools.ts";
 import { worksheetReasonKey } from "./worksheets.ts";
 import type { WorksheetDefinition } from "./worksheets.ts";
+import { extractRubrics, itemRows } from "./rubric.ts";
+import type { Rubric } from "./rubric.ts";
+import { accountOrderFor } from "./accountOrder.ts";
 
 /** Stage 3a: the learning record — one student's answers across a
  * whole deck (worksheets, surveys and thinking tools), ordered by
@@ -32,6 +38,9 @@ export type RecordEntry = {
   refId: string;
   title: string;
   placement?: RecordPlacement;
+  /** The rubric table found on a slide in this entry's map row
+   * (or the deck's only rubric), for evaluation exports. */
+  rubric?: Rubric;
   updated: number;
   /** Worksheet: one item per field of the definition. */
   fields?: {
@@ -62,6 +71,19 @@ export type RecordEntry = {
   /** Personal webbing (flow): the nodes in tree order, depth from
    * the centre (the tool's title, which is not itself a node). */
   nodes?: { text: string; depth: number }[];
+  /** Thinking tools: the parsed definition, so the print report can
+   * draw the chart (board art, axis ends, line labels) instead of
+   * reducing the answer to text. */
+  definition?: ThinkingDefinition;
+  /** Webbing: the student's nodes with their layout, so the print
+   * report can draw the webbing itself. */
+  webNodes?: {
+    id: string;
+    parent: string | null;
+    text: string;
+    x: number;
+    y: number;
+  }[];
 };
 
 export type StudentRecord = {
@@ -352,7 +374,7 @@ function buildRecords(
     const unit = String(row.unit);
     const points = [...sql("SELECT owner, scene, value, reason, author FROM thinking_points WHERE tool=?", row.id)];
     const cards = [...sql("SELECT owner, zone, text, color, author FROM thinking_cards WHERE tool=? ORDER BY sort, created", row.id)];
-    const nodes = [...sql("SELECT id, owner, parent, text, author FROM thinking_nodes WHERE tool=? ORDER BY created", row.id)];
+    const nodes = [...sql("SELECT id, owner, parent, text, x, y, author FROM thinking_nodes WHERE tool=? ORDER BY created", row.id)];
     const isBoard = (definition.zones ?? []).length > 0;
     const isFlow = template === "webbing";
     const buildEntry = (
@@ -366,6 +388,7 @@ function buildRecords(
         title: definition.title || "思考ツール",
         template,
         unit,
+        definition,
         nameA: definition.nameA,
         nameB: definition.nameB,
         updated: 0,
@@ -393,6 +416,13 @@ function buildRecords(
         };
         for (const root of roots) walk(root, 0);
         entry.nodes = flat;
+        entry.webNodes = own.map((n) => ({
+          id: String(n.id),
+          parent: n.parent == null ? null : String(n.parent),
+          text: String(n.text),
+          x: Number(n.x ?? 0.5),
+          y: Number(n.y ?? 0.5),
+        }));
       } else if (isBoard) {
         const own = cards.filter((c) => keep(String(c.owner), String(c.author)));
         if (!own.length) return;
@@ -482,7 +512,13 @@ function buildRecords(
     }
   }
 
-  const records = userIds.map((uid) => {
+  const rubrics = extractRubrics(deck);
+  const rows = itemRows(deck, deckId);
+  // Students follow the class account order (recipients' rank,
+  // then member registration), as in the response gallery — not
+  // the raw id order recordUserIds collects in.
+  const orderedIds = [...userIds].sort(accountOrderFor(sql, deckId));
+  const records = orderedIds.map((uid) => {
     const list = (byUser.get(uid) ?? []).sort(
       (a, b) => a.order - b.order || a.created - b.created,
     );
@@ -491,7 +527,13 @@ function buildRecords(
       name: nameOf(uid),
       answered: list.length,
       total,
-      entries: list.map((x) => x.entry),
+      entries: list.map((x) => {
+        const rowKey = rows.get(`${x.entry.kind}:${x.entry.refId}`);
+        const rubric =
+          (rowKey ? rubrics.byRow.get(rowKey) : undefined) ??
+          rubrics.fallback;
+        return rubric ? { ...x.entry, rubric } : x.entry;
+      }),
     };
   });
   const columns = [...columnByKey.values()]

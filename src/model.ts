@@ -15,6 +15,8 @@ import type { PrevAnswerBinding } from "./prevAnswer.ts";
 import { parseEmbedBinding } from "./embedBinding.ts";
 import type { EmbedBinding } from "./embedBinding.ts";
 import { webLink } from "./webLink.ts";
+import { parseDisplayMode } from "./displayMode.ts";
+import type { DisplayMode } from "./displayMode.ts";
 import { parseChart } from "./chartData.ts";
 import type { ChartData } from "./chartData.ts";
 import { parseAnchor, copyPages } from "./structureData.ts";
@@ -72,7 +74,8 @@ export interface Element {
   }[];
   writingMode?: "horizontal-tb" | "vertical-rl";
   chart?: ChartData;
-  rotation?: 0 | 90 | 180 | 270;
+  /** Clockwise degrees, normalized to [0, 360). Lines keep 0. */
+  rotation?: number;
   flipX?: boolean;
   flipY?: boolean;
   aspectLocked?: boolean;
@@ -105,6 +108,82 @@ export interface Element {
   fill?: string;
   stroke?: string;
 }
+export type BackgroundLayout = "contain" | "cover" | "tile";
+/** An image drawn over the slide's background colour (1.1.0). */
+export interface BackgroundImage {
+  /** Same forms as an image element: a data URL or a deck asset path. */
+  src: string;
+  layout: BackgroundLayout;
+  /** 0–1 (1 = as is, 0 = invisible). */
+  opacity: number;
+  /** Tile width in canvas px (40–480), used when layout is "tile". */
+  tileSize?: number;
+}
+export const BACKGROUND_LAYOUTS: readonly BackgroundLayout[] = [
+  "contain",
+  "cover",
+  "tile",
+];
+export const TILE_SIZE_MIN = 40;
+export const TILE_SIZE_MAX = 480;
+export const defaultBackgroundImage = (src: string): BackgroundImage => ({
+  src,
+  layout: "cover",
+  opacity: 1,
+  tileSize: 160,
+});
+/** The one rule for image sources, shared by image elements and
+ * background images: an embedded data URL or this deck's asset path. */
+export function isImageSource(src: unknown): src is string {
+  return (
+    typeof src === "string" &&
+    (/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(src) ||
+      /^\/api\/decks\/[a-f0-9-]{36}\/assets\/[a-f0-9-]{36}$/.test(src))
+  );
+}
+/** Every image source a slide uses: image elements and the background. */
+export function slideImageSources(slide: Slide): string[] {
+  const sources = slide.elements
+    .filter((e) => e.type === "image")
+    .map((e) => e.src!);
+  if (slide.backgroundImage) sources.push(slide.backgroundImage.src);
+  return sources;
+}
+const clampNumber = (v: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, v));
+/** Normalise a stored background image. Returns undefined when the item
+ * is unusable (unknown layout, non-numeric values) so the slide falls
+ * back to its colour; a src outside the image rule is a hard failure. */
+export function parseBackgroundImage(
+  raw: unknown,
+  fail: () => never,
+): BackgroundImage | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const b = raw as Record<string, unknown>;
+  if (typeof b.src !== "string" || b.src.length > 12_000_000) fail();
+  if (!isImageSource(b.src)) fail();
+  if (!BACKGROUND_LAYOUTS.includes(b.layout as BackgroundLayout))
+    return undefined;
+  const opacity =
+    b.opacity === undefined
+      ? 1
+      : typeof b.opacity === "number" && Number.isFinite(b.opacity)
+        ? clampNumber(b.opacity, 0, 1)
+        : undefined;
+  if (opacity === undefined) return undefined;
+  let tileSize: number | undefined;
+  if (b.tileSize !== undefined) {
+    if (typeof b.tileSize !== "number" || !Number.isFinite(b.tileSize))
+      return undefined;
+    tileSize = clampNumber(b.tileSize, TILE_SIZE_MIN, TILE_SIZE_MAX);
+  }
+  return {
+    src: b.src as string,
+    layout: b.layout as BackgroundLayout,
+    opacity,
+    ...(tileSize === undefined ? {} : { tileSize }),
+  };
+}
 export interface Slide {
   speakerNotes?: string;
   footerLabel?: string;
@@ -116,6 +195,7 @@ export interface Slide {
   y: number;
   title: string;
   background: string;
+  backgroundImage?: BackgroundImage;
   elements: Element[];
 }
 export interface Sheet {
@@ -132,6 +212,13 @@ export interface Sheet {
 export type PresentationRoute = { id: string; name: string; slides: string[] };
 export interface Deck {
   restrictGuests?: boolean;
+  /** Wording used on the students' screens ("easy" = for younger
+   * pupils). Unset = the environment's default. Host-only setting. */
+  displayMode?: DisplayMode;
+  /** When the work is in "easy" mode, whether the host's own screens also
+   * use the easy wording for the student-facing parts (0.210.0). Unset =
+   * off (the host keeps the normal wording). Host-only setting. */
+  teacherFollowsEasy?: boolean;
   guestPageCreation?: "none" | "append" | "insert";
   routes?: PresentationRoute[];
   version: 1;
@@ -371,13 +458,10 @@ export function editorNeighbor(
   dx: number,
   dy: number,
 ): Slide | undefined {
-  if (dx)
-    return deck.slides
-      .filter(
-        (s) =>
-          s.y === current.y && (dx > 0 ? s.x > current.x : s.x < current.x),
-      )
-      .sort((a, b) => (dx > 0 ? a.x - b.x : b.x - a.x))[0];
+  // Left/right follows the same reading order as presentation
+  // (0.212.0): wrap to the next row's head / the row above's tail and
+  // loop at the very ends, via neighbor.
+  if (dx) return neighbor(deck, current, dx, 0);
   if (!dy) return undefined;
   if (deck.linkedRows) return neighbor(deck, current, 0, dy);
   const ys = [...new Set(deck.slides.map((s) => s.y))]
@@ -692,6 +776,13 @@ export function parseDeck(input: string): Deck {
         : { speakerNotes: str(s.speakerNotes, 10000) }),
       ...(s.hidden === undefined || !bool(s.hidden) ? {} : { hidden: true }),
       background: color(s.background),
+      ...(() => {
+        const backgroundImage =
+          s.backgroundImage === undefined
+            ? undefined
+            : parseBackgroundImage(s.backgroundImage, fail);
+        return backgroundImage ? { backgroundImage } : {};
+      })(),
       elements: s.elements.map((e: any): Element => {
         if (
           !e ||
@@ -835,10 +926,11 @@ export function parseDeck(input: string): Deck {
             fail();
           base.survey = parseSurveyBinding(e.survey);
         }
-        if (e.rotation !== undefined)
-          base.rotation = [0, 90, 180, 270].includes(e.rotation)
-            ? e.rotation
-            : fail();
+        if (e.rotation !== undefined) {
+          if (typeof e.rotation !== "number" || !Number.isFinite(e.rotation))
+            fail();
+          base.rotation = ((e.rotation % 360) + 360) % 360;
+        }
         for (const key of ["flipX", "flipY", "aspectLocked"] as const)
           if (e[key] !== undefined) base[key] = bool(e[key]);
         if (e.opacity !== undefined) base.opacity = num(e.opacity, 0, 1);
@@ -921,13 +1013,7 @@ export function parseDeck(input: string): Deck {
           };
         if (e.type === "image") {
           const src = str(e.src, 12_000_000);
-          if (
-            !/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(
-              src,
-            ) &&
-            !/^\/api\/decks\/[a-f0-9-]{36}\/assets\/[a-f0-9-]{36}$/.test(src)
-          )
-            fail();
+          if (!isImageSource(src)) fail();
           return {
             ...base,
             src,
@@ -1188,6 +1274,10 @@ export function parseDeck(input: string): Deck {
       : fail();
   if (d.restrictGuests !== undefined)
     result.restrictGuests = bool(d.restrictGuests);
+  if (d.displayMode !== undefined)
+    result.displayMode = parseDisplayMode(d.displayMode) ?? fail();
+  if (d.teacherFollowsEasy !== undefined)
+    result.teacherFollowsEasy = bool(d.teacherFollowsEasy);
   if (d.routes !== undefined) {
     if (!Array.isArray(d.routes) || d.routes.length > 30) fail();
     const ids = new Set<string>();
@@ -1242,9 +1332,11 @@ export function neighbor(
 ): Slide | undefined {
   if (dx) {
     // Stay in the row first: skip empty cells and land on the nearest
-    // page of the same row, however far it is. Only when the row has no
-    // page left in that direction fall through to the next column that
-    // has pages, starting from its top.
+    // page of the same row, however far it is. When the row has no page
+    // left in that direction, continue in reading order (0.211.0): the
+    // head of the next row that has pages, or back to the tail of the
+    // row above. At the very end, loop around to the first page (back:
+    // to the last page) (0.212.0).
     const inRow = deck.slides
       .filter(
         (s) =>
@@ -1252,11 +1344,20 @@ export function neighbor(
       )
       .sort((a, b) => (dx > 0 ? a.x - b.x : b.x - a.x))[0];
     if (inRow) return inRow;
-    const xs = [...new Set(deck.slides.map((s) => s.x))]
-      .filter((x) => (dx > 0 ? x > current.x : x < current.x))
-      .sort((a, b) => (dx > 0 ? a - b : b - a));
-    const x = xs[0];
-    return deck.slides.filter((s) => s.x === x).sort((a, b) => a.y - b.y)[0];
+    const rows = [...new Set(deck.slides.map((s) => s.y))].sort(
+      (a, b) => a - b,
+    );
+    const y =
+      dx > 0
+        ? (rows.find((r) => r > current.y) ?? rows[0])
+        : ([...rows].reverse().find((r) => r < current.y) ??
+          rows[rows.length - 1]);
+    if (y === undefined) return undefined;
+    const row = deck.slides
+      .filter((s) => s.y === y)
+      .sort((a, b) => a.x - b.x);
+    const target = dx > 0 ? row[0] : row[row.length - 1];
+    return target && target.id !== current.id ? target : undefined;
   }
   return deck.slides
     .filter(

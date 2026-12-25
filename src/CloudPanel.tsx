@@ -22,8 +22,10 @@ import {
 } from "lucide-react";
 import type { Deck } from "./model";
 import { api, CloudWorkspace } from "./cloud";
+import { formatBytes, usageLevel, usagePercent } from "./usageMeter";
 import type { Recipient } from "./preSharing";
 import { SharingManager } from "./SharingManager";
+import { useStudentText } from "./StudentTextContext";
 import type { SharingMember } from "./SharingManager";
 
 declare global {
@@ -55,6 +57,7 @@ export function CloudPanel({
   onLocal: () => void;
   initialTab?: "library";
 }) {
+  const t = useStudentText();
   const button = useRef<HTMLDivElement>(null),
     dialog = useRef<HTMLElement>(null),
     closeButton = useRef<HTMLButtonElement>(null);
@@ -68,7 +71,9 @@ export function CloudPanel({
   function returnToLibraryMore() {
     requestAnimationFrame(() =>
       dialog.current
-        ?.querySelector<HTMLButtonElement>('[aria-label="作品一覧のその他"]')
+        ?.querySelector<HTMLButtonElement>(
+          `[aria-label="${t("cloud.moreMenu")}"]`,
+        )
         ?.focus({ preventScroll: true }),
     );
   }
@@ -179,9 +184,7 @@ export function CloudPanel({
       script.onload = render;
       script.onerror = () => {
         if (alive)
-          setLoginError(
-            "Googleのサインインを読み込めませんでした。接続を確認して開き直してください。",
-          );
+          setLoginError(t("cloud.googleLoadError"));
       };
       document.head.appendChild(script);
       return () => {
@@ -260,12 +263,12 @@ export function CloudPanel({
           <div>
             <h2>
               <Cloud size={24} />
-              {cloud.joinRequest ? "参加申請" : "クラウドの作品"}
+              {cloud.joinRequest ? t("join.title") : t("cloud.title")}
             </h2>
             <p>
               {cloud.joinRequest
-                ? "ホストの承認後に作品へ参加できます"
-                : "作品を開く・共有する・編集できる範囲を決める"}
+                ? t("join.subtitle")
+                : t("cloud.subtitle")}
             </p>
           </div>
           {cloud.user && (
@@ -290,7 +293,7 @@ export function CloudPanel({
                 }
               >
                 <LogOut size={15} />
-                <span>サインアウト</span>
+                <span>{t("cloud.signOut")}</span>
               </button>
             </div>
           )}
@@ -309,34 +312,36 @@ export function CloudPanel({
               <section className="join-waiting" aria-label="参加申請の状況">
                 <h3>
                   {cloud.joinRequest.status === "pending"
-                    ? "ホストの承認を待っています"
+                    ? t("join.pendingTitle")
                     : cloud.joinRequest.status === "rejected"
-                      ? "参加は承認されませんでした"
-                      : "参加申請は失効しました"}
+                      ? t("join.rejectedTitle")
+                      : t("join.expiredTitle")}
                 </h3>
                 <p>
                   {cloud.joinRequest.status === "pending"
-                    ? "参加を申請しました。承認されると作品が開きます。この画面を閉じている間は自動で切り替わりません。"
-                    : "ホストに確認し、必要な場合は新しい招待リンクを受け取ってください。"}
+                    ? t("join.pendingBody")
+                    : t("join.closedBody")}
                 </p>
                 <button
                   className="button outline"
                   disabled={cloud.busy}
                   onClick={() => void cloud.refreshJoinRequest()}
                 >
-                  承認状況を確認
+                  {t("join.check")}
                 </button>
               </section>
             )}
             {cloud.active && (
               <div className="cloud-current-work">
                 <div>
-                  <span className="cloud-eyebrow">開いている作品</span>
+                  <span className="cloud-eyebrow">
+                    {t("cloud.currentWork")}
+                  </span>
                   <strong>{deck.title}</strong>
                 </div>
                 <span className="cloud-role">
                   <ShieldCheck size={15} />
-                  {own ? "ホスト" : "参加中"}
+                  {own ? "ホスト" : t("cloud.roleJoined")}
                 </span>
               </div>
             )}
@@ -374,7 +379,8 @@ export function CloudPanel({
                   onClick={() => setTab("library")}
                 >
                   <FolderOpen size={18} />
-                  作品一覧<span>{cloud.decks.length}</span>
+                  {t("cloud.tabLibrary")}
+                  <span>{cloud.decks.length}</span>
                 </button>
                 <button
                   id="cloud-sharing-tab"
@@ -385,14 +391,14 @@ export function CloudPanel({
                   onClick={() => setTab("sharing")}
                 >
                   <Users size={18} />
-                  共有管理
+                  {t("cloud.tabSharing")}
                 </button>
               </div>
             )}
           </>
         )}
         <div className="cloud-panel-feedback">
-          {cloud.busy && <p role="status">処理しています…</p>}
+          {cloud.busy && <p role="status">{t("cloud.busy")}</p>}
           {cloud.error && (
             <p className="cloud-error" role="alert">
               {cloud.error}
@@ -408,15 +414,13 @@ export function CloudPanel({
           {cloud.joinRequest ? null : !cloud.user ? (
             <div className="cloud-welcome">
               <Cloud size={42} />
-              <h3>作品を保存して、みんなでつくろう</h3>
-              <p>
-                Googleアカウントでサインインすると、作品の保存や共同編集ができます。
-              </p>
+              <h3>{t("cloud.welcomeTitle")}</h3>
+              <p>{t("cloud.welcomeBody")}</p>
               {cloud.clientId ? (
                 <>
                   {cloud.schoolClientId && (
                     <fieldset className="google-account-choice">
-                      <legend>使用するアカウント</legend>
+                      <legend>{t("cloud.accountLegend")}</legend>
                       <label>
                         <input
                           type="radio"
@@ -425,7 +429,7 @@ export function CloudPanel({
                           checked={loginType === "general"}
                           onChange={() => setLoginType("general")}
                         />
-                        一般のGoogleアカウント
+                        {t("cloud.accountGeneral")}
                       </label>
                       <label>
                         <input
@@ -435,16 +439,14 @@ export function CloudPanel({
                           checked={loginType === "school"}
                           onChange={() => setLoginType("school")}
                         />
-                        加賀市の学校アカウント
+                        {t("cloud.accountSchool")}
                       </label>
                     </fieldset>
                   )}
                   <div ref={button} className="google-signin" />
                 </>
               ) : (
-                <p role="status">
-                  クラウド機能は準備中です。端末での編集とJSON保存はそのまま使えます。
-                </p>
+                <p role="status">{t("cloud.preparing")}</p>
               )}
             </div>
           ) : (
@@ -457,23 +459,23 @@ export function CloudPanel({
               >
                 <div className="cloud-library-heading">
                   <div>
-                    <h3>保存した作品・参加した作品</h3>
-                    <p>作品カードの「開く」から編集を始められます。</p>
+                    <h3>{t("cloud.libraryTitle")}</h3>
+                    <p>{t("cloud.libraryHint")}</p>
                   </div>
                   <div className="cloud-library-actions">
                     <ActionMenu
-                      label="作品一覧のその他"
-                      text="その他"
+                      label={t("cloud.moreMenu")}
+                      text={t("cloud.more")}
                       showLabel
                       portal
                       portalContainer={() => dialog.current}
                       items={[
                         {
-                          label: "ごみ箱を開く",
+                          label: t("cloud.openTrash"),
                           action: () => setTrashOpen(true),
                         },
                         {
-                          label: "バックアップと復元",
+                          label: t("cloud.backup"),
                           action: () => setBackupOpen(true),
                         },
                       ]}
@@ -488,15 +490,15 @@ export function CloudPanel({
                       }
                       title={
                         cloud.active && !cloud.isHost && deck.restrictGuests
-                          ? "ホストが担当ページのみの表示に設定しています。"
+                          ? t("cloud.restrictedCopy")
                           : undefined
                       }
                       onClick={() => void cloud.create(deck)}
                     >
                       <Cloud size={17} />
                       {cloud.active
-                        ? "この作品のコピーを作る"
-                        : "この作品をクラウドに保存"}
+                        ? t("cloud.copyWork")
+                        : t("cloud.saveWork")}
                     </button>
                   </div>
                 </div>
@@ -512,7 +514,7 @@ export function CloudPanel({
                       returnToLibraryMore();
                     }}
                   >
-                    ごみ箱を閉じる
+                    {t("cloud.closeTrash")}
                   </button>
                   <CloudTrash cloud={cloud} />
                 </div>
@@ -532,7 +534,7 @@ export function CloudPanel({
                     <Search size={17} />
                     <input
                       aria-label="クラウドの作品を検索"
-                      placeholder="作品名で検索"
+                      placeholder={t("cloud.searchPlaceholder")}
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                     />
@@ -542,9 +544,9 @@ export function CloudPanel({
                     value={listFilter}
                     onChange={(e) => setListFilter(e.target.value)}
                   >
-                    <option value="all">すべての作品</option>
-                    <option value="own">自分の作品</option>
-                    <option value="joined">参加している作品</option>
+                    <option value="all">{t("cloud.filterAll")}</option>
+                    <option value="own">{t("cloud.ownWorks")}</option>
+                    <option value="joined">{t("cloud.joinedWorks")}</option>
                   </select>
                   <button
                     className="quiet"
@@ -552,7 +554,7 @@ export function CloudPanel({
                     onClick={() => void cloud.run(() => cloud.refresh())}
                   >
                     <RefreshCw size={16} />
-                    作品一覧を更新
+                    {t("cloud.refresh")}
                   </button>
                 </div>
                 <div className="cloud-deck-list">
@@ -572,9 +574,7 @@ export function CloudPanel({
                             cloud.needsAttention;
                           if (
                             !reset ||
-                            window.confirm(
-                              "未反映の変更は置き換わります。必要なJSONを保存してから、クラウドの内容を開き直してください。",
-                            )
+                            window.confirm(t("cloud.reopenConfirm"))
                           )
                             void cloud.run(() => cloud.open(saved.id, reset));
                         }}
@@ -582,18 +582,18 @@ export function CloudPanel({
                         <span className="cloud-deck-type">
                           <FolderOpen size={20} />
                           {saved.owner === cloud.user?.id
-                            ? "自分の作品"
-                            : "参加している作品"}
+                            ? t("cloud.ownWorks")
+                            : t("cloud.joinedWorks")}
                           {saved.status === "restoring" && (
-                            <span>復元途中（削除してやり直せます）</span>
+                            <span>{t("cloud.restoring")}</span>
                           )}
                           {cloud.active?.id === saved.id && (
-                            <span>開いています</span>
+                            <span>{t("cloud.opened")}</span>
                           )}
                         </span>
                         <strong>{saved.title}</strong>
                         <small>
-                          更新：
+                          {t("cloud.updated")}
                           {new Date(saved.updated).toLocaleString("ja-JP", {
                             month: "numeric",
                             day: "numeric",
@@ -602,7 +602,7 @@ export function CloudPanel({
                           })}
                         </small>
                         <span className="cloud-deck-cta">
-                          開く
+                          {t("cloud.open")}
                           <ArrowRight size={18} />
                         </span>
                       </button>
@@ -628,15 +628,17 @@ export function CloudPanel({
                           className="icon-button cloud-deck-delete"
                           disabled={cloud.busy}
                           aria-label={`${saved.title}をクラウドから削除`}
-                          title="作品を削除"
+                          title={t("cloud.deleteTitle")}
                           onClick={() => {
                             const complete =
                               !saved.status || saved.status === "ready";
                             if (
                               window.confirm(
                                 complete
-                                  ? `「${saved.title}」をごみ箱へ移動します。共同編集者も開けなくなります。クラウドの作品一覧にあるごみ箱から戻せます。`
-                                  : `未完成の作品「${saved.title}」を削除します。元の作品は変更しません。`,
+                                  ? t("cloud.trashConfirm", { title: saved.title })
+                                  : t("cloud.deleteDraftConfirm", {
+                                      title: saved.title,
+                                    }),
                               )
                             )
                               void cloud.run(async () => {
@@ -662,13 +664,13 @@ export function CloudPanel({
                     <FolderOpen size={32} />
                     <strong>
                       {cloud.decks.length
-                        ? "一致する作品がありません"
-                        : "まだ作品がありません"}
+                        ? t("cloud.noMatch")
+                        : t("cloud.empty")}
                     </strong>
                     <p>
                       {cloud.decks.length
-                        ? "検索条件を変えてみてください。"
-                        : "今つくっている作品をクラウドに保存すると、ここに並びます。"}
+                        ? t("cloud.noMatchHint")
+                        : t("cloud.emptyHint")}
                     </p>
                   </div>
                 )}
@@ -682,29 +684,27 @@ export function CloudPanel({
                 {!cloud.active ? (
                   <div className="cloud-empty">
                     <Users size={32} />
-                    <strong>まず作品を開いてください</strong>
-                    <p>
-                      クラウドに保存した作品を開くと、共有相手や権限を設定できます。
-                    </p>
+                    <strong>{t("cloud.openFirst")}</strong>
+                    <p>{t("cloud.openFirstHint")}</p>
                     <button
                       className="button outline"
                       onClick={() => setTab("library")}
                     >
-                      作品一覧を見る
+                      {t("cloud.showLibrary")}
                     </button>
                   </div>
                 ) : !own ? (
                   <div className="cloud-empty">
                     <ShieldCheck size={32} />
-                    <h3>共有された作品です</h3>
+                    <h3>{t("cloud.sharedTitle")}</h3>
                     <p>
                       {cloud.access.mode === "none"
-                        ? "現在は閲覧のみです。編集の権限はホストが設定します。"
+                        ? t("cloud.accessNone")
                         : cloud.access.mode === "scoped"
-                          ? "ホストが指定した範囲を編集できます。"
-                          : "すべてのスライドを編集できます。"}
+                          ? t("cloud.accessScoped")
+                          : t("cloud.accessAll")}
                     </p>
-                    <small>共有相手の追加や権限変更はホストが行います。</small>
+                    <small>{t("cloud.sharedNote")}</small>
                   </div>
                 ) : (
                   <div className="cloud-sharing-grid">
@@ -847,29 +847,61 @@ export function CloudPanel({
         </div>
         {!cloud.joinRequest && (
           <footer className="cloud-panel-footer">
+            {cloud.usage && (
+              <div
+                className="cloud-usage"
+                data-level={usageLevel(cloud.usage.used, cloud.usage.limit)}
+              >
+                <div className="cloud-usage-head">
+                  <span>{t("cloud.usageTitle")}</span>
+                  <span>
+                    {formatBytes(cloud.usage.used)}
+                    {" / "}
+                    {formatBytes(cloud.usage.limit)}（
+                    {usagePercent(cloud.usage.used, cloud.usage.limit)}%）
+                  </span>
+                </div>
+                <div
+                  className="cloud-usage-bar"
+                  role="progressbar"
+                  aria-label="写真の保存容量の使用割合"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={usagePercent(
+                    cloud.usage.used,
+                    cloud.usage.limit,
+                  )}
+                >
+                  <div
+                    className="cloud-usage-fill"
+                    style={{
+                      width: `${usagePercent(cloud.usage.used, cloud.usage.limit)}%`,
+                    }}
+                  />
+                </div>
+                {usageLevel(cloud.usage.used, cloud.usage.limit) ===
+                  "warn" && (
+                  <p className="cloud-usage-note">{t("cloud.usageWarn")}</p>
+                )}
+                {usageLevel(cloud.usage.used, cloud.usage.limit) ===
+                  "full" && (
+                  <p className="cloud-usage-note">{t("cloud.usageFull")}</p>
+                )}
+                <small>{t("cloud.usageSame")}</small>
+              </div>
+            )}
             {cloud.notice && (
               <details>
-                <summary>保存容量とご利用について</summary>
+                <summary>{t("cloud.noticeSummary")}</summary>
                 <p>{cloud.notice}</p>
-                {cloud.usage && (
-                  <p>
-                    あなたの写真の保存容量：
-                    {cloud.usage.used >= 1_000_000
-                      ? `${(cloud.usage.used / 1_000_000).toFixed(1)}MB`
-                      : `${Math.max(1, Math.round(cloud.usage.used / 1_000))}KB`}
-                    {" / "}
-                    {`${Math.round(cloud.usage.limit / 1_000_000)}MB`}
-                    （同じ写真は1回だけ数えます）
-                  </p>
-                )}
               </details>
             )}
             {cloud.active && (
               <button className="quiet" disabled={cloud.busy} onClick={onLocal}>
-                端末の作品へ戻る
+                {t("cloud.backToLocal")}
               </button>
             )}
-            <span>JSONで端末にも保存できます</span>
+            <span>{t("cloud.jsonHint")}</span>
           </footer>
         )}
       </section>

@@ -1,4 +1,4 @@
-import type { Deck } from "./model";
+import { slideImageSources, type Deck } from "./model";
 
 /**
  * Image adoption: a deck loaded from a file (or copied from another deck)
@@ -18,23 +18,23 @@ export function embeddedImageSources(deck: Deck): string[] {
   const seen = new Set<string>();
   const sources: string[] = [];
   for (const slide of deck.slides)
-    for (const element of slide.elements)
-      if (element.type === "image" && isEmbedded(element.src)) {
-        if (!seen.has(element.src)) {
-          seen.add(element.src);
-          sources.push(element.src);
-        }
+    for (const src of slideImageSources(slide))
+      if (isEmbedded(src) && !seen.has(src)) {
+        seen.add(src);
+        sources.push(src);
       }
   return sources;
 }
 
 export function withoutEmbeddedImages(deck: Deck): Deck {
   const copy = structuredClone(deck);
-  for (const slide of copy.slides)
+  for (const slide of copy.slides) {
     slide.elements = slide.elements.filter(
       (element) =>
         !(element.type === "image" && isEmbedded(element.src)),
     );
+    if (isEmbedded(slide.backgroundImage?.src)) delete slide.backgroundImage;
+  }
   return copy;
 }
 
@@ -58,6 +58,15 @@ export function rewriteImageSources(
       kept.push(element);
     }
     slide.elements = kept;
+    const bg = slide.backgroundImage;
+    if (bg && isEmbedded(bg.src)) {
+      const src = sources.get(bg.src);
+      if (src) bg.src = src;
+      else {
+        delete slide.backgroundImage;
+        dropped++;
+      }
+    }
   }
   return { deck: copy, dropped };
 }

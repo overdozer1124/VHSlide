@@ -1,8 +1,8 @@
 import { useAnswers } from "./AnswerStore";
-import { ConsoleGuide } from "./ConsoleGuide";
 import { ActivityStatusChip } from "./ActivityStatusChip";
 import { SurveyAnswerForm } from "./SurveyAnswerForm";
 import { useActivityPanel } from "./ActivitiesPanel";
+import { useStudentText } from "./StudentTextContext";
 import type { SurveySlideData } from "./SurveySlideContext";
 import { useEffect, useRef, useState } from "react";
 import { api } from "./cloud";
@@ -15,7 +15,6 @@ type Props = {
   userId?: string;
   host: boolean;
   onEmbed?: (survey: SurveyView) => void;
-  onOpenConsole?: () => void;
   onData?: (data: SurveySlideData) => void;
   refreshToken?: number;
   pollActive?: boolean;
@@ -27,7 +26,6 @@ export function SurveyPanel({
   userId,
   host,
   onEmbed,
-  onOpenConsole,
   onData,
   refreshToken,
   pollActive,
@@ -36,6 +34,7 @@ export function SurveyPanel({
 }: Props) {
   const answers = useAnswers();
   const activity = useActivityPanel();
+  const t = useStudentText();
   const open = activity.open && activity.active === "survey";
   const visible = usePageVisible();
   const close = activity.close;
@@ -196,7 +195,7 @@ export function SurveyPanel({
           "下書きを作成しました。「受付を開始」で参加者に公開します。",
         );
       } else if (path.endsWith("/answer"))
-        setMessage("回答を保存しました。受付中は変更できます。");
+        setMessage(t("survey.answerSaved"));
       else if (method === "DELETE") {
         setSelectedId("");
         setMessage("アンケートと回答を削除しました。");
@@ -218,13 +217,10 @@ export function SurveyPanel({
       <p>
         {host
           ? "管理用の回答一覧・CSVはホスト専用です。連動グラフやホストが共有した回答スライドは参加者にも表示します。メールアドレスは共有しません。"
-          : "回答者名・メールアドレスと回答内容はホストが確認します。ホストが共有した回答・氏名は他の参加者にも表示されます。メールアドレスは共有されません。"}
+          : t("survey.privacyNote")}
       </p>
-      {host && <ConsoleGuide onOpenConsole={onOpenConsole} />}
       {!deckId ? (
-        <p>
-          アンケートはクラウドの作品で使えます。「クラウド」から作品を作成または開いて、参加者を招待してください。
-        </p>
+        <p>{t("survey.needWork")}</p>
       ) : (
         <>
           <div className="survey-layout">
@@ -249,7 +245,7 @@ export function SurveyPanel({
                 <p>
                   {host
                     ? "質問を作成し、回答の受付を開始しましょう。"
-                    : "現在、公開されているアンケートはありません。"}
+                    : t("survey.noneOpen")}
                 </p>
               )}
               {surveys.map((s) => (
@@ -263,11 +259,11 @@ export function SurveyPanel({
                   <ActivityStatusChip status={s.status} student={!host} />
                   <span>
                     {s.kind === "text"
-                      ? "記述式"
+                      ? t("survey.kindText")
                       : s.kind === "multiple"
-                        ? "複数選択"
-                        : "単一選択"}
-                    {s.own ? " · 回答済み" : ""}
+                        ? t("survey.kindMultiple")
+                        : t("survey.kindSingleList")}
+                    {s.own ? t("survey.answered") : ""}
                   </span>
                 </button>
               ))}
@@ -470,13 +466,11 @@ export function SurveyPanel({
 
                 </>
               ) : (
-                <p>一覧からアンケートを選んでください。</p>
+                <p>{t("survey.pick")}</p>
               )}
             </main>
           </div>
-          <p className="survey-storage-note">
-            質問と回答はクラウドに保存されます。JSONや完全バックアップには含まれません。回答結果はCSVで保存でき、集計結果はスライドへ挿入して残せます。
-          </p>
+          <p className="survey-storage-note">{t("survey.storageNote")}</p>
         </>
       )}
       {error && (
@@ -485,7 +479,7 @@ export function SurveyPanel({
         </p>
       )}
       {message && <p role="status">{message}</p>}
-      {busy && <p role="status">保存中…</p>}
+      {busy && <p role="status">{t("save.saving")}</p>}
     </>
   );
 }

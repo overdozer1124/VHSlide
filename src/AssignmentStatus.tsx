@@ -1,6 +1,7 @@
 import { assignmentReadiness } from "./assignmentReadiness";
 import type { Deck } from "./model";
 import type { EditAccess } from "./permissions";
+import { useStudentText } from "./StudentTextContext";
 export function AssignmentStatus({
   book,
   access,
@@ -8,19 +9,15 @@ export function AssignmentStatus({
   book: Deck;
   access: EditAccess;
 }) {
+  const t = useStudentText();
   const state = assignmentReadiness(book, access);
   return (
     <small className="assignment-status" data-state={state.kind}>
       {state.summary}
       {!!state.pending.length && (
-        <span>
-          担当ページの準備待ち：{state.pending.join(" / ")}
-          。ページは自動作成されません。
-        </span>
+        <span>{t("assign.pending", { pages: state.pending.join(" / ") })}</span>
       )}
-      {!!state.missing.length && (
-        <span>削除済みの担当範囲があります。編集権限を確認してください。</span>
-      )}
+      {!!state.missing.length && <span>{t("assign.missing")}</span>}
     </small>
   );
 }

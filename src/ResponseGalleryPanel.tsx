@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { useActivityPanel } from "./ActivitiesPanel";
+import { useStudentText } from "./StudentTextContext";
 import { WorksheetContext, useWorksheets } from "./WorksheetContext";
 import { SurveySlideContext } from "./SurveySlideContext";
 import type { Deck, Slide } from "./model";
@@ -49,6 +50,7 @@ export function ResponseGalleryPanel({
 }) {
   const activity = useActivityPanel(),
     ctx = useWorksheets();
+  const t = useStudentText();
   const active = activity.open && activity.active === "gallery";
   const pageVisible = usePageVisible();
   const [preview, setPreview] = useState<ResponseGallery | null>(null),
@@ -56,7 +58,7 @@ export function ResponseGalleryPanel({
     [publishedList, setPublishedList] = useState<ResponseGallery[]>([]),
     [error, setError] = useState(""),
     [names, setNames] = useState(false),
-    [live, setLive] = useState(false),
+    [live, setLive] = useState(true),
     [all, setAll] = useState(true),
     [selected, setSelected] = useState<string[]>([]),
     [compare, setCompare] = useState<string[]>([]),
@@ -179,7 +181,7 @@ export function ResponseGalleryPanel({
   const large = cards.find((c) => c.id === enlarged);
   return (
     <section className="response-gallery">
-      <h3>スライドで回答を共有</h3>
+      <h3>{t("gallery.panelTitle")}</h3>
       {ctx.host ? (
         <>
           <p>
@@ -285,20 +287,24 @@ export function ResponseGalleryPanel({
               aria-label="共有中のスライド"
             >
               {publishedList.map((item) => (
-                <div key={item.slide.id}>
-                  <span>
-                    {item.slide.title || "無題"}（{item.cards.length}人・
-                    {item.names ? "氏名あり" : "匿名"}・
-                    {item.live ? "自動更新" : "共有時点の回答"}）
+                <span
+                  key={item.slide.id}
+                  className="published-chip"
+                  title={`${item.slide.title || "無題"}（${item.cards.length}人・${item.names ? "氏名あり" : "匿名"}・${item.live ? "自動更新" : "共有時点の回答"}）`}
+                >
+                  <span className="published-chip-label">
+                    {item.slide.title || "無題"}（{item.cards.length}人）
                   </span>
                   <button
-                    className="button outline"
+                    type="button"
+                    className="published-chip-stop"
                     disabled={busy}
+                    aria-label={`「${item.slide.title || "無題"}」の共有を停止`}
                     onClick={() => void action("stop", item.slide)}
                   >
-                    このスライドの共有を停止
+                    停止
                   </button>
-                </div>
+                </span>
               ))}
             </div>
           )}
@@ -313,8 +319,8 @@ export function ResponseGalleryPanel({
         <div>
           <p>
             {publishedList.length
-              ? `${publishedList.length}枚の回答スライドが共有されています。`
-              : "ホストが共有すると、ここから回答スライドを閲覧できます。"}
+              ? t("gallery.sharedCount", { n: publishedList.length })
+              : t("gallery.waitHost")}
           </p>
           <button
             className="button primary"
@@ -324,7 +330,7 @@ export function ResponseGalleryPanel({
               onOpenGallery();
             }}
           >
-            共有された回答を開く
+            {t("gallery.openShared")}
           </button>
         </div>
       )}
