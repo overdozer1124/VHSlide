@@ -46,7 +46,7 @@ import {
 const origin = "http://vhslide.test";
 let directory: string, base: string, app: ReturnType<typeof createApplication>;
 let alice: string, bob: string, eve: string;
-async function start() {
+async function start(options: { introPage?: boolean } = {}) {
   app = createApplication({
     directory,
     origin,
@@ -60,6 +60,7 @@ async function start() {
         email: `${credential}@example.test`,
       };
     },
+    ...options,
   });
   app.server.listen(0, "127.0.0.1");
   await once(app.server, "listening");
@@ -1816,4 +1817,14 @@ test("free-edit slides keep saves off the shared counter and the deck, and share
     };
   };
   await exerciseEditSlides(request, id, other, alice, bob, carol, usage, watch);
+});
+
+test("the config offers the introduction page unless the environment turns it off", async () => {
+  const config = async () => (await (await request("/api/config")).json()) as any;
+  assert.equal((await config()).introPage, true);
+  await app.close();
+  await start({ introPage: false });
+  assert.equal((await config()).introPage, false);
+  await app.close();
+  await start();
 });

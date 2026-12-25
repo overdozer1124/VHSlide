@@ -192,6 +192,9 @@ import type {
 import { CloudWorkspace, api, portableDeck } from "./cloud";
 import { thumbnailLabel } from "./ThumbnailFooter";
 import { CloudPanel } from "./CloudPanel";
+import { IntroPage } from "./IntroPage";
+import { shouldShowIntro } from "./introPage";
+import { introOpened, rememberIntroOpened } from "./introStorage";
 import { CloudDocument } from "./CloudContext";
 import {
   activeSheet,
@@ -667,6 +670,27 @@ export default function App() {
       cloud.dispose();
     };
   }, [cloud]);
+  const [introOpen, setIntroOpen] = useState(false);
+  // Decided once, when the session lookup answers: signing out or an expired
+  // session later on must not cover the work with the introduction.
+  useEffect(() => {
+    if (
+      cloud.sessionChecked &&
+      shouldShowIntro({
+        enabled: cloud.introPage,
+        signedIn: !!cloud.user,
+        search: location.search,
+        opened: introOpened(),
+      })
+    )
+      setIntroOpen(true);
+  }, [cloud, cloud.sessionChecked]);
+  const introLink = useRef<HTMLButtonElement>(null);
+  function openApp() {
+    rememberIntroOpened();
+    flushSync(() => setIntroOpen(false));
+    introLink.current?.focus({ preventScroll: true });
+  }
   function returnToLocal() {
     if (
       cloud.active &&
@@ -1873,6 +1897,7 @@ export default function App() {
         (cloud.follow.active && !cloud.isHost) ||
         cloud.viewingRevoked ||
         updatesOpen ||
+        introOpen ||
         cloud.panel ||
         toolsOpen ||
         fitRequest ||
@@ -1984,6 +2009,7 @@ export default function App() {
         (cloud.follow.active && !cloud.isHost) ||
         cloud.viewingRevoked ||
         updatesOpen ||
+        introOpen ||
         cloud.panel ||
         toolsOpen ||
         fitRequest ||
@@ -2026,6 +2052,7 @@ export default function App() {
         (cloud.follow.active && !cloud.isHost) ||
         cloud.viewingRevoked ||
         updatesOpen ||
+        introOpen ||
         cloud.panel ||
         toolsOpen ||
         fitRequest ||
@@ -2066,6 +2093,7 @@ export default function App() {
         (cloud.follow.active && !cloud.isHost) ||
         cloud.viewingRevoked ||
         updatesOpen ||
+        introOpen ||
         cloud.panel ||
         toolsOpen ||
         fitRequest ||
@@ -4022,7 +4050,7 @@ export default function App() {
     <CloudDocument.Provider value={cloud.doc}>
       <div
         aria-hidden={followLocked ? true : undefined}
-        inert={updatesOpen || cloud.panel || historyPending}
+        inert={updatesOpen || introOpen || cloud.panel || historyPending}
         onPointerDownCapture={(event) => {
           if (flight && event.pointerType !== "touch")
             flushSync(() => setFlight(undefined));
@@ -4102,7 +4130,18 @@ export default function App() {
                 />
                 {cloudPresence}
                 {!cloud.active && (
-                  <SaveState cloud={cloud} local={saveStatus} />
+                  <div className="header-local-status">
+                    <SaveState cloud={cloud} local={saveStatus} />
+                    {cloud.introPage && !cloud.user && (
+                      <button
+                        ref={introLink}
+                        className="intro-link"
+                        onClick={() => setIntroOpen(true)}
+                      >
+                        VHSlideについて
+                      </button>
+                    )}
+                  </div>
                 )}
                 {forceAssigned && (
                   <span className="assigned-status" role="status">
@@ -5512,7 +5551,8 @@ export default function App() {
           削除前の版を保存しています…
         </div>
       )}
-      {updatesOpen && (
+      {introOpen && <IntroPage onOpen={openApp} />}
+      {updatesOpen && !introOpen && (
         <Suspense
           fallback={
             <div className="release-history" role="status">

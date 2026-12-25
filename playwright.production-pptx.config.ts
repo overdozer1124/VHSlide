@@ -2,6 +2,7 @@ import { defineConfig } from "@playwright/test";
 import config from "./playwright.config";
 
 // Fresh browser contexts import synthetic files locally; no cloud work is opened.
+import { introSeen } from "./tests/support/intro";
 export default defineConfig({
   ...config,
   testMatch: [
@@ -13,6 +14,7 @@ export default defineConfig({
   webServer: undefined,
   use: {
     ...config.use,
+    storageState: introSeen("https://vhslide.overdozer1124.workers.dev"),
     // Scope trust to the managed proxy CA for this disposable test browser.
     // curl verifies the production response against system trust separately.
     launchOptions: {

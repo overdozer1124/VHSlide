@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
+import { introSeen } from "./tests/support/intro";
 export default defineConfig({
   testDir: "./tests/cloud",
   testMatch: "**/*.spec.ts",
@@ -16,6 +17,8 @@ export default defineConfig({
       args: ["--no-sandbox"],
     },
     trace: "retain-on-failure",
+    // Specs start in the app; intro-page.spec.ts clears this for a first visit.
+    storageState: introSeen("http://127.0.0.1:3187"),
   },
   projects: [
     {

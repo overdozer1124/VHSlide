@@ -148,10 +148,12 @@ test("both configured Google clients identify the same account and reject other 
     clientId: string;
     schoolClientId: string;
     schoolDomain: string;
+    introPage: boolean;
   };
   assert.equal(config.clientId, "test.apps.googleusercontent.com");
   assert.equal(config.schoolClientId, "school.apps.googleusercontent.com");
   assert.equal(config.schoolDomain, "kaga.ed.jp");
+  assert.equal(config.introPage, true);
   const general = await request(
     "/api/auth/google",
     "POST",
