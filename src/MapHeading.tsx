@@ -21,7 +21,7 @@ export function MapHeading({
     <textarea
       className={`map-heading-input ${vertical ? "vertical" : ""}`}
       aria-label={label}
-      title={value || placeholder}
+      title={value || placeholder || label}
       value={draft}
       placeholder={placeholder}
       readOnly={!editable}

@@ -202,7 +202,7 @@ test("presentation fills the available 16:9 area and reveals controls at the scr
   await expect(mode).toHaveAttribute("data-controls-visible", "false");
   await page.mouse.move(bounds.width - 40, bounds.height - 20);
   await expect(mode).toHaveAttribute("data-controls-visible", "true");
-  await page.getByRole("button", { name: "次の話題", exact: true }).click();
+  await page.getByRole("button", { name: "次のページ", exact: true }).click();
   await expect(page.locator(".minimap-caption")).toHaveText("1.2 現在地");
   await page.keyboard.press("ArrowDown");
   await expect(page.locator(".minimap-caption")).toHaveText("2.2 現在地");
@@ -230,7 +230,7 @@ test("touch presentation can reveal hidden controls with a tap and still swipe b
   await expect(mode).toHaveAttribute("data-controls-visible", "false");
   await mode.tap();
   await expect(mode).toHaveAttribute("data-controls-visible", "true");
-  await page.getByRole("button", { name: "次の話題", exact: true }).tap();
+  await page.getByRole("button", { name: "次のページ", exact: true }).tap();
   await expect(page.locator(".minimap-caption")).toHaveText("1.2 現在地");
   const cdp = await page.context().newCDPSession(page),
     b = (await mode.boundingBox())!;

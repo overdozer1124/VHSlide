@@ -650,7 +650,7 @@ export function SlideRail({
                             <button
                               className="rail-insert-row"
                               aria-label={`${y + 1}段目の下に行を挿入`}
-                              title="ここに詳しい段を追加"
+                              title="ここに新しい話題を追加"
                               onClick={() => insert("row", y + 1, cell?.x ?? 0)}
                             >
                               <span />
@@ -957,8 +957,8 @@ export function SlideRail({
                             >
                               <button
                                 className="row-insert-column"
-                                aria-label={`${x + 1}番目の話題の右に列を挿入`}
-                                title="ここに新しい話題を挿入"
+                                aria-label={`${x + 1}番目の列の右に列を挿入`}
+                                title="ここに新しい列を挿入"
                                 onClick={() => insert("column", x + 1, openRow)}
                               >
                                 <Plus size={17} />
