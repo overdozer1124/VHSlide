@@ -2198,6 +2198,7 @@ export class Directory extends DurableObject<Env> {
               "gallery/preview",
               "gallery/publish",
               "gallery/stop",
+              "gallery/update",
               "gallery/counts",
             ].includes(extra)),
         405,

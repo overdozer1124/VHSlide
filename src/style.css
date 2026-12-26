@@ -7974,6 +7974,8 @@ html[data-host-follow="active"] .app-shell .response-field-launch {visibility:hi
 .gallery-published-list { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0; }
 .published-chip { display:inline-flex; align-items:center; gap:8px; max-width:100%; background:#f2f6f0; border:1px solid #d7e2d2; border-radius:999px; padding:3px 4px 3px 12px; font-size:13px; color:#315d4e; }
 .published-chip-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:280px; }
+.published-chip-names { display:inline-flex; align-items:center; gap:5px; min-height:32px; flex-shrink:0; cursor:pointer; }
+.published-names-note { flex-basis:100%; color:var(--color-text-sub, #5c7263); font-size:12px; }
 .published-chip-stop { border:1px solid #b9cdb4; background:#fff; color:#315d4e; border-radius:999px; padding:2px 10px; min-height:32px; font-size:12.5px; cursor:pointer; flex-shrink:0; }
 .published-chip-stop:disabled { opacity:.5; cursor:default; }
 .page-scale-notice { position:fixed; top:12px; left:50%; transform:translateX(-50%); z-index:40000; display:flex; gap:12px; align-items:center; max-width:min(92vw,640px); padding:10px 14px; background:#fff8e1; border:1px solid #d9a441; border-radius:10px; box-shadow:0 6px 24px #173d3833; color:#173d38; font-size:14px; }

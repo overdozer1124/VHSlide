@@ -168,6 +168,27 @@ export function ResponseGalleryPanel({
       setBusy(false);
     }
   }
+  async function updateNames(slideId: string, value: boolean) {
+    setBusy(true);
+    setError("");
+    const version = ++generation.current;
+    try {
+      const data = await api<{
+        gallery: ResponseGallery | null;
+        galleries?: ResponseGallery[];
+      }>(`${endpoint}/update`, {
+        method: "POST",
+        body: JSON.stringify({ slideId, names: value }),
+      });
+      if (version !== generation.current) return;
+      setPublished(data.gallery);
+      setPublishedList(data.galleries ?? (data.gallery ? [data.gallery] : []));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   if (!active) return null;
   const gallery = ctx.host ? preview : null;
   const cards = gallery?.cards ?? [];
@@ -295,6 +316,20 @@ export function ResponseGalleryPanel({
                   <span className="published-chip-label">
                     {item.slide.title || "無題"}（{item.cards.length}人）
                   </span>
+                  {(item.live || item.cards.length > 0) && (
+                    <label className="published-chip-names">
+                      <input
+                        type="checkbox"
+                        checked={item.names}
+                        disabled={busy}
+                        aria-label={`「${item.slide.title || "無題"}」の氏名を表示`}
+                        onChange={(e) =>
+                          void updateNames(item.slide.id, e.target.checked)
+                        }
+                      />
+                      氏名を表示
+                    </label>
+                  )}
                   <button
                     type="button"
                     className="published-chip-stop"
@@ -306,6 +341,9 @@ export function ResponseGalleryPanel({
                   </button>
                 </span>
               ))}
+              <small className="published-names-note">
+                共有したまま氏名の表示を切り替えられます。参加者の画面には約10秒で反映されます。
+              </small>
             </div>
           )}
           {preview && (
