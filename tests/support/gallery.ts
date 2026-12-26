@@ -102,4 +102,16 @@ export async function exerciseGalleryCounts(
     "slide-field": 1,
     "slide-sheet": 1,
   });
+
+  // Switching a running share's names: routed on both servers, host-only.
+  const update = (value: unknown, who: string) =>
+    call(`/api/decks/${id}/gallery/update`, "POST", value, who);
+  const change = { slideId: "slide-not-shared", names: true };
+  assert.equal((await update(change, stranger)).status, 404);
+  assert.equal((await update(change, guest)).status, 403);
+  assert.equal((await update(change, owner)).status, 404);
+  assert.equal(
+    (await update({ ...change, names: "yes" }, owner)).status,
+    400,
+  );
 }

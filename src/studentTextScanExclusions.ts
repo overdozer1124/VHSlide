@@ -361,6 +361,8 @@ export const SCAN_EXCLUSIONS: readonly (readonly [
   ["src/ResponseGalleryPanel.tsx", "自動更新", "host"],
   ["src/ResponseGalleryPanel.tsx", "共有時点の回答", "host"],
   ["src/ResponseGalleryPanel.tsx", "人）", "host"],
+  ["src/ResponseGalleryPanel.tsx", "氏名を表示", "host"],
+  ["src/ResponseGalleryPanel.tsx", "共有したまま氏名の表示を切り替えられます。参加者の画面には約10秒で反映されます。", "host"],
   ["src/ResponseGalleryPanel.tsx", "停止", "host"],
   ["src/ResponseGalleryPanel.tsx", "選択したスライドのプレビュー：", "host"],
   ["src/ResponseGalleryPanel.tsx", "人。公開後のレイアウトは共有時点の状態です。ページを変更した場合は再度共有してください。", "host"],

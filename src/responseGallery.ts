@@ -259,6 +259,51 @@ export function galleryBuild(
     ...(unanswered ? { unanswered } : {}),
   };
 }
+/** A frozen snapshot with only its names switched. The shared answers
+ * stay the ones the host published: answers saved since then must not
+ * become public because of a names change. */
+function renameSnapshot(
+  sql: HistorySQL,
+  deck: string,
+  actor: string,
+  slide: Slide,
+  config: Config,
+  snapshot: ResponseGallery,
+): ResponseGallery {
+  const renamed = { ...snapshot, names: config.names };
+  if (!snapshot.cards.length) return renamed;
+  const real = new Map<string, string>();
+  if (config.names) {
+    // Snapshots stored before authorKey existed cannot be matched to
+    // their respondents, so those are rebuilt whole.
+    if (snapshot.cards.some((card) => !card.authorKey))
+      return galleryBuild(sql, deck, actor, slide, config);
+    const current = galleryBuild(sql, deck, actor, slide, {
+      participants: config.participants,
+      names: true,
+      live: false,
+    });
+    for (const card of current.cards) real.set(card.authorKey!, card.name);
+  }
+  const numbers = new Map(
+    Object.values(config.aliases ?? {}).map((a) => [a.id, a.number]),
+  );
+  return {
+    ...renamed,
+    cards: snapshot.cards.map((card, index) => {
+      const name =
+        (card.authorKey && real.get(card.authorKey)) ||
+        `回答 ${numbers.get(card.id) ?? index + 1}`;
+      return {
+        ...card,
+        name,
+        worksheets: card.worksheets.map((sheet) =>
+          sheet.own ? { ...sheet, own: { ...sheet.own, name } } : sheet,
+        ),
+      };
+    }),
+  };
+}
 export function galleryCommand(
   sql: HistorySQL,
   deck: string,
@@ -303,17 +348,18 @@ export function galleryCommand(
       JSON.stringify(data.snapshots),
     );
   };
-  if (action === "read") {
-    const data = stored();
-    const galleries = data.slides.map((slide, index) => {
+  const view = (data: ReturnType<typeof stored>) =>
+    data.slides.map((slide, index): ResponseGallery => {
       const config = data.configs[index];
       const gallery = !config.live
         ? data.snapshots[index]
         : galleryBuild(sql, deck, actor, slide, config);
       const shares = galleryShareViews(sql, deck, slide.id);
-      if (shares.length) gallery.editSlides = shares;
-      return gallery;
+      return shares.length ? { ...gallery, editSlides: shares } : gallery;
     });
+  if (action === "read") {
+    const data = stored();
+    const galleries = view(data);
     if (row && data.configs.some((config) => config.live)) {
       const encoded = JSON.stringify(
         Array.isArray(JSON.parse(row.config)) ? data.configs : data.configs[0],
@@ -342,6 +388,33 @@ export function galleryCommand(
     }
     deleteGalleryShares(sql, deck, value.slideId as string);
     return { gallery: data.snapshots[0] ?? null, galleries: data.snapshots };
+  }
+  if (action === "update") {
+    // Switches the names of a running share in place.
+    check(
+      typeof value?.names === "boolean",
+      400,
+      "設定を確認してください。",
+    );
+    const data = stored();
+    const index = data.slides.findIndex((slide) => slide.id === value.slideId);
+    check(index >= 0, 404, "共有が見つかりません。");
+    const config = data.configs[index];
+    config.names = value.names;
+    if (!config.live)
+      data.snapshots[index] = renameSnapshot(
+        sql,
+        deck,
+        actor,
+        data.slides[index],
+        config,
+        data.snapshots[index],
+      );
+    // Building the live galleries may number new respondents, so the
+    // configs are saved after it.
+    const galleries = view(data);
+    save(data);
+    return { gallery: galleries[0] ?? null, galleries };
   }
   if (action === "counts") {
     const list = (value as { slides?: unknown })?.slides;

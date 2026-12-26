@@ -195,6 +195,37 @@ test("publishing from the console is a live share by default", async ({
     });
     await expect(workspace).toBeVisible();
     await expect(workspace).toContainText("更新された回答");
+
+    // Names switch on the running share: the student's open workspace
+    // follows without re-publishing, in both directions.
+    const studentName = `${prefix}-student`;
+    await expect(workspace).toContainText("回答 1");
+    await expect(workspace).not.toContainText(studentName);
+    const namesToggle = consoleView
+      .getByLabel("共有中のスライド")
+      .getByRole("checkbox", { name: /の氏名を表示$/ });
+    await expect(namesToggle).not.toBeChecked();
+    await namesToggle.click();
+    await expect(namesToggle).toBeChecked();
+    await expect(workspace).toContainText(studentName, { timeout: 20_000 });
+    await namesToggle.click();
+    await expect(namesToggle).not.toBeChecked();
+    await expect(workspace).not.toContainText(studentName, {
+      timeout: 20_000,
+    });
+
+    // The answer-slides panel has the same switch.
+    await page.goto(`/?room=${id}`);
+    await page.getByRole("button", { name: "フォーム", exact: true }).click();
+    const panel = page.locator(".activity-panel");
+    await panel.getByRole("tab", { name: "共有・提示", exact: true }).click();
+    await panel.getByRole("tab", { name: "回答スライド", exact: true }).click();
+    const panelToggle = panel
+      .getByLabel("共有中のスライド")
+      .getByRole("checkbox", { name: /の氏名を表示$/ });
+    await panelToggle.click();
+    await expect(panelToggle).toBeChecked();
+    await expect(workspace).toContainText(studentName, { timeout: 20_000 });
   } finally {
     await context.close();
   }

@@ -2123,6 +2123,7 @@ export function createApplication(options: Options) {
                   "gallery/preview",
                   "gallery/publish",
                   "gallery/stop",
+                  "gallery/update",
                   "gallery/counts",
                 ].includes(extra)),
             405,

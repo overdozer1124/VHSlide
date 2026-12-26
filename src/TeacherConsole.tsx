@@ -1481,6 +1481,8 @@ function ConsoleStudentSlides({
   const [publishedList, setPublishedList] = useState<ResponseGallery[]>([]);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareError, setShareError] = useState("");
+  // Drops a list read that started before a share command finished.
+  const shareVersion = useRef(0);
   const ZOOM_KEY = "vhslide-console-card-zoom";
   const [zoomPct, setZoomPct] = useState(() => {
     try {
@@ -1534,12 +1536,13 @@ function ConsoleStudentSlides({
     if (!deckId || !visible) return;
     let stopped = false;
     const load = async () => {
+      const version = shareVersion.current;
       try {
         const data = await api<{
           gallery: ResponseGallery | null;
           galleries?: ResponseGallery[];
         }>(`/api/decks/${deckId}/gallery`);
-        if (!stopped)
+        if (!stopped && version === shareVersion.current)
           setPublishedList(
             data.galleries ?? (data.gallery ? [data.gallery] : []),
           );
@@ -1555,8 +1558,9 @@ function ConsoleStudentSlides({
     };
   }, [deckId, visible]);
   async function share(
-    command: "publish" | "stop",
+    command: "publish" | "stop" | "update",
     targetSlideId?: string,
+    showNames?: boolean,
   ) {
     if (!deckId || shareBusy) return;
     setShareBusy(true);
@@ -1576,11 +1580,14 @@ function ConsoleStudentSlides({
                 names,
                 live,
               }
-            : targetSlideId
-              ? { slideId: targetSlideId }
-              : {},
+            : command === "update"
+              ? { slideId: targetSlideId, names: showNames }
+              : targetSlideId
+                ? { slideId: targetSlideId }
+                : {},
         ),
       });
+      shareVersion.current++;
       setPublishedList(data.galleries ?? (data.gallery ? [data.gallery] : []));
     } catch (e) {
       setShareError((e as Error).message);
@@ -1766,6 +1773,20 @@ function ConsoleStudentSlides({
                     <span className="published-chip-label">
                       {item.slide.title || "無題"}（{item.cards.length}人）
                     </span>
+                    {(item.live || item.cards.length > 0) && (
+                      <label className="published-chip-names">
+                        <input
+                          type="checkbox"
+                          checked={item.names}
+                          disabled={shareBusy}
+                          aria-label={`「${item.slide.title || "無題"}」の氏名を表示`}
+                          onChange={(e) =>
+                            void share("update", item.slide.id, e.target.checked)
+                          }
+                        />
+                        氏名を表示
+                      </label>
+                    )}
                     <button
                       type="button"
                       className="published-chip-stop"
@@ -1777,6 +1798,9 @@ function ConsoleStudentSlides({
                     </button>
                   </span>
                 ))}
+                <small className="published-names-note">
+                  共有したまま氏名の表示を切り替えられます。参加者の画面には約10秒で反映されます。
+                </small>
               </div>
             )}
             {shareError && <p role="alert">{shareError}</p>}
