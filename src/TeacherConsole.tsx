@@ -1472,7 +1472,6 @@ function ConsoleStudentSlides({
   const [gallery, setGallery] = useState<ResponseGallery | null>(null);
   const [error, setError] = useState("");
   const [enlargedId, setEnlargedId] = useState<string>();
-  const [names, setNames] = useState(false);
   const [live, setLive] = useState(true);
   const [all, setAll] = useState(true);
   const [selected, setSelected] = useState<string[]>([]);
@@ -1577,7 +1576,8 @@ function ConsoleStudentSlides({
                 slide: slideRef.current,
                 append: true,
                 participants: all ? null : selected,
-                names,
+                // Always starts anonymous; names are switched per slide in the shared list.
+                names: false,
                 live,
               }
             : command === "update"
@@ -1700,14 +1700,6 @@ function ConsoleStudentSlides({
               </span>
             </div>
             <div className="console-share-row">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={names}
-                  onChange={(e) => setNames(e.target.checked)}
-                />
-                氏名を表示（未選択なら匿名）
-              </label>
               <label>
                 <input
                   type="checkbox"

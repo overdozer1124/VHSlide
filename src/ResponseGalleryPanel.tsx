@@ -57,7 +57,6 @@ export function ResponseGalleryPanel({
     [published, setPublished] = useState<ResponseGallery | null>(null),
     [publishedList, setPublishedList] = useState<ResponseGallery[]>([]),
     [error, setError] = useState(""),
-    [names, setNames] = useState(false),
     [live, setLive] = useState(true),
     [all, setAll] = useState(true),
     [selected, setSelected] = useState<string[]>([]),
@@ -148,7 +147,8 @@ export function ResponseGalleryPanel({
           ...(command === "publish" ? { append: true } : {}),
           ...(command === "stop" && target ? { slideId: target.id } : {}),
           participants: command === "preview" || all ? null : selected,
-          names,
+          // Sharing always starts anonymous; names are switched per slide in the shared list.
+          names: false,
           live,
         }),
       });
@@ -244,14 +244,6 @@ export function ResponseGalleryPanel({
             </p>
           )}
           <div className="gallery-controls">
-            <label>
-              <input
-                type="checkbox"
-                checked={names}
-                onChange={(e) => setNames(e.target.checked)}
-              />
-              氏名を表示（未選択なら匿名）
-            </label>
             <label>
               <input
                 type="checkbox"
