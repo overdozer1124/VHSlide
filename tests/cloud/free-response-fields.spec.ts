@@ -263,22 +263,28 @@ test("free input creation, blur/idle autosave, pending recovery, read-only anony
     await page.getByRole("button", { name: "授業コンソール" }).click();
     const consoleView = page.getByRole("region", { name: "授業コンソール" });
     await consoleView.getByRole("tab", { name: "生徒のスライド" }).click();
-    // The rail filter leaves only the slide that has an answer, and the
-    // thumbnail is highlighted with its answer count.
-    await consoleView
-      .getByRole("button", { name: "回答があるスライドだけ" })
-      .click();
+    // The answered-only rail filter starts on in this view. It leaves only
+    // the slide that has an answer, highlighted with its answer count.
+    await expect(
+      consoleView.getByRole("button", { name: "回答があるスライドだけ" }),
+    ).toHaveAttribute("aria-pressed", "true");
     const formSlideThumb = consoleView.locator(
       ".console-rail-slide.has-answers",
     );
     await expect(formSlideThumb).toHaveCount(1, { timeout: 20_000 });
     await expect(formSlideThumb).toContainText("回答1人");
     await expect(consoleView.locator(".console-rail-slide")).toHaveCount(1);
+    // The console opens on the page being edited (the empty one here);
+    // pick the slide that has the answer.
+    await formSlideThumb.click();
     await expect(consoleView.locator(".console-card")).toHaveCount(1);
-    await expect(consoleView.locator(".console-card textarea")).toHaveValue(
-      "通信復帰後の回答",
-    );
-    await expect(consoleView.locator(".console-card textarea")).toBeDisabled();
+    // Read-only answers are plain scrollable text, not input fields.
+    await expect(
+      consoleView.locator(".console-card .worksheet-preview-text"),
+    ).toHaveText("通信復帰後の回答");
+    await expect(
+      consoleView.locator(".console-card").getByRole("textbox"),
+    ).toHaveCount(0);
     expect(
       (await (await guest.request.get(`/api/decks/${id}/gallery`)).json())
         .gallery,
@@ -320,11 +326,24 @@ test("free input creation, blur/idle autosave, pending recovery, read-only anony
       name: "共有された回答スライド",
     });
     await expect(workspace).toBeVisible();
-    await expect(workspace.locator(".response-workspace-card")).toHaveCount(1);
+    // Every shared slide is listed in its own section (since 0.168.1).
+    const firstShared = workspace.getByRole("region", {
+      name: /あたらしいページ$/,
+    });
+    const secondShared = workspace.getByRole("region", {
+      name: /別の共有スライド$/,
+    });
+    await expect(firstShared.locator(".response-workspace-card")).toHaveCount(
+      1,
+    );
+    await expect(secondShared.locator(".response-workspace-card")).toHaveCount(
+      1,
+    );
+    await expect(workspace.locator(".response-workspace-card")).toHaveCount(2);
     await guest.screenshot({
       path: info.outputPath("shared-response-map.png"),
     });
-    await expect(workspace.locator(".response-workspace-card")).toContainText(
+    await expect(firstShared.locator(".response-workspace-card")).toContainText(
       "回答 1",
     );
     await expect(workspace).not.toContainText("free-guest");
@@ -337,12 +356,19 @@ test("free input creation, blur/idle autosave, pending recovery, read-only anony
     await expect(
       workspace.getByText("別の共有スライド · 1人の回答"),
     ).toBeVisible();
-    await workspace.getByRole("button", { name: "回答 1の回答を閲覧" }).click();
+    await secondShared
+      .getByRole("button", { name: "回答 1の回答を閲覧" })
+      .click();
     await expect(workspace).toContainText("閲覧のみ");
     await expect(
       workspace.getByRole("complementary", { name: "回答一覧" }),
     ).toBeVisible();
-    await expect(workspace.getByRole("textbox")).toBeDisabled();
+    await expect(
+      workspace.locator(
+        ".response-workspace-detail .worksheet-preview-text",
+      ),
+    ).toHaveText("通信復帰後の回答");
+    await expect(workspace.getByRole("textbox")).toHaveCount(0);
     await guest.screenshot({
       path: info.outputPath("shared-response-detail.png"),
     });
@@ -362,8 +388,8 @@ test("free input creation, blur/idle autosave, pending recovery, read-only anony
     await launcher(guest).click();
     await guest.getByRole("button", { name: "共有された回答を開く" }).click();
     await expect(
-      workspace.locator(".response-workspace-card textarea"),
-    ).toHaveValue("みんなへの最新の回答");
+      firstShared.locator(".response-workspace-card .worksheet-preview-text"),
+    ).toHaveText("みんなへの最新の回答");
     await consoleView
       .getByRole("button", { name: "すべての共有を停止", exact: true })
       .click();
@@ -403,9 +429,18 @@ test("free input creation, blur/idle autosave, pending recovery, read-only anony
       .getByRole("button", { name: "選択した回答を比較" })
       .click();
     await expect(consoleView.locator(".console-card")).toHaveCount(2);
+    const firstAnswer = await consoleView
+      .locator(".console-card")
+      .first()
+      .locator(".worksheet-preview-text")
+      .innerText();
+    expect(["みんなへの最新の回答", "ホストの入力"]).toContain(firstAnswer);
     await consoleView.locator(".console-card-name").first().click();
     const enlarged = page.getByRole("dialog", { name: /の回答$/ });
-    await expect(enlarged.getByRole("textbox")).toBeDisabled();
+    await expect(enlarged.locator(".worksheet-preview-text")).toHaveText(
+      firstAnswer,
+    );
+    await expect(enlarged.getByRole("textbox")).toHaveCount(0);
     await enlarged.getByRole("button", { name: "閉じる" }).click();
     await expect(enlarged).toHaveCount(0);
     await expect(consoleView).toBeVisible();
@@ -463,8 +498,9 @@ test("creates an image and drawing response field directly on a slide", async ({
   });
   const { id } = await created.json();
   await page.goto(`/?room=${id}`);
+  // The guest settings moved into the host-only teacher console.
   await expect(
-    page.getByRole("button", { name: "ゲストの設定" }),
+    page.getByRole("button", { name: "授業コンソール", exact: true }),
   ).toBeVisible();
   await page.locator(".thumbnail").first().click();
   await launcher(page).click();

@@ -535,13 +535,12 @@ test("step 5 temporarily shows unassigned pages and maps without changing saved 
       })
     ).status(),
   ).toBe(200);
-  if (
-    !(await page.getByRole("dialog", { name: "ゲストの表示設定" }).isVisible())
-  )
-    await page
-      .getByRole("button", { name: "ゲストの設定", exact: true })
-      .click();
+  // The guest display policy lives in the teacher console.
+  await page
+    .getByRole("button", { name: "授業コンソール", exact: true })
+    .click();
   await page.getByLabel("ゲストの表示範囲").selectOption("assigned");
+  await page.getByRole("button", { name: "閉じる", exact: true }).click();
   await expect(page.locator(".cloud-presence")).toContainText(
     "クラウドに保存済み",
   );
@@ -1311,6 +1310,10 @@ test("gather requests reach the host over the presentation view", async ({
   try {
     await scopeLogin(guest, guestName);
     await guest.goto(`/?room=${id}`);
+    // Until the room loads, the map shows the local sample's thumbnails.
+    await expect(guest.locator(".cloud-presence")).toContainText(
+      "クラウドに保存済み",
+    );
     await guest.locator(".thumbnail").nth(4).click();
     await expect(
       guest.locator(".editor-workspace .editor-slide-layer.is-current .slide-canvas"),
