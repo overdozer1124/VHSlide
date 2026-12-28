@@ -150,7 +150,7 @@ for (const role of ["assigned", "commenter", "viewer"] as const) {
           .first()
           .click({ button: "right" });
         const menu = guest.getByRole("menu", {
-          name: "ページの操作",
+          name: "1段目の操作",
           exact: true,
         });
         await expect(menu).toContainText(
@@ -317,7 +317,7 @@ test("live permission changes cancel a pending map move and restore authorized c
       .locator(".slide-card .thumbnail")
       .first()
       .click({ button: "right" });
-    const menu = guest.getByRole("menu", { name: "ページの操作", exact: true });
+    const menu = guest.getByRole("menu", { name: "1段目の操作", exact: true });
     await expect(
       menu.getByRole("menuitem", { name: "このページを削除", exact: true }),
     ).toBeDisabled();

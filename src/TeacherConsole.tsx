@@ -134,8 +134,11 @@ export function TeacherConsole({
   const webbingCtx = useWebbing();
   const visible = usePageVisible();
   const [mode, setMode] = useState<ConsoleMode>("slides");
-  const [onlyRelevant, setOnlyRelevant] = useState(false);
+  // Until the teacher chooses, each view has its own default: answered
+  // slides only in student-slides, every slide in group maps.
+  const [onlyRelevant, setOnlyRelevant] = useState<boolean>();
   const [answerCounts, setAnswerCounts] = useState<Record<string, number>>({});
+  const [countsLoaded, setCountsLoaded] = useState(false);
   // Per-slide answer counts (same aggregation as the gallery preview),
   // polled only while the student-slides mode is on screen: they drive
   // the rail highlights and the "only slides with answers" filter.
@@ -160,7 +163,10 @@ export function TeacherConsole({
           })),
         }));
       if (!payload.length) {
-        if (!stopped) setAnswerCounts({});
+        if (!stopped) {
+          setAnswerCounts({});
+          setCountsLoaded(true);
+        }
         return;
       }
       try {
@@ -168,7 +174,10 @@ export function TeacherConsole({
           `/api/decks/${deckId}/gallery/counts`,
           { method: "POST", body: JSON.stringify({ slides: payload }) },
         );
-        if (!stopped) setAnswerCounts(data.counts ?? {});
+        if (!stopped) {
+          setAnswerCounts(data.counts ?? {});
+          setCountsLoaded(true);
+        }
       } catch {
         /* The highlight is best-effort; the main views surface errors. */
       }
@@ -212,7 +221,7 @@ export function TeacherConsole({
         ? slideWrites(s)
         : 0;
   const relevantMode = mode === "slides" || mode === "groups";
-  const filterActive = onlyRelevant && relevantMode;
+  const filterActive = relevantMode && (onlyRelevant ?? mode === "slides");
   const toggleFilter = () => {
     if (filterActive) {
       setOnlyRelevant(false);
@@ -434,7 +443,9 @@ export function TeacherConsole({
           {filterActive && !slides.some((s) => relevance(s) > 0) && (
             <p>
               {mode === "slides"
-                ? "回答があるスライドはまだありません。"
+                ? deckId && !countsLoaded
+                  ? "回答があるスライドを確認しています…"
+                  : "回答があるスライドはまだありません。"
                 : "書き込みがあるスライドはまだありません。"}
             </p>
           )}

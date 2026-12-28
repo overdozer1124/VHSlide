@@ -262,12 +262,31 @@ test("free input creation, blur/idle autosave, pending recovery, read-only anony
     );
     await page.getByRole("button", { name: "授業コンソール" }).click();
     const consoleView = page.getByRole("region", { name: "授業コンソール" });
+    // The answered-only rail filter is on as soon as the console opens,
+    // before any tab is pressed, and only the answered slide is listed.
+    const answeredOnly = consoleView.getByRole("button", {
+      name: "回答があるスライドだけ",
+    });
+    const railSlides = consoleView.locator(".console-rail-slide");
+    const railRows = consoleView.locator(".console-rail-item");
+    await expect(answeredOnly).toHaveAttribute("aria-pressed", "true");
+    await expect(railSlides).toHaveCount(1, { timeout: 20_000 });
+    await expect(railSlides).toContainText("回答1人");
+    await expect(railRows).toHaveCount(1);
+    // The teacher can still turn it off; reopening starts filtered again.
+    await answeredOnly.click();
+    await expect(answeredOnly).toHaveAttribute("aria-pressed", "false");
+    await expect(railRows).toHaveCount(2);
+    await consoleView
+      .getByRole("button", { name: "閉じる", exact: true })
+      .click();
+    await expect(consoleView).toHaveCount(0);
+    await page.getByRole("button", { name: "授業コンソール" }).click();
+    await expect(answeredOnly).toHaveAttribute("aria-pressed", "true");
     await consoleView.getByRole("tab", { name: "生徒のスライド" }).click();
     // The answered-only rail filter starts on in this view. It leaves only
     // the slide that has an answer, highlighted with its answer count.
-    await expect(
-      consoleView.getByRole("button", { name: "回答があるスライドだけ" }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await expect(answeredOnly).toHaveAttribute("aria-pressed", "true");
     const formSlideThumb = consoleView.locator(
       ".console-rail-slide.has-answers",
     );
