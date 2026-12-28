@@ -96,7 +96,9 @@ test("free-edit slide: student builds a copy, host sees it in the console", asyn
     .getByRole("button", { name: "このスライドの写しを土台にする" })
     .click();
   await panel.getByRole("button", { name: "受付を開始" }).click();
-  await expect(panel.getByText("受付中")).toBeVisible({ timeout: 15_000 });
+  await expect(panel.getByText("受付中", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
   await panel
     .getByRole("button", { name: "生徒の編集用を閉じる" })
     .click({ timeout: 5_000 })
@@ -528,7 +530,9 @@ test("free-edit slide: blank base starts from an empty page", async ({
     timeout: 15_000,
   });
   await panel.getByRole("button", { name: "受付を開始" }).click();
-  await expect(panel.getByText("受付中")).toBeVisible({ timeout: 15_000 });
+  await expect(panel.getByText("受付中", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
 
   // The stored base is an empty page on the same entry slide.
   const hostList = await (
@@ -593,7 +597,9 @@ test("group definition: a group edits one slide together", async ({
     timeout: 15_000,
   });
   await panel.getByRole("button", { name: "受付を開始" }).click();
-  await expect(panel.getByText("受付中")).toBeVisible({ timeout: 15_000 });
+  await expect(panel.getByText("受付中", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
 
   const joinAndOpen = async (name: string, groupId: string) => {
     const context = await browser.newContext({ baseURL: scopeOrigin });
@@ -678,7 +684,9 @@ test("group definition: two members editing at once get the conflict choice", as
     timeout: 15_000,
   });
   await panel.getByRole("button", { name: "受付を開始" }).click();
-  await expect(panel.getByText("受付中")).toBeVisible({ timeout: 15_000 });
+  await expect(panel.getByText("受付中", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
   const hostList = await (
     await page.request.get(`/api/decks/${id}/edit-slides?ecaps=editgroup`, {
       headers,
@@ -791,7 +799,9 @@ test("group definition: a student moved to another group cannot overwrite it", a
     timeout: 15_000,
   });
   await panel.getByRole("button", { name: "受付を開始" }).click();
-  await expect(panel.getByText("受付中")).toBeVisible({ timeout: 15_000 });
+  await expect(panel.getByText("受付中", { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
   const hostList = await (
     await page.request.get(`/api/decks/${id}/edit-slides?ecaps=editgroup`, {
       headers,

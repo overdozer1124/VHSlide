@@ -111,7 +111,17 @@ test("a choice and its reason save independently and appear together in CSV", as
     ).toHaveValue("選んだ理由です");
     await page.getByRole("button", { name: "フォーム", exact: true }).click();
     await page.getByRole("tab", { name: "ワークシート", exact: true }).click();
-    await expect(page.getByRole("dialog")).toContainText("選んだ理由です");
+    // Results live in the teacher console, not in the worksheet dialog.
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "授業コンソールを開く" })
+      .click();
+    await expect(page.locator(".activity-panel")).toBeHidden();
+    const consoleView = page.getByRole("region", { name: "授業コンソール" });
+    await consoleView.getByRole("tab", { name: "回答一覧" }).click();
+    await expect(consoleView.locator(".worksheet-results")).toContainText(
+      "選んだ理由です",
+    );
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "入力結果をCSV保存" }).click();
     const saved = await download;
@@ -120,16 +130,14 @@ test("a choice and its reason save independently and appear together in CSV", as
     for await (const chunk of stream) csv += chunk.toString();
     expect(csv).toContain("選んだ理由です");
     expect(csv).toContain("どれを選びますか？：理由");
-    // Answer-slide sharing lives in the teacher console now.
-    await page.locator(".activity-panel header button").click();
-    await expect(page.locator(".activity-panel")).toBeHidden();
-    await page.getByRole("button", { name: "授業コンソール" }).click();
-    const consoleView = page.getByRole("region", { name: "授業コンソール" });
+    // Answer-slide sharing lives in the teacher console too.
     await consoleView.getByRole("tab", { name: "生徒のスライド" }).click();
-    await expect(consoleView.locator(".console-card textarea")).toHaveValue(
-      "選んだ理由です",
-      { timeout: 20_000 },
-    );
+    // Read-only answers are plain scrollable text, not input fields.
+    await expect(
+      consoleView.locator(
+        ".console-card .worksheet-reason .worksheet-preview-text",
+      ),
+    ).toHaveText("選んだ理由です", { timeout: 20_000 });
     await consoleView
       .getByRole("button", { name: "このスライドの回答を全員に共有" })
       .click();

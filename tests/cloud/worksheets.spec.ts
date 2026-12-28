@@ -490,11 +490,14 @@ test("worksheet templates embed on slides, save per account, export named CSV an
       });
       if (scroll.overflow) {
         const positionBefore = (await hostCard.boundingBox())!;
-        await page.mouse.move(scroll.left, scroll.mid);
-        await page.mouse.wheel(0, 100);
-        await expect
-          .poll(() => hostCard.evaluate((el) => el.scrollTop))
-          .toBeGreaterThan(0);
+        // The card itself still scrolls when its content overflows.
+        await expect(hostCard).toHaveCSS("overflow-y", "auto");
+        expect(
+          await hostCard.evaluate((el) => {
+            el.scrollTop = 100;
+            return el.scrollTop;
+          }),
+        ).toBeGreaterThan(0);
         await hostCard.evaluate((el) => {
           el.scrollTop = 0;
         });
@@ -505,6 +508,17 @@ test("worksheet templates embed on slides, save per account, export named CSV an
         const positionAfter = (await hostCard.boundingBox())!;
         expect(positionAfter.x).toBe(positionBefore.x);
         expect(positionAfter.y).toBe(positionBefore.y);
+        // Since 0.100.2 a wheel over a form (outside its inputs) pages the
+        // slides instead of scrolling the form.
+        const position = page.locator(".canvas-page-position");
+        await expect(position).toContainText("1.1");
+        await page.mouse.move(scroll.left, scroll.mid);
+        await page.mouse.wheel(0, 100);
+        await expect(position).toContainText("2.1");
+        await page.mouse.wheel(0, -100);
+        await expect(position).toContainText("1.1");
+        await expect(hostCard).toBeVisible();
+        expect(await hostCard.evaluate((el) => el.scrollTop)).toBe(0);
       }
       await hostCard.evaluate((node) => {
         (node as HTMLElement).style.height = "";
@@ -687,6 +701,14 @@ test("worksheet templates embed on slides, save per account, export named CSV an
     await modal(page)
       .getByRole("button", { name: /朝食の理由と工夫/ })
       .click();
+    // Results live in the teacher console (trial #5 D1=B).
+    await modal(page)
+      .getByRole("button", { name: "授業コンソールを開く" })
+      .click();
+    await page
+      .getByRole("region", { name: "授業コンソール" })
+      .getByRole("tab", { name: "回答一覧" })
+      .click();
     await expect(page.locator(".worksheet-results")).toContainText(
       "worksheet-guest",
     );
@@ -717,10 +739,25 @@ test("worksheet templates embed on slides, save per account, export named CSV an
     expect(
       parseDeck(portable).slides[0].elements.some((e) => !!e.worksheet),
     ).toBe(true);
+    await page.getByRole("button", { name: "コンソールを閉じる" }).click();
+    await openWorksheets(page);
+    await modal(page)
+      .getByRole("button", { name: /朝食の理由と工夫/ })
+      .click();
     await page.getByRole("button", { name: "受付を終了", exact: true }).click();
     await page.getByRole("button", { name: "ワークシートを閉じる" }).click();
+    // Once closed, the guest's answers turn into plain read-only text.
     await expect(
       reloaded.getByRole("textbox", { name: "選んだ理由", exact: true }),
+    ).toHaveCount(0, { timeout: 15000 });
+    await expect(reloaded.getByRole("textbox")).toHaveCount(0);
+    await expect(
+      reloaded
+        .locator(".worksheet-preview-text")
+        .filter({ hasText: "朝は食欲がわかない" }),
+    ).toHaveText(answer);
+    await expect(
+      reloaded.getByRole("checkbox", { name: "今日から実践", exact: true }),
     ).toBeDisabled();
     // A second template provides an independently saved checklist with a live count.
     await openWorksheets(page);
@@ -899,8 +936,15 @@ test("host reads long answers by person or question without squeezed identity co
       },
     },
   ];
-  // The worksheets context appends ?v=<n> on refresh polls; the
-  // trailing * keeps those polls on the fixture too.
+  // The list arrives through the combined deck poll, which carries a
+  // worksheets payload only when its version moved; put the fixture there.
+  await page.route(`**/api/decks/${id}/poll?*`, async (r) => {
+    const response = await r.fetch();
+    const poll = await response.json();
+    if (poll.worksheets)
+      poll.worksheets = { ...poll.worksheets, worksheets: data.worksheets };
+    await r.fulfill({ response, json: poll });
+  });
   await page.route(`**/api/decks/${id}/worksheets*`, (r) =>
     r.fulfill({ json: data }),
   );
@@ -1078,18 +1122,19 @@ test("host reads long answers by person or question without squeezed identity co
       exact: true,
     }),
   ).not.toBeVisible();
-  await modal(page)
-    .getByRole("button", { name: "ワークシートを閉じる" })
-    .focus();
+  // The dialog traps focus: its first control is the selected group tab
+  // (the console button now sits before the close button in that row).
+  const firstControl = modal(page).locator(
+    '.activity-tabs [role="tab"][aria-selected="true"]',
+  );
+  await firstControl.focus();
   await page.keyboard.press("Shift+Tab");
   await expect(
-    modal(page).locator(".worksheet-delete summary"),
+    modal(page).locator(".worksheet-merge > summary"),
     await page.evaluate(() => document.activeElement?.outerHTML ?? "no focus"),
   ).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(
-    modal(page).getByRole("button", { name: "ワークシートを閉じる" }),
-  ).toBeFocused();
+  await expect(firstControl).toBeFocused();
   await modal(page)
     .getByRole("button", { name: "授業コンソールを開く" })
     .click();
@@ -1593,6 +1638,19 @@ test("students paste an image, draw, save privately, and the host views their an
         }),
       );
     });
+    // The undo above already left "入力は保存済みです。" on screen, so wait
+    // for the pasted picture itself to reach the server.
+    await expect
+      .poll(
+        async () =>
+          (
+            await (
+              await guest.request.get(`/api/decks/${id}/worksheets`)
+            ).json()
+          ).worksheets[0].own?.values[template.fields[0].id],
+        { timeout: 15000 },
+      )
+      .not.toBe("");
     await expect(modal(guest)).toContainText("入力は保存済みです。", {
       timeout: 15000,
     });
