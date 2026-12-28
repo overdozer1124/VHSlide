@@ -208,6 +208,12 @@ test("console numbering, the shown student slide, and the read-only viewer", asy
   await evidence(page, "4-editor-position");
   await page.getByRole("button", { name: "授業コンソール" }).click();
   const consoleView = page.getByRole("region", { name: "授業コンソール" });
+  // The rail opens showing answered slides only; list every slide.
+  const answeredOnly = consoleView.getByRole("button", {
+    name: "回答があるスライドだけ",
+  });
+  await expect(answeredOnly).toHaveAttribute("aria-pressed", "true");
+  await answeredOnly.click();
   const row = consoleView.getByRole("button", { name: /^2行目/ });
   if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
   await expect(

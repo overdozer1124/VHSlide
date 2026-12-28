@@ -176,6 +176,11 @@ test("grouped webbing maps split writing by the deck's shared groups", async ({
     await consoleView
       .getByRole("tab", { name: "グループ別マップ" })
       .click();
+    // The console opens filtered for the student-slides view; the group
+    // maps opened directly from there still list every slide.
+    await expect(
+      consoleView.getByRole("button", { name: "書き込みがあるスライドだけ" }),
+    ).toHaveAttribute("aria-pressed", "false");
     const card1 = consoleView.locator(".console-group-card", {
       hasText: "1班（参加 1人）",
     });

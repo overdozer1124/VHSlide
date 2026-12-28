@@ -273,7 +273,7 @@ export function ThumbnailMenu({
           </button>
           <button
             role="menuitem"
-            disabled={!count}
+            disabled={readOnly || !count}
             onClick={() => act({ kind: "export-row-json", y: menu.row! })}
           >
             <Download size={16} />
