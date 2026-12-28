@@ -159,15 +159,12 @@ test("map review 3: a scoped guest cannot act on pages outside their rows, and a
 
     // G9: once the host forces the assigned-only view, the note explains
     // the restriction and no release button is offered anywhere.
-    if (
-      !(await page
-        .getByRole("dialog", { name: "ゲストの表示設定" })
-        .isVisible())
-    )
-      await page
-        .getByRole("button", { name: "ゲストの設定", exact: true })
-        .click();
+    // The guest display policy lives in the teacher console.
+    await page
+      .getByRole("button", { name: "授業コンソール", exact: true })
+      .click();
     await page.getByLabel("ゲストの表示範囲").selectOption("assigned");
+    await page.getByRole("button", { name: "閉じる", exact: true }).click();
     await expect(other.locator(".slide-card")).toHaveCount(3);
     await expect(other.locator(".filtered-note")).toContainText(
       "先生の設定で、自分の担当ページだけを表示しています",

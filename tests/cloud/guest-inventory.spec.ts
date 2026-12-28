@@ -36,11 +36,12 @@ for (const role of ["assigned", "commenter", "viewer"] as const) {
       ).status(),
     ).toBe(200);
     if (role === "assigned") {
+      // The guest display policy lives in the teacher console.
       await page
-        .getByRole("button", { name: "ゲストの設定", exact: true })
+        .getByRole("button", { name: "授業コンソール", exact: true })
         .click();
       await page.getByLabel("ゲストの表示範囲").selectOption("assigned");
-      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "閉じる", exact: true }).click();
     }
     const context = await browser.newContext({
       baseURL: scopeOrigin,
@@ -90,7 +91,7 @@ for (const role of ["assigned", "commenter", "viewer"] as const) {
           expect(box.x + box.width).toBeLessThanOrEqual(width);
         }
         await expect(
-          guest.getByRole("button", { name: "ゲストの設定", exact: true }),
+          guest.getByRole("button", { name: "授業コンソール", exact: true }),
         ).toHaveCount(0);
         await expect(
           guest.getByRole("button", { name: "全員の画面を同期", exact: true }),

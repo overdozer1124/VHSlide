@@ -345,7 +345,6 @@ export const SCAN_EXCLUSIONS: readonly (readonly [
   ["src/ResponseGalleryPanel.tsx", "シート", "host"],
   ["src/ResponseGalleryPanel.tsx", "無題", "host"],
   ["src/ResponseGalleryPanel.tsx", "回答をプレビューするには、スライドにフォームを配置してください。", "host"],
-  ["src/ResponseGalleryPanel.tsx", "氏名を表示（未選択なら匿名）", "host"],
   ["src/ResponseGalleryPanel.tsx", "保存された回答を自動更新", "host"],
   ["src/ResponseGalleryPanel.tsx", "全員を共有", "host"],
   ["src/ResponseGalleryPanel.tsx", "（今後の回答も含む）", "host"],

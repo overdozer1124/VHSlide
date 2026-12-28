@@ -172,6 +172,10 @@ test("publishing from the console is a live share by default", async ({
         name: "保存された回答を自動更新",
       }),
     ).toBeChecked();
+    // Sharing always starts anonymous: no names option before publishing.
+    await expect(
+      consoleView.getByRole("checkbox", { name: /氏名を表示/ }),
+    ).toHaveCount(0);
     await consoleView
       .getByRole("button", { name: "このスライドの回答を全員に共有" })
       .click();
@@ -223,9 +227,30 @@ test("publishing from the console is a live share by default", async ({
     const panelToggle = panel
       .getByLabel("共有中のスライド")
       .getByRole("checkbox", { name: /の氏名を表示$/ });
+    // The shared list's switch is the panel's only names option.
+    await expect(
+      panel.getByRole("checkbox", { name: /氏名を表示/ }),
+    ).toHaveCount(1);
     await panelToggle.click();
     await expect(panelToggle).toBeChecked();
     await expect(workspace).toContainText(studentName, { timeout: 20_000 });
+
+    // A share started from the panel is anonymous again.
+    await panel.getByRole("button", { name: "すべての共有を停止" }).click();
+    await expect(
+      panel.getByRole("checkbox", { name: /氏名を表示/ }),
+    ).toHaveCount(0);
+    await panel.locator(".gallery-slide-choice").first().click();
+    await panel
+      .getByRole("button", { name: "選択したスライドの回答を全員に共有" })
+      .click();
+    await expect(panelToggle).toBeVisible();
+    await expect(panelToggle).not.toBeChecked();
+    const republished = await (
+      await student.request.get(`/api/decks/${id}/gallery`)
+    ).json();
+    expect(republished.galleries[0].names).toBe(false);
+    expect(JSON.stringify(republished)).not.toContain(studentName);
   } finally {
     await context.close();
   }
