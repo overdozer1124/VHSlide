@@ -239,11 +239,16 @@ for (const role of ["assigned", "commenter", "viewer"] as const) {
           (await (await page.request.get(`/api/decks/${id}/backup`)).json())
             .deck,
         ).toEqual(before);
-        await page.locator(".slide-card .delete").first().click();
+        // Delete 1.2, not 1.1: the origin cell is always refilled with a blank
+        // page, so deleting 1.1 leaves the number of cards unchanged.
+        const deleted = page.locator('.slide-card[data-page-id="p10"]');
+        await expect(deleted).toHaveCount(1);
+        await deleted.locator(".delete").click();
         await page
           .getByRole("menuitem", { name: "このページを削除", exact: true })
           .click();
         await expect(page.locator(".slide-card")).toHaveCount(8);
+        await expect(deleted).toHaveCount(0);
         await expect(page.locator(".toast")).toContainText(
           "削除しました。",
         );
@@ -251,6 +256,7 @@ for (const role of ["assigned", "commenter", "viewer"] as const) {
           .getByRole("button", { name: "もとに戻す", exact: true })
           .click();
         await expect(page.locator(".slide-card")).toHaveCount(9);
+        await expect(deleted).toHaveCount(1);
       }
       expect(errors).toEqual([]);
     } finally {
