@@ -248,6 +248,8 @@ test("multi-selects a response field with a shape and matches its size", async (
     // the field to the selection instead of starting an answer.
     await field.click({ modifiers: ["Shift"] });
   }
+  // The field was selected last, so the sidebar starts on its own editor.
+  await page.getByRole("tab", { name: "要素の設定", exact: true }).click();
   await expect(
     page.getByRole("combobox", { name: "大きさの基準" }),
   ).toBeVisible();

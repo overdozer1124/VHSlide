@@ -133,9 +133,10 @@ test("duplicating a placed worksheet field creates an independent field", async 
 
     // Duplicate (複製) registers a new field in the same worksheet and
     // rebinds the copy to it. Placing the field selects it, so the
-    // inspector's quick actions are already showing it — no canvas
-    // interaction needed (taps on the field itself enter its input and
-    // never settle on touch).
+    // inspector is already showing it — no canvas interaction needed (taps
+    // on the field itself enter its input and never settle on touch). The
+    // quick actions are on the element-settings side of the switch.
+    await page.getByRole("tab", { name: "要素の設定", exact: true }).click();
     const quickDuplicate = page
       .locator(".inspector-quick-actions")
       .getByRole("button", { name: "複製", exact: true });
@@ -156,7 +157,9 @@ test("duplicating a placed worksheet field creates an independent field", async 
       .toBe(2);
     await expect(placed).toHaveCount(2);
 
-    // Copy & paste mints yet another independent field.
+    // Copy & paste mints yet another independent field. The copy is a newly
+    // selected element, so the switch is back on its dedicated editor.
+    await page.getByRole("tab", { name: "要素の設定", exact: true }).click();
     await page.getByRole("button", { name: "コピー", exact: true }).click();
     await page.getByRole("button", { name: "貼り付け", exact: true }).click();
     await expect

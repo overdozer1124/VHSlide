@@ -41,7 +41,7 @@ import type { MultiTextPatch } from "./multiFormatting";
 import type { Arrange } from "./objectEditing";
 import type { MatchSize } from "./structuredEditing";
 import { TableInsert, TableControls } from "./TableTools";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import {
   clampInspectorScale,
   DEFAULT_INSPECTOR_SCALE,
@@ -66,8 +66,6 @@ import {
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
-  ChevronDown,
-  ChevronRight,
   Type,
   Users,
   EyeOff,
@@ -260,25 +258,11 @@ export function Editor({
   const [formError, setFormError] = useState("");
   const [separatingWorksheet, setSeparatingWorksheet] = useState(false);
   const [inspectorDraft, setInspectorDraft] = useState<number>();
-  const [preludeOpen, setPreludeOpen] = useState(() => {
-    try {
-      return localStorage.getItem("vhslide-inspector-prelude-open") !== "0";
-    } catch {
-      return true;
-    }
-  });
-  const togglePrelude = () =>
-    setPreludeOpen((open) => {
-      try {
-        localStorage.setItem(
-          "vhslide-inspector-prelude-open",
-          open ? "0" : "1",
-        );
-      } catch {
-        /* The toggle still works for this session. */
-      }
-      return !open;
-    });
+  const [inspectorPane, setInspectorPane] = useState<{
+    key: string;
+    pane: "prelude" | "element";
+  }>({ key: "", pane: "prelude" });
+  const inspectorPaneId = useId();
   const inspectorResize = useRef<{
     id: number;
     x: number;
@@ -756,13 +740,21 @@ export function Editor({
         element?.embed),
   );
   const preludeLabel =
-    !formDraft && sidebarSheet
-      ? "ワークシートの設定"
-      : !formDraft && sidebarSurvey
-        ? "アンケートの設定"
-        : element?.embed
-          ? "埋め込みアプリ"
-          : "回答欄の見た目";
+    !formDraft && (sidebarSheet || sidebarSurvey)
+      ? "フォームの設定"
+      : element?.embed
+        ? "埋め込みの設定"
+        : "回答欄の設定";
+  // Selecting another element starts on its dedicated editor again; the
+  // user's choice holds for as long as the same element stays selected.
+  const inspectorPaneKey = element ? `${slide.id}:${element.id}` : "";
+  if (inspectorPane.key !== inspectorPaneKey)
+    setInspectorPane({ key: inspectorPaneKey, pane: "prelude" });
+  const showPrelude = hasPrelude && inspectorPane.pane === "prelude";
+  const inspectorPanes = [
+    { key: "prelude", name: preludeLabel },
+    { key: "element", name: "要素の設定" },
+  ] as const;
 
   return (
     <main
@@ -1337,23 +1329,63 @@ export function Editor({
               <span>設定</span>
             </div>
             {hasPrelude && (
-              <button
-                type="button"
-                className="inspector-section-toggle"
-                aria-expanded={preludeOpen}
-                onClick={togglePrelude}
+              <div
+                role="tablist"
+                aria-label="設定の切り替え"
+                className="inspector-pane-tabs"
               >
-                {preludeOpen ? (
-                  <ChevronDown size={16} />
-                ) : (
-                  <ChevronRight size={16} />
-                )}
-                <span>{preludeLabel}</span>
-              </button>
+                {inspectorPanes.map((pane, i) => (
+                  <button
+                    key={pane.key}
+                    type="button"
+                    role="tab"
+                    id={`${inspectorPaneId}-${pane.key}-tab`}
+                    aria-controls={`${inspectorPaneId}-${pane.key}`}
+                    aria-selected={inspectorPane.pane === pane.key}
+                    tabIndex={inspectorPane.pane === pane.key ? 0 : -1}
+                    onClick={() =>
+                      setInspectorPane({
+                        key: inspectorPaneKey,
+                        pane: pane.key,
+                      })
+                    }
+                    onKeyDown={(event) => {
+                      const next =
+                        event.key === "Home"
+                          ? 0
+                          : event.key === "End"
+                            ? 1
+                            : event.key === "ArrowLeft" ||
+                                event.key === "ArrowRight"
+                              ? 1 - i
+                              : undefined;
+                      if (next === undefined) return;
+                      event.preventDefault();
+                      setInspectorPane({
+                        key: inspectorPaneKey,
+                        pane: inspectorPanes[next].key,
+                      });
+                      (
+                        event.currentTarget.parentElement!.children[
+                          next
+                        ] as HTMLElement
+                      ).focus();
+                    }}
+                  >
+                    {pane.name}
+                  </button>
+                ))}
+              </div>
             )}
+            {/* Both panes stay mounted: unsaved form edits survive switching. */}
             <div
               className="inspector-prelude"
-              hidden={hasPrelude && !preludeOpen}
+              id={`${inspectorPaneId}-prelude`}
+              role={hasPrelude ? "tabpanel" : undefined}
+              aria-labelledby={
+                hasPrelude ? `${inspectorPaneId}-prelude-tab` : undefined
+              }
+              hidden={!showPrelude}
             >
               {editable && element?.responseField && (
                 <ResponseFieldAppearance
@@ -1393,6 +1425,15 @@ export function Editor({
                 />
               )}
             </div>
+            <div
+              className="inspector-element-pane"
+              id={`${inspectorPaneId}-element`}
+              role={hasPrelude ? "tabpanel" : undefined}
+              aria-labelledby={
+                hasPrelude ? `${inspectorPaneId}-element-tab` : undefined
+              }
+              hidden={showPrelude}
+            >
             <EditorInspector
               pageKey={`${cloud?.active?.id ?? "local"}:${slide.id}`}
               pageElements={slide.elements}
@@ -1817,6 +1858,7 @@ export function Editor({
                 ) : null
               }
             />
+            </div>
           </aside>
         )}
       </div>
