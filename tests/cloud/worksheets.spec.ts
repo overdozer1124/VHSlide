@@ -205,6 +205,7 @@ test("existing worksheet fields become individually movable and keep personal an
     await expect(guestForm).not.toContainText("入力は保存済みです。");
     const hostForm = page.locator(".editor-workspace .slide-worksheet");
     await hostForm.locator("header h3").click();
+    await page.getByRole("tab", { name: "要素の設定", exact: true }).click();
     await page.getByRole("button", { name: "入力欄を個別に配置" }).click();
     await expect(
       page.locator(".editor-workspace .slide-worksheet"),
@@ -601,6 +602,7 @@ test("worksheet templates embed on slides, save per account, export named CSV an
       "名前・メールアドレスと入力内容はホストが確認できます。",
     );
     await hostCard.locator("header h3").click();
+    await page.getByRole("tab", { name: "要素の設定", exact: true }).click();
     await page
       .getByRole("spinbutton", { name: "フォームの文字の大きさ" })
       .fill("24");

@@ -112,6 +112,7 @@ test("drawing answers show in slide thumbnails (map and editor rail)", async ({
   await page
     .locator(".editor-workspace .slide-worksheet header h3")
     .click();
+  await page.getByRole("tab", { name: "要素の設定", exact: true }).click();
   await page
     .getByRole("button", { name: "入力欄を個別に配置" })
     .click();

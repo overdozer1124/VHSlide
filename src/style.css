@@ -8344,18 +8344,19 @@ html.embed-screen-capturing .selected-element {outline:none;}
 .console-main .worksheet-results.compact .worksheet-all-results {flex:1;min-height:0;display:flex;flex-direction:column;}
 .console-main .worksheet-results.compact .worksheet-frozen-wrap {flex:1;min-height:0;max-height:none;}
 
-/* The inspector is a flex column whose only scroll region used to be
-   EditorInspector's .inspector-scroll; blocks rendered above it (answer
-   field appearance, the form editor) could overflow the aside and become
-   unreachable. They now live in their own scrollable prelude. */
-.inspector-prelude { flex:0 1 auto; min-height:0; max-height:60%; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
-.inspector-prelude[hidden] { display:none; }
+/* An element's dedicated editor (form, embed, answer field) and the element
+   settings take turns: only the chosen pane is shown, using the full height. */
+.inspector-pane-tabs { display:flex; gap:6px; padding:10px 12px; flex-shrink:0; border-bottom:1px solid var(--color-border,#dce4df); }
+.inspector-pane-tabs button { flex:1; min-width:0; min-height:38px; padding:7px 8px; border:1px solid var(--color-border-strong,#b9cdbd); border-radius:8px; background:var(--color-surface,#ffffff); color:var(--color-text-sub,#5c7263); font-size:13px; font-weight:600; cursor:pointer; }
+.inspector-pane-tabs button:hover { background:var(--color-surface-tint,#eef3e9); }
+.inspector-pane-tabs button[aria-selected="true"] { background:var(--color-surface-tint-strong,#e5f0dc); border-color:var(--color-primary,#315d4e); color:var(--color-primary,#315d4e); font-weight:700; }
+.inspector-prelude { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+.inspector-element-pane { display:flex; flex-direction:column; flex:1; min-height:0; }
+.inspector-prelude[hidden], .inspector-element-pane[hidden] { display:none; }
 /* Always-visible bar at the top of the right sidebar: the whole-sidebar
    collapse button lives here instead of inside a section header, where a
    long section above it could push it off screen. */
 .inspector-topbar { display:flex; align-items:center; gap:8px; padding:10px 12px 8px; flex-shrink:0; font-weight:600; color:#315d4e; border-bottom:1px solid #e1e7de; }
-.inspector-section-toggle { display:flex; align-items:center; gap:6px; margin:10px 12px 0; padding:7px 10px; border:1px solid #cfdccf; border-radius:8px; background:#eef4ec; color:#31543c; font-weight:600; font-size:13px; cursor:pointer; flex-shrink:0; text-align:left; }
-.inspector-section-toggle:hover { background:#e2eee0; }
 .inspector-body { display:flex; flex-direction:column; flex:1; min-height:0; }
 .inspector-body[hidden] { display:none; }
 .inspector-body-toggle { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; padding:0; border:1px solid #d4dfce; border-radius:6px; background:#fff; color:#315d4e; cursor:pointer; flex-shrink:0; }

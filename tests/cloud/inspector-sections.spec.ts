@@ -18,7 +18,7 @@ async function signIn(page: Page, name: string) {
   ).toBe(200);
 }
 
-test("the inspector sections collapse and the sidebar toggle stays on top", async ({
+test("the inspector switches panes and the sidebar toggle stays on top", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -39,6 +39,20 @@ test("the inspector sections collapse and the sidebar toggle stays on top", asyn
       fontSize: 20,
       text: "アプリ：example.com",
       embed: { url: "https://example.com/app" },
+    } as unknown as Element,
+    {
+      id: "plain-1",
+      type: "shape",
+      shape: "rounded",
+      x: 500,
+      y: 10,
+      w: 200,
+      h: 120,
+      fill: "#ffffff",
+      stroke: "#587d59",
+      color: "#173d38",
+      fontSize: 20,
+      text: "図形",
     } as unknown as Element,
   ];
   const created = await page.request.post("/api/decks", {
@@ -76,26 +90,78 @@ test("the inspector sections collapse and the sidebar toggle stays on top", asyn
   await page.getByRole("button", { name: "設定項目を開く" }).click();
   await expect(page.locator(".inspector-scroll")).toBeVisible();
 
-  // Selecting the embed element brings the prelude section; folding it
-  // brings the inspector header up near the top of the sidebar.
-  await page
-    .locator('.editor-page-current .element[data-element-id="embed-1"]')
-    .click();
-  const sectionToggle = page.getByRole("button", {
-    name: "埋め込みアプリ",
+  // A page without a selection has nothing to switch between.
+  const switcher = page.getByRole("tablist", { name: "設定の切り替え" });
+  await expect(switcher).toHaveCount(0);
+
+  // Selecting the embed element brings the switch, starting on its own
+  // editor. Only one pane is shown at a time.
+  const embed = page.locator(
+    '.editor-page-current .element[data-element-id="embed-1"]',
+  );
+  const plain = page.locator(
+    '.editor-page-current .element[data-element-id="plain-1"]',
+  );
+  await embed.click();
+  const embedTab = switcher.getByRole("tab", {
+    name: "埋め込みの設定",
+    exact: true,
   });
-  await expect(sectionToggle).toBeVisible();
+  const elementTab = switcher.getByRole("tab", {
+    name: "要素の設定",
+    exact: true,
+  });
+  await expect(switcher.getByRole("tab")).toHaveCount(2);
+  await expect(embedTab).toHaveAttribute("aria-selected", "true");
   const urlField = page.getByLabel("アプリのURL", { exact: true });
-  await expect(urlField).toBeVisible();
-  await sectionToggle.click();
-  await expect(urlField).toBeHidden();
-  await expect(sectionToggle).toBeVisible();
   const heading = page.locator(".editor-inspector-heading");
+  await expect(urlField).toBeVisible();
+  await expect(heading).toBeHidden();
+  // The old folding toggle is gone.
+  await expect(inspector.locator(".inspector-section-toggle")).toHaveCount(0);
+
+  // An unsaved edit survives switching away and back.
+  await urlField.fill("https://example.com/draft");
+  await elementTab.click();
+  await expect(elementTab).toHaveAttribute("aria-selected", "true");
+  await expect(urlField).toBeHidden();
   await expect(heading).toBeVisible();
   const headingBox = (await heading.boundingBox())!;
   expect(headingBox.y - asideBox.y).toBeLessThan(220);
-  await sectionToggle.click();
+  // The element settings keep their own folding toggle.
+  await page.getByRole("button", { name: "設定項目をたたむ" }).click();
+  await expect(page.locator(".inspector-scroll")).toBeHidden();
+  await page.getByRole("button", { name: "設定項目を開く" }).click();
+  await expect(page.locator(".inspector-scroll")).toBeVisible();
+
+  // The choice holds while the same element stays selected, even when an
+  // edit changes the element.
+  await page.getByRole("tab", { name: "配置", exact: true }).click();
+  const left = () => embed.evaluate((node) => node.getBoundingClientRect().x);
+  const before = await left();
+  await inspector.getByRole("button", { name: "右", exact: true }).click();
+  await expect.poll(left).toBeGreaterThan(before + 20);
+  await expect(elementTab).toHaveAttribute("aria-selected", "true");
+  await expect(heading).toBeVisible();
+
+  // Arrow keys switch as well.
+  await elementTab.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(embedTab).toBeFocused();
   await expect(urlField).toBeVisible();
+  await expect(urlField).toHaveValue("https://example.com/draft");
+  await page.keyboard.press("ArrowRight");
+  await expect(heading).toBeVisible();
+
+  // An ordinary element has no switch; coming back starts on the
+  // dedicated editor again.
+  await plain.click();
+  await expect(switcher).toHaveCount(0);
+  await expect(heading).toBeVisible();
+  await embed.click();
+  await expect(embedTab).toHaveAttribute("aria-selected", "true");
+  await expect(urlField).toBeVisible();
+  await expect(heading).toBeHidden();
 
   // The top bar still collapses the whole sidebar, and the collapsed
   // strip reopens it.
