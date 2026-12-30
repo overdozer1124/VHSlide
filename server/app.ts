@@ -202,7 +202,11 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { resolve, join, extname } from "node:path";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { inlineScriptSources, resolveManual } from "./manual.ts";
+import {
+  inlineScriptSources,
+  resolveManual,
+  resolveOperate,
+} from "./manual.ts";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { WebSocket, WebSocketServer } from "ws";
 import * as Y from "yjs";
@@ -3734,15 +3738,17 @@ export function createApplication(options: Options) {
         404,
         "見つかりません。",
       );
-      const manual = resolveManual(root, decodeURIComponent(path));
-      if (manual && "redirect" in manual) {
+      const page =
+        resolveManual(root, decodeURIComponent(path)) ??
+        resolveOperate(root, decodeURIComponent(path));
+      if (page && "redirect" in page) {
         res.writeHead(307, {
-          Location: encodeURI(manual.redirect) + url.search,
+          Location: encodeURI(page.redirect) + url.search,
           "Cache-Control": "no-store",
         });
         return res.end();
       }
-      if (manual) file = manual.file;
+      if (page) file = page.file;
       else if (file === root || !extname(file)) file = join(root, "index.html");
       insist(
         statSync(file, { throwIfNoEntry: false })?.isFile(),
@@ -3759,9 +3765,9 @@ export function createApplication(options: Options) {
         ".pdf": "application/pdf",
       };
       const bytes = readFileSync(file);
-      // The manual's search page carries its index in an inline script; allow
-      // exactly that script instead of loosening the policy.
-      if (manual && extname(file) === ".html")
+      // The manual's search page and the operations console run from an inline
+      // script; allow exactly that script instead of loosening the policy.
+      if (page && extname(file) === ".html")
         res.setHeader(
           "Content-Security-Policy",
           String(res.getHeader("Content-Security-Policy")).replace(
@@ -3774,7 +3780,7 @@ export function createApplication(options: Options) {
         "Cache-Control":
           extname(file) === ".html"
             ? "no-store"
-            : manual
+            : page
               ? // Manual file names carry no content hash, so always revalidate.
                 "public, max-age=0, must-revalidate"
               : "public, max-age=31536000, immutable",

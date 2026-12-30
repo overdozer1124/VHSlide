@@ -118,7 +118,7 @@ test("session stays free of the super-admin flag and only a super admin creates 
   const entry = await request("/api/stage1/operate-entry");
   const entryBody = await entry.json();
   assert.equal(entry.status, 200);
-  assert.deepEqual(entryBody, { href: "/operate.html" });
+  assert.deepEqual(entryBody, { href: "/operate" });
   assert.equal(JSON.stringify(entryBody).includes("is_super_admin"), false);
   const operatorDb = new DatabaseSync(join(directory, "vhslide.sqlite"));
   operatorDb

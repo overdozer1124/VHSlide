@@ -79,7 +79,7 @@ describe("stage1Operate", () => {
       { id: "org1", name: "加賀小学校" },
     ]);
     expect(consoleView(sql, "plain").myInvitation).toBeNull();
-    expect(operateEntry(sql, "super")).toEqual({ href: "/operate.html" });
+    expect(operateEntry(sql, "super")).toEqual({ href: "/operate" });
     expect(JSON.stringify(operateEntry(sql, "super"))).not.toContain(
       "is_super_admin",
     );

@@ -38,7 +38,22 @@ export function resolveManual(
     : undefined;
 }
 
-/** CSP sources for a page's own inline scripts (the manual's search). */
+/**
+ * Resolves the operations console the same way: `operate.html` is served at
+ * `/operate`, and the other two spellings redirect there.
+ */
+export function resolveOperate(
+  root: string,
+  path: string,
+): { file: string } | { redirect: string } | undefined {
+  if (!["/operate", "/operate/", "/operate.html"].includes(path))
+    return undefined;
+  const file = join(root, "operate.html");
+  if (!isFile(file)) return undefined;
+  return path === "/operate" ? { file } : { redirect: "/operate" };
+}
+
+/** CSP sources for a page's own inline scripts (manual search, console). */
 export function inlineScriptSources(html: string): string {
   return [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
     .map(
