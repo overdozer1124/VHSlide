@@ -8,6 +8,15 @@ export type Release = {
 };
 export const releaseHistory: Release[] = [
   {
+    version: "1.5.5",
+    date: "2026-12-30",
+    title: "学校の運用ページが開けないことがある不具合を直しました",
+    changes: [
+      "学校の運用ページ（/operate）を開くと、画面が真っ白になったり、読み込み中のまま進まなかったりすることがあったのを直しました",
+    ],
+    retrospective: false,
+  },
+  {
     version: "1.5.4",
     date: "2026-12-28",
     title: "授業コンソールを、回答のあるスライドだけに絞り込んで開くようにしました",
