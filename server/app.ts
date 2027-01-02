@@ -225,6 +225,8 @@ import {
   toBase64,
 } from "../src/sharedDeck.ts";
 import { assetStorage } from "./storage.ts";
+import { migrationExport } from "./migrationExport.ts";
+import { MIGRATION_EXPORT_PATH } from "../src/migrationExport.ts";
 
 export interface User {
   id: string;
@@ -679,6 +681,7 @@ export function createApplication(options: Options) {
   /** Deduplicated images are stored once per content hash; every owner's
    * assets rows reference the shared copy and the quota counts it once. */
   const blobKey = (hash: string) => `blob-${hash}`;
+  const answerExport = migrationExport(db, storage.readIfPresent, blobKey);
   function assetUsage(owner?: string) {
     const blob = (
       owner
@@ -1317,6 +1320,24 @@ export function createApplication(options: Options) {
               )?.value ?? 0,
             ),
           });
+        }
+        if (
+          stage1On &&
+          path.startsWith(MIGRATION_EXPORT_PATH) &&
+          method === "GET"
+        ) {
+          if (
+            !db
+              .prepare("SELECT public_id FROM stage1_operators WHERE subject=?")
+              .get(u.id)
+          )
+            throw new HttpError(403, "運営者として登録されていません。");
+          const { status, text } = await answerExport(path);
+          res.writeHead(status, {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store",
+          });
+          return res.end(text);
         }
         if (
           stage1On &&

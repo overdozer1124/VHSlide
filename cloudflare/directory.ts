@@ -155,6 +155,17 @@ import { environmentIntroPage } from "../src/introPage.ts";
 import type { Deck } from "../src/model.ts";
 import { fromBase64 } from "../src/sharedDeck.ts";
 import {
+  assetHashMigration,
+  blobPart,
+  deckAssetPart,
+  deckPartText,
+  directoryBaseSchema,
+  directoryPart,
+  manifestPart,
+  MIGRATION_EXPORT_PATH,
+  parseExportPath,
+} from "../src/migrationExport.ts";
+import {
   body,
   checked,
   concatChunksToBase64,
@@ -195,23 +206,7 @@ export class Directory extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    this.sql.exec(`
-      CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS decks (id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id), title TEXT NOT NULL, updated INTEGER NOT NULL, status TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS members (deck TEXT NOT NULL REFERENCES decks(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id), PRIMARY KEY(deck,user_id));
-      CREATE TABLE IF NOT EXISTS grants (deck TEXT NOT NULL, user_id TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(deck,user_id), FOREIGN KEY(deck,user_id) REFERENCES members(deck,user_id) ON DELETE CASCADE);
-      CREATE TABLE IF NOT EXISTS recipients (deck TEXT NOT NULL REFERENCES decks(id) ON DELETE CASCADE, email TEXT NOT NULL, value TEXT NOT NULL, rank INTEGER NOT NULL, user_id TEXT, PRIMARY KEY(deck,email));
-      CREATE INDEX IF NOT EXISTS recipients_email ON recipients(email);
-      CREATE TABLE IF NOT EXISTS invites (hash TEXT PRIMARY KEY, deck TEXT NOT NULL REFERENCES decks(id) ON DELETE CASCADE);
-      CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, deck TEXT NOT NULL REFERENCES decks(id) ON DELETE CASCADE, owner TEXT NOT NULL, bytes INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS blobs (owner TEXT NOT NULL, hash TEXT NOT NULL, bytes INTEGER NOT NULL, mime TEXT NOT NULL, PRIMARY KEY(owner,hash));
-      CREATE TABLE IF NOT EXISTS blob_chunks (owner TEXT NOT NULL, hash TEXT NOT NULL, part INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(owner,hash,part));
-      CREATE INDEX IF NOT EXISTS members_user ON members(user_id);
-      CREATE INDEX IF NOT EXISTS assets_owner ON assets(owner);
-      CREATE TABLE IF NOT EXISTS work_trash(deck TEXT PRIMARY KEY, created INTEGER NOT NULL, purging INTEGER NOT NULL DEFAULT 0);
-      CREATE TABLE IF NOT EXISTS rates (id TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL);
-    `);
+    this.sql.exec(directoryBaseSchema);
     if (
       ![
         ...this.sql.exec<{ name: string }>("PRAGMA table_info(work_trash)"),
@@ -225,7 +220,7 @@ export class Directory extends DurableObject<Env> {
         (c) => c.name === "hash",
       )
     )
-      this.sql.exec("ALTER TABLE assets ADD COLUMN hash TEXT");
+      this.sql.exec(assetHashMigration);
     this.sql.exec(joinSchema);
     this.sql.exec(surveySchema);
     this.sql.exec(editSlideSchema);
@@ -1241,7 +1236,7 @@ export class Directory extends DurableObject<Env> {
     }
     if (
       stage1FeaturesEnabled(this.env) &&
-      path.startsWith("/api/stage1/operators/migration-export") &&
+      path.startsWith(MIGRATION_EXPORT_PATH) &&
       method === "GET"
     ) {
       if (
@@ -1255,50 +1250,36 @@ export class Directory extends DurableObject<Env> {
       // The export is split into parts so no single response has to hold
       // the whole dataset: a manifest, the directory, then one part per
       // deck. migration-tools/download.mjs walks the parts in order.
-      const rest = path.slice("/api/stage1/operators/migration-export".length);
-      if (rest === "") {
-        const deckIds = rows<{ id: string }>(
-          this.sql,
-          "SELECT id FROM decks ORDER BY id",
-        ).map((d) => d.id);
-        return json({ version: 2, exportedAt: Date.now(), deckIds });
-      }
-      if (rest === "/directory") {
-        // Blob bodies travel one per request (the /blobs/ route below):
-        // the directory holds every work photo, and reassembling all of
-        // them into this single response exceeded the isolate limits on
-        // the production dataset. The part carries the tables plus the
-        // blob key list; downloaders merge the bodies back into
-        // directory.blobData.
-        return json({
-          version: 2,
-          part: "directory",
-          directory: dumpSqlTables(this.sql),
-          blobKeys: this.migrationBlobKeys(),
-        });
-      }
-      const blobPart = /^\/blobs\/(.+)$/.exec(rest);
-      if (blobPart) {
-        let key = blobPart[1];
-        try {
-          key = decodeURIComponent(key);
-        } catch {
-          throw new HttpError(404, "写真が見つかりません。");
-        }
-        const slash = key.lastIndexOf("/");
-        if (slash <= 0) throw new HttpError(404, "写真が見つかりません。");
-        const data = this.migrationBlobBase64(
-          key.slice(0, slash),
-          key.slice(slash + 1),
+      const part = parseExportPath(path);
+      if (part.kind === "unknown") throw new HttpError(404, part.message);
+      if (part.kind === "manifest")
+        return json(
+          manifestPart(
+            rows<{ id: string }>(
+              this.sql,
+              "SELECT id FROM decks ORDER BY id",
+            ).map((d) => d.id),
+          ),
         );
+      // Blob bodies travel one per request (the blob part below): the
+      // directory holds every work photo, and reassembling all of them
+      // into this single response exceeded the isolate limits on the
+      // production dataset. The part carries the tables plus the blob
+      // key list; downloaders merge the bodies back into
+      // directory.blobData.
+      if (part.kind === "directory")
+        return json(
+          directoryPart(dumpSqlTables(this.sql), this.migrationBlobKeys()),
+        );
+      if (part.kind === "blob") {
+        const data = this.migrationBlobBase64(part.owner, part.hash);
         if (data === null) throw new HttpError(404, "写真が見つかりません。");
-        return json({ version: 2, part: "blob", key, data });
+        return json(blobPart(part.key, data));
       }
-      const deckPart = /^\/decks\/([a-f0-9-]{36})$/.exec(rest);
-      if (deckPart) {
-        const deckId = deckPart[1];
-        if (!one(this.sql, "SELECT id FROM decks WHERE id=?", deckId))
-          throw new HttpError(404, "作品が見つかりません。");
+      const { deckId } = part;
+      if (!one(this.sql, "SELECT id FROM decks WHERE id=?", deckId))
+        throw new HttpError(404, "作品が見つかりません。");
+      if (part.kind === "deck") {
         const response = await room(this.env, deckId).fetch(
           internal("/internal/migration-export"),
         );
@@ -1306,46 +1287,24 @@ export class Directory extends DurableObject<Env> {
         // parsed and re-serialized here doubled this isolate's memory
         // and could push the export over the limit.
         const roomText = await (await checked(response)).text();
-        return new Response(
-          `{"version":2,"part":"deck","deckId":"${deckId}","room":${roomText}}`,
-          {
-            headers: {
-              "Content-Type": "application/json",
-              "Cache-Control": "no-store",
-            },
+        return new Response(deckPartText(deckId, roomText), {
+          headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
           },
-        );
-      }
-      const deckAssetPart = /^\/decks\/([a-f0-9-]{36})\/assets\/(.+)$/.exec(rest);
-      if (deckAssetPart) {
-        const deckId = deckAssetPart[1];
-        if (!one(this.sql, "SELECT id FROM decks WHERE id=?", deckId))
-          throw new HttpError(404, "作品が見つかりません。");
-        let assetId = deckAssetPart[2];
-        try {
-          assetId = decodeURIComponent(assetId);
-        } catch {
-          throw new HttpError(404, "写真が見つかりません。");
-        }
-        const response = await room(this.env, deckId).fetch(
-          internal(
-            `/internal/migration-export/assets/${encodeURIComponent(assetId)}`,
-          ),
-        );
-        const body = (await (await checked(response)).json()) as {
-          data?: unknown;
-        };
-        if (typeof body.data !== "string")
-          throw new HttpError(404, "写真が見つかりません。");
-        return json({
-          version: 2,
-          part: "deckAsset",
-          deckId,
-          assetId,
-          data: body.data,
         });
       }
-      throw new HttpError(404, "書き出しのパスが違います。");
+      const response = await room(this.env, deckId).fetch(
+        internal(
+          `/internal/migration-export/assets/${encodeURIComponent(part.assetId)}`,
+        ),
+      );
+      const body = (await (await checked(response)).json()) as {
+        data?: unknown;
+      };
+      if (typeof body.data !== "string")
+        throw new HttpError(404, "写真が見つかりません。");
+      return json(deckAssetPart(deckId, part.assetId, body.data));
     }
     if (
       stage1FeaturesEnabled(this.env) &&

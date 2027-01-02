@@ -342,6 +342,7 @@
       .dock-head .grow { flex: 1 1 auto; }
       .gsi-host { min-height: 44px; display: flex; align-items: center; margin-top: 0.5rem; }
       .school-pick { max-width: 26rem; }
+      .export-progress { margin: 0; font-variant-numeric: tabular-nums; }
       .divider { border-top: 1px solid var(--line-soft); margin: 1.1rem 0 0.4rem; }
 </style>
 </head>
@@ -509,7 +510,7 @@ function draw(view) {
   const parts = [];
   parts.push(h("div", { class: "intro" },
     h("h1", null, "学校の運用"),
-    h("p", null, "学校の作成、事前登録、所属の管理、学校管理者の申請、運営者の招待と失効を行うページです。あなたの役割に合った欄だけが表示されています。"),
+    h("p", null, "学校の作成、事前登録、所属の管理、学校管理者の申請、運営者の招待と失効、データの書き出しを行うページです。あなたの役割に合った欄だけが表示されています。"),
   ));
   parts.push(rolesCard());
   if (view.myInvitation) parts.push(invitationCard(view.myInvitation));
@@ -517,7 +518,7 @@ function draw(view) {
   if (view.schools.length) parts.push(schoolsCard(view));
   const apply = applyCard(view);
   if (apply) parts.push(apply);
-  if (view.operator) parts.push(operatorCard(view));
+  if (view.operator) parts.push(operatorCard(view), exportCard());
   const hasApplyTargets = view.applyTo.some((s) => !view.schools.some((m) => m.id === s.id));
   if (!view.myInvitation && !view.createSchool && !view.schools.length && !view.operator && !hasApplyTargets) {
     parts.push(h("section", { class: "card" },
@@ -1166,6 +1167,172 @@ function operatorCard(view) {
   refreshLists();
   arm();
   return card;
+}
+
+/* ---------- データの書き出し ---------- */
+/* ZIP（無圧縮）の組み立て。files は [{ name, text }]、戻り値は Blob に渡す部品の配列。 */
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
+  for (let i = 0; i < 8; i++) n = n & 1 ? (n >>> 1) ^ 0xedb88320 : n >>> 1;
+  return n;
+});
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+function buildZip(files, date) {
+  const encoder = new TextEncoder();
+  const time = (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1);
+  const day = ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
+  /* 2バイト・4バイトの数値を並べる（ZIPは下位バイトが先） */
+  const header = (fields) => {
+    const view = new DataView(new ArrayBuffer(fields.reduce((n, [size]) => n + size, 0)));
+    let at = 0;
+    for (const [size, value] of fields) {
+      if (size === 2) view.setUint16(at, value, true); else view.setUint32(at, value, true);
+      at += size;
+    }
+    return new Uint8Array(view.buffer);
+  };
+  const parts = [], central = [];
+  let offset = 0, centralSize = 0;
+  for (const file of files) {
+    const name = encoder.encode(file.name);
+    const data = encoder.encode(file.text);
+    /* 版2.0・文字コードUTF-8・無圧縮・日時・CRC・大きさ（圧縮後／元）・名前の長さ・追加欄なし */
+    const common = [[2, 20], [2, 0x0800], [2, 0], [2, time], [2, day], [4, crc32(data)],
+      [4, data.length], [4, data.length], [2, name.length], [2, 0]];
+    const local = header([[4, 0x04034b50], ...common]);
+    const entry = header([[4, 0x02014b50], [2, 20], ...common, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset]]);
+    parts.push(local, name, data);
+    central.push(entry, name);
+    offset += local.length + name.length + data.length;
+    centralSize += entry.length + name.length;
+  }
+  /* この形式のZIPで表せる上限。超えたら壊れたファイルを作らずに止める。 */
+  if (files.length > 0xfffe || offset + centralSize > 0xfffffffe)
+    throw new Error("データが大きすぎるため、1つのZIPファイルにまとめられませんでした。");
+  const end = header([[4, 0x06054b50], [2, 0], [2, 0], [2, files.length], [2, files.length],
+    [4, centralSize], [4, offset], [2, 0]]);
+  return [...parts, ...central, end];
+}
+
+/* すべての部品を順に取得し、migration-tools/download.mjs の出力と同じ並びのファイルにする。 */
+async function collectExport(signal, onProgress) {
+  const base = "/api/stage1/operators/migration-export";
+  const unexpected = () => new Error("書き出しデータの形が想定と違うため、中止しました。");
+  async function part(path) {
+    const res = await fetch(base + path, { signal });
+    const text = await res.text();
+    if (!res.ok) {
+      let message = "";
+      try { message = JSON.parse(text).error; } catch { /* 応答がJSONでないことがある */ }
+      throw new Error(message || `通信に失敗しました（${res.status}）`);
+    }
+    return text;
+  }
+  const files = [];
+
+  onProgress("書き出しの一覧を取得しています…");
+  const manifestText = await part("");
+  const manifest = JSON.parse(manifestText);
+  if (manifest.version !== 2 || !Array.isArray(manifest.deckIds)) throw unexpected();
+  files.push({ name: "manifest.json", text: manifestText });
+
+  onProgress("学校基盤のデータを取得しています…");
+  const directory = JSON.parse(await part("/directory"));
+  if (directory.part !== "directory" || !Array.isArray(directory.blobKeys)) throw unexpected();
+  const blobData = {};
+  for (const [i, key] of directory.blobKeys.entries()) {
+    onProgress(`学校基盤のデータ：写真 ${i + 1}/${directory.blobKeys.length} を取得しています…`);
+    const blob = JSON.parse(await part(`/blobs/${encodeURIComponent(key)}`));
+    if (blob.key !== key || typeof blob.data !== "string") throw unexpected();
+    blobData[key] = blob.data;
+  }
+  directory.directory.blobData = blobData;
+  delete directory.blobKeys;
+  files.push({ name: "directory.json", text: JSON.stringify(directory) });
+
+  const total = manifest.deckIds.length;
+  for (const [i, deckId] of manifest.deckIds.entries()) {
+    onProgress(`作品 ${i + 1}/${total} を取得しています…`);
+    const deck = JSON.parse(await part(`/decks/${deckId}`));
+    if (deck.deckId !== deckId || !deck.room || !Array.isArray(deck.room.assetIds)) throw unexpected();
+    const assetData = {};
+    for (const [j, assetId] of deck.room.assetIds.entries()) {
+      onProgress(`作品 ${i + 1}/${total} を取得しています…（写真 ${j + 1}/${deck.room.assetIds.length}）`);
+      const asset = JSON.parse(await part(`/decks/${deckId}/assets/${encodeURIComponent(assetId)}`));
+      if (asset.assetId !== assetId || typeof asset.data !== "string") throw unexpected();
+      assetData[assetId] = asset.data;
+    }
+    deck.room.assetData = assetData;
+    delete deck.room.assetIds;
+    files.push({ name: `decks/${deckId}.json`, text: JSON.stringify(deck) });
+  }
+  return { files, deckCount: total };
+}
+
+function exportCard() {
+  const result = makeResult();
+  const progress = h("p", { class: "export-progress", role: "status" });
+  const actions = h("div", { class: "actions" });
+  let controller = null;
+
+  const startBtn = h("button", {
+    class: "btn primary", type: "button",
+    onclick: () => {
+      result.clear();
+      confirmInline(actions, "すべての作品と学校基盤のデータを書き出します。個人情報とログイン用のデータを含みます。", "書き出す", run);
+    },
+  }, "書き出しを開始");
+  const stopBtn = h("button", {
+    class: "btn danger", type: "button",
+    onclick: () => controller.abort(),
+  }, "中止");
+  actions.append(startBtn);
+
+  async function run() {
+    controller = new AbortController();
+    const { signal } = controller;
+    actions.replaceChildren(stopBtn);
+    try {
+      const { files, deckCount } = await collectExport(signal, (text) => { progress.textContent = text; });
+      progress.textContent = "ZIPファイルにまとめています…";
+      await new Promise((resolve) => setTimeout(resolve)); /* 表示を更新し、中止も受け付ける */
+      signal.throwIfAborted();
+      const now = new Date();
+      const two = (n) => String(n).padStart(2, "0");
+      const name = `vhslide-export-${now.getFullYear()}${two(now.getMonth() + 1)}${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}.zip`;
+      const url = URL.createObjectURL(new Blob(buildZip(files, now), { type: "application/zip" }));
+      h("a", { href: url, download: name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      result.show(`書き出しました（${name}・作品 ${deckCount}件）`, true);
+      toast("データの書き出しが完了しました");
+    } catch (e) {
+      const message = signal.aborted ? "書き出しを中止しました。"
+        : e instanceof TypeError ? "通信できませんでした。接続を確認して、もう一度お試しください。"
+        : e instanceof RangeError ? "データが大きすぎるため、このブラウザではまとめられませんでした。"
+        : e instanceof SyntaxError ? "書き出しデータを読み取れませんでした。もう一度お試しください。"
+        : e.message;
+      result.show(`${message}ファイルは保存していません。`, false);
+    } finally {
+      progress.textContent = "";
+      actions.replaceChildren(startBtn);
+    }
+  }
+
+  return h("section", { class: "card", id: "export" },
+    h("div", { class: "card-head" },
+      h("h2", null, "データの書き出し"),
+      h("span", { class: "chip accent" }, "運営者だけ"),
+    ),
+    h("p", { class: "lead" }, "学校基盤のデータと作品ごとのデータを分けて書き出し、1つのZIPファイルにまとめます。別の環境へデータを移すための、運営者専用の機能です。写真などの実体も欠けないよう書き出します。この書き出しは、利用者の画面や操作には影響しません。"),
+    h("div", { class: "callout warn" }, h("span", { class: "grow" },
+      "書き出したファイルには、名前・メールアドレス・作品の内容などの個人情報に加え、ログイン状態を保つためのデータも含まれます。保管場所と渡す相手に注意し、使い終わったら削除してください。")),
+    h("p", { class: "small muted" }, "作品や写真が多いと時間がかかります。終わるまで、この画面を開いたままにしてください。"),
+    h("div", { class: "submit-bar" }, progress, actions),
+    result.el,
+  );
 }
 
 boot();

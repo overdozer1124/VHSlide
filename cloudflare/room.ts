@@ -25,6 +25,11 @@ import {
 import { backupSnapshot } from "../src/backupData.ts";
 import { revisionSchema, revisionQuery } from "../src/backupProtocol.ts";
 import {
+  commentColumnMigrations,
+  roomBaseSchema,
+  SNAPSHOT_CHUNK,
+} from "../src/migrationExport.ts";
+import {
   parseBackupSnapshot,
   restoredComments,
   BACKUP_METADATA_BYTES,
@@ -65,7 +70,7 @@ interface Peer extends Identity {
   count: number;
   bytes: number;
 }
-const CHUNK = 64 * 1024;
+const CHUNK = SNAPSHOT_CHUNK;
 /** One persistent SQLite document per work. Hibernatable sockets have no idle JS timers. */
 export class SlideRoom extends DurableObject<Env> {
   private sql: SqlStorage;
@@ -76,14 +81,7 @@ export class SlideRoom extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    this.sql.exec(`
-      CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS snapshot (part INTEGER PRIMARY KEY, data BLOB NOT NULL);
-      CREATE TABLE IF NOT EXISTS updates (seq INTEGER PRIMARY KEY AUTOINCREMENT, data BLOB NOT NULL);
-      CREATE TABLE IF NOT EXISTS comments (id TEXT PRIMARY KEY, slide TEXT NOT NULL, author TEXT NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, created INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, mime TEXT NOT NULL, bytes INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS asset_chunks (asset TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE, part INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY(asset,part));
-    `);
+    this.sql.exec(roomBaseSchema);
     this.sql.exec(pendingAssetSchema);
     this.sql.exec(historySchema);
     this.sql.exec(revisionSchema("room"));
@@ -92,11 +90,7 @@ export class SlideRoom extends DurableObject<Env> {
         (c) => c.name,
       ),
     );
-    for (const [name, type] of [
-      ["color", "TEXT NOT NULL DEFAULT '#fff0a6'"],
-      ["w", "REAL NOT NULL DEFAULT 0.24"],
-      ["h", "REAL NOT NULL DEFAULT 0.30"],
-    ])
+    for (const [name, type] of commentColumnMigrations)
       if (!columns.has(name))
         this.sql.exec(`ALTER TABLE comments ADD COLUMN ${name} ${type}`);
   }

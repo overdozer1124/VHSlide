@@ -6,6 +6,7 @@ import { ThinkingError } from "../src/thinkingTools.ts";
 import { GroupError } from "../src/groups.ts";
 import { JoinRequestError } from "../src/joinRequests.ts";
 import { UserAppError } from "../src/userApps.ts";
+import { dumpTables } from "../src/migrationExport.ts";
 export interface Env {
   ASSETS: Fetcher;
   DIRECTORY: DurableObjectNamespace;
@@ -192,56 +193,25 @@ export function concatChunksToBase64(chunks: Uint8Array[]): string {
   return bytesToBase64(all);
 }
 
-/**
- * Migration export (prototype): dump every table of a DO's SQLite with
- * rowids preserved. BLOB values are encoded as { $blob: base64 } so the
- * whole dump stays JSON-safe. Table order and row order are stable.
- */
-export function dumpSqlTables(sql: SqlStorage): {
-  schema: Record<string, string>;
-  tables: Record<string, Record<string, unknown>[]>;
-} {
-  const tables: Record<string, Record<string, unknown>[]> = {};
-  const schema: Record<string, string> = {};
-  const defs = [
-    ...sql.exec<{ name: string; sql: string }>(
-      // _cf_* tables are the runtime's own metadata (their key column is
-      // not readable) and are never part of the app's data. The chunk
-      // tables are storage-internal too: blob/asset bodies are attached
-      // to the dump reassembled (blobData / assetData), and carrying the
-      // chunks as rows as well would multiply the dump size and can push
-      // the export over the isolate memory limit on real datasets.
-      "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT IN ('blob_chunks', 'asset_chunks') ORDER BY name",
-    ),
-  ];
-  for (const def of defs) schema[def.name] = def.sql;
-  const names = defs.map((r) => r.name);
-  for (const name of names) {
-    const rows: Record<string, unknown>[] = [];
-    for (const row of sql.exec<Record<string, SqlStorageValue>>(
-      `SELECT rowid AS __rowid, * FROM "${name}" ORDER BY rowid`,
-    )) {
-      const out: Record<string, unknown> = {};
-      for (const [key, value] of Object.entries(row))
-        out[key] =
-          value instanceof ArrayBuffer
-            ? { $blob: bytesToBase64(new Uint8Array(value)) }
-            : ArrayBuffer.isView(value)
-              ? {
-                  $blob: bytesToBase64(
-                    new Uint8Array(
-                      value.buffer,
-                      value.byteOffset,
-                      value.byteLength,
-                    ),
-                  ),
-                }
-              : value;
-      rows.push(out);
-    }
-    tables[name] = rows;
-  }
-  return { schema, tables };
+/** Dump every table of a DO's SQLite for the data export. */
+export function dumpSqlTables(sql: SqlStorage) {
+  return dumpTables(
+    [
+      ...sql.exec<{ name: string; sql: string }>(
+        // _cf_* tables are the runtime's own metadata (their key column is
+        // not readable) and are never part of the app's data. The chunk
+        // tables are storage-internal too: blob/asset bodies are attached
+        // to the dump reassembled (blobData / assetData), and carrying the
+        // chunks as rows as well would multiply the dump size and can push
+        // the export over the isolate memory limit on real datasets.
+        "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name NOT IN ('blob_chunks', 'asset_chunks') ORDER BY name",
+      ),
+    ],
+    (name) =>
+      sql.exec<Record<string, SqlStorageValue>>(
+        `SELECT rowid AS __rowid, * FROM "${name}" ORDER BY rowid`,
+      ),
+  );
 }
 
 export async function checked(response: Response) {
