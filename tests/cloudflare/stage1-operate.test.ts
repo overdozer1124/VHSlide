@@ -84,6 +84,7 @@ test("cloudflare operations console stays closed without the feature and refuses
     assert.equal(html.includes('data-page="stage1-operate"'), true);
     assert.equal(html.includes("サインアウト"), true);
     assert.equal(html.includes("役割について"), true);
+    assert.equal(html.includes("データの書き出し"), true);
     assert.equal(html.includes("いまのサインイン"), true);
     await mf.dispose();
   } finally {

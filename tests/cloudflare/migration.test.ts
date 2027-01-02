@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises";
+import {
+  mkdtemp,
+  rm,
+  writeFile,
+  mkdir,
+  readdir,
+  readFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn, execFile } from "node:child_process";
@@ -243,6 +250,192 @@ test("migration: split export imports into the node app", async () => {
   } finally {
     for (const child of children) child.kill("SIGKILL");
     await mf?.dispose();
+    await rm(storage, { recursive: true, force: true });
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+/** Everything about a downloaded part except its values. */
+function shape(part: any) {
+  const database = part.directory ?? part.room;
+  return {
+    keys: Object.keys(part),
+    databaseKeys: Object.keys(database),
+    schema: database.schema,
+    columns: Object.fromEntries(
+      Object.entries(database.tables as Record<string, object[]>)
+        .filter(([, rows]) => rows.length)
+        .map(([name, rows]) => [name, Object.keys(rows[0])]),
+    ),
+  };
+}
+
+test("migration: both servers answer the operators' export in the same form", async () => {
+  const storage = await mkdtemp(join(tmpdir(), "vhslide-mig-cf-"));
+  const work = await mkdtemp(join(tmpdir(), "vhslide-mig-work-"));
+  const dataDir = join(work, "data");
+  const cfBase = "http://127.0.0.1:3213";
+  const nodeBase = "http://127.0.0.1:3214";
+  const children: ReturnType<typeof spawn>[] = [];
+  let mf: Miniflare | undefined;
+  const boot = async (directory: string, port: number) => {
+    const child = spawn("node", ["migration-tools/boot-node.mts"], {
+      cwd: root,
+      env: {
+        ...process.env,
+        DATA_DIR: directory,
+        PORT: String(port),
+        STAGE1_FEATURES: "1",
+      },
+      stdio: "ignore",
+    });
+    children.push(child);
+    await waitHealth(port);
+    return async () => {
+      child.kill("SIGTERM");
+      await new Promise((r) => child.once("exit", r));
+    };
+  };
+  const signIn = async (base: string, credential: string) => {
+    const response = await fetch(`${base}/api/auth/google`, {
+      method: "POST",
+      headers: { Origin: base, "Content-Type": "application/json" },
+      body: JSON.stringify({ credential }),
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    return response.headers.get("set-cookie")!.split(";")[0];
+  };
+  const fill = async (base: string, cookie: string) => {
+    const post = async (path: string, type: string, body: BodyInit) => {
+      const response = await fetch(base + path, {
+        method: "POST",
+        headers: { Origin: base, "Content-Type": type, Cookie: cookie },
+        body,
+      });
+      assert.ok(response.ok, await response.clone().text());
+      return (await response.json()) as { id: string };
+    };
+    const deck = sample();
+    const { id } = await post(
+      "/api/decks",
+      "application/json",
+      JSON.stringify(deck),
+    );
+    await post(`/api/decks/${id}/assets`, "image/jpeg", JPEG);
+    await post(
+      `/api/decks/${id}/comments`,
+      "application/json",
+      JSON.stringify({ slide: deck.slides[0].id, text: "付箋", x: 0.1, y: 0.1 }),
+    );
+    return id;
+  };
+  const addOperator = (file: string) => {
+    const db = new DatabaseSync(file);
+    db.prepare(
+      "INSERT INTO stage1_operators(subject, public_id, added_at, added_by) VALUES('mig-owner','mig-public',1,'mig-owner')",
+    ).run();
+    db.close();
+  };
+  const download = async (base: string, cookie: string, out: string) => {
+    await execFileP("node", ["migration-tools/download.mjs", base, out], {
+      cwd: root,
+      env: { ...process.env, VHSLIDE_COOKIE: cookie },
+    });
+    const read = async (name: string) =>
+      JSON.parse(await readFile(join(out, name), "utf8"));
+    const manifest = await read("manifest.json");
+    assert.equal(manifest.deckIds.length, 1);
+    return {
+      files: (await readdir(out, { recursive: true })).sort(),
+      manifest,
+      directory: await read("directory.json"),
+      deck: await read(`decks/${manifest.deckIds[0]}.json`),
+    };
+  };
+  try {
+    const fixture = await harness(storage, cfBase, 3213, {
+      STAGE1_FEATURES: "1",
+      STAGE1_ENV_ID: "vhslide",
+    });
+    mf = fixture.start();
+    await mf.ready;
+    let cookie = await signIn(cfBase, await fixture.sign("mig-owner"));
+    await fill(cfBase, cookie);
+    const denied = await fetch(
+      `${cfBase}/api/stage1/operators/migration-export`,
+      { headers: { Cookie: cookie } },
+    );
+    assert.equal(denied.status, 403);
+    await mf.dispose();
+    // No route registers the first operator: write it to the stored directory.
+    for (const name of await readdir(storage, { recursive: true }))
+      if (name.endsWith(".sqlite") && name.includes("Directory")) {
+        const db = new DatabaseSync(join(storage, name));
+        const own = db
+          .prepare("SELECT 1 FROM sqlite_master WHERE name='stage1_operators'")
+          .get();
+        db.close();
+        if (own) addOperator(join(storage, name));
+      }
+    mf = fixture.start();
+    await mf.ready;
+    const cloudflare = await download(cfBase, cookie, join(work, "cf"));
+
+    const stop = await boot(dataDir, 3214);
+    cookie = await signIn(nodeBase, "mig-owner");
+    const deckId = await fill(nodeBase, cookie);
+    addOperator(join(dataDir, "vhslide.sqlite"));
+    const node = await download(nodeBase, cookie, join(work, "node"));
+    await stop();
+
+    const anonymous = (files: string[]) =>
+      files.map((file) => file.replace(/[a-f0-9-]{36}/, "ID"));
+    assert.deepEqual(anonymous(node.files), anonymous(cloudflare.files));
+    assert.deepEqual(
+      Object.keys(node.manifest),
+      Object.keys(cloudflare.manifest),
+    );
+    for (const part of ["directory", "deck"] as const) {
+      const expected = shape(cloudflare[part]),
+        actual = shape(node[part]);
+      // Counters this server keeps elsewhere: rate limits live in memory,
+      // and a work's revision is one number, carried by the directory.
+      delete expected.columns[part === "directory" ? "rates" : "backup_revisions"];
+      assert.deepEqual(actual, expected, part);
+    }
+    assert.deepEqual(
+      Object.values(node.directory.directory.blobData),
+      Object.values(cloudflare.directory.directory.blobData),
+    );
+
+    // The importer accepts this server's export: a full round trip.
+    const copy = join(work, "copy");
+    await (await boot(copy, 3214))();
+    const { stdout } = await execFileP(
+      "node",
+      [
+        "migration-tools/import.mjs",
+        join(work, "node"),
+        join(copy, "vhslide.sqlite"),
+      ],
+      { cwd: root },
+    );
+    assert.match(stdout, /foreign_key_check violations: 0/);
+    assert.match(stdout, /row counts verified/);
+    await boot(copy, 3214);
+    const again = await download(nodeBase, cookie, join(work, "again"));
+    assert.deepEqual(again.manifest.deckIds, [deckId]);
+    assert.deepEqual(
+      again.deck.room.tables.comments.map((c: any) => c.text),
+      ["付箋"],
+    );
+    assert.deepEqual(
+      again.directory.directory.blobData,
+      node.directory.directory.blobData,
+    );
+  } finally {
+    for (const child of children) child.kill("SIGKILL");
+    await mf?.dispose().catch(() => {});
     await rm(storage, { recursive: true, force: true });
     await rm(work, { recursive: true, force: true });
   }

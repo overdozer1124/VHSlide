@@ -29,6 +29,13 @@ export function assetStorage(directory: string) {
         },
       })
     : undefined;
+  async function read(id: string): Promise<Uint8Array> {
+    if (!s3) return readFile(join(directory, id));
+    const result = await s3.send(
+      new GetObjectCommand({ Bucket: bucket, Key: id }),
+    );
+    return (await result.Body?.transformToByteArray()) ?? new Uint8Array();
+  }
   return {
     kind: s3 ? "bucket" : "volume",
     async put(id: string, bytes: Uint8Array, mime: string) {
@@ -47,12 +54,16 @@ export function assetStorage(directory: string) {
         await writeFile(join(directory, id), bytes, { flag: "wx" });
       }
     },
-    async read(id: string): Promise<Uint8Array> {
-      if (!s3) return readFile(join(directory, id));
-      const result = await s3.send(
-        new GetObjectCommand({ Bucket: bucket, Key: id }),
-      );
-      return (await result.Body?.transformToByteArray()) ?? new Uint8Array();
+    read,
+    /** The stored bytes, or null when nothing is stored under this id. */
+    async readIfPresent(id: string): Promise<Uint8Array | null> {
+      try {
+        return await read(id);
+      } catch (error) {
+        const { code, name } = error as NodeJS.ErrnoException;
+        if (code === "ENOENT" || name === "NoSuchKey") return null;
+        throw error;
+      }
     },
     async url(id: string) {
       return s3
